@@ -44,6 +44,10 @@ _Avoid_: Collection, music folder
 How the Library's folders and filenames are arranged, picked from a small set of presets (e.g. genre, then artist, then release with year).
 _Avoid_: Folder structure, path format, template
 
+**Duplicate**:
+A wanted Release (or Track) that is already in the Library, already being downloaded, or already held in the Staging folder. It is either the same Release, another edition in the same Release group, the same Track on another Release, or only a possible match by name. Only the same Release stops a Download outright; the rest are put to the user.
+_Avoid_: Copy, already-have
+
 **Flag**:
 A report to the user that something needs manual curation on MusicBrainz, such as a missing release or a too-thin genre. A Flag is either **blocking** (the Release is held in the Staging folder until it is resolved) or **advisory** (the Release is already filed and only needs a contribution back to MusicBrainz). The user can dismiss any Flag, or override a thin-genre Flag to accept the current genres.
 _Avoid_: Warning, error
