@@ -16,13 +16,16 @@ Workflow-step tools: the server enforces the order of steps (MusicBrainz → gen
   - `queued` (under `auto_download`);
   - `unavailable` (with near-miss);
   - `flagged` (`missing-release`, with a Discogs link or a "search the web" hint);
-  - `duplicate_stopped` (`same-release`).
+  - `duplicate_stopped` (`same-release`);
+  - `not_found` (the input isn't a MusicBrainz Release ID or URL, or MusicBrainz has no such Release; not a Flag);
+  - `queue_failed` (under `auto_download`, the uploader went offline before the batch was queued);
+  - `error` (a service failed for this item only, with the service name; the other items still return).
 - A thin genre is an advisory Flag in the result (with the voting link), never a choice.
 - Several items with Candidate choices come back as **one combined table**: the recommended Candidate per Release, with Unavailables and near-misses listed below. The user confirms all at once or swaps rows. A single Release's full shortlist is only expanded on request.
 
 ### `choose(choice_id, value?, remember?)`
 
-Continues the flow wherever it stopped; may return another `needs_choice`. Choice kinds:
+Continues the flow wherever it stopped; may return another `needs_choice`. Besides the per-item results above, it can return `expired` (see the choice protocol) or `queue_failed` (the chosen uploader went offline). Choice kinds:
 
 | Kind | Raised by |
 |---|---|
@@ -37,7 +40,7 @@ Continues the flow wherever it stopped; may return another `needs_choice`. Choic
 ### Choice protocol
 
 - `status: "needs_choice"`, a short `question` for the model to rephrase, and `choices[]`, each with an opaque `choice_id` and the detail to display.
-- Choices are held **in memory only** and expire after ~30 min. An expired id is reported, and the model re-runs the request rather than queueing from stale results.
+- Choices are held **in memory only** and expire after ~30 min. An expired id is reported as `expired`, and the model re-runs the request rather than queueing from stale results. Choosing one of a set withdraws the rest, so an already-used id is `expired` too.
 
 ## Downloads
 
@@ -57,6 +60,8 @@ Continues the flow wherever it stopped; may return another `needs_choice`. Choic
   | `stalled` | which threshold, how long |
   | `duplicate` | the existing copy |
   | `unavailable` | near-miss |
+  | `succeeded` | every file is in the Staging folder, not yet filed. Interim: only until filing lands (slice 2), after which a succeeded Download is filed in the same call and reported as `filed` |
+  | `failed` | a reason per file. Interim: only until failure handling lands (slice 6), which turns it into `retrying`, `awaiting_fallback` or `unavailable` |
 
 ### `manage_download(download_id, action)`
 
@@ -94,7 +99,7 @@ No reload tool and no genre-mapping tool.
 ## Rules for every tool
 
 - Results are `structuredContent` with an `outputSchema`, plus a short text summary.
-- Errors share one shape; config errors carry file, key and problem. Secrets are never echoed.
+- Errors share one shape: `{"error": {"kind", "message", "file", "key", "service"}}`, with `kind` one of `config`, `service_unavailable`, `auth_rejected`, `not_found`, or `error` for anything else. Config errors carry file, key and problem; service errors carry the service name. Secrets are never echoed.
 - Responses end with "N Flags, M Unavailables waiting" when either count isn't zero.
 - Tools carry MCP `readOnlyHint` / `destructiveHint` annotations. Destructive or overriding behaviour needs `delete_files` or `allow_duplicate` passed explicitly; there's no confirm token.
 - IDs are short and prefixed: `dl-`, `fl-`, `un-`, `c-`. Download and pending IDs are stable in `state.db`; choice IDs last only for the session.
