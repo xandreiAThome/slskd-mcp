@@ -24,6 +24,10 @@ _Avoid_: Album (when the edition doesn't matter)
 One Soulseek user's folder that might hold a wanted Release; what gets ranked and offered for download.
 _Avoid_: Result, match, source
 
+**Download**:
+One Release (or single Track) queued from one Candidate, followed from the moment it is queued until it is filed or fails.
+_Avoid_: Transfer (one file), job, batch
+
 **Staging folder**:
 Where slskd puts completed downloads before they are tagged and filed.
 _Avoid_: Temp folder, downloads folder
