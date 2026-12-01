@@ -1,0 +1,58 @@
+# Downloads
+
+From [slskd HTTP API: search, download, and completion](https://github.com/xandreiAThome/slskd-mcp/issues/2), [Waiting for downloads to finish within a conversation](https://github.com/xandreiAThome/slskd-mcp/issues/8) and [Handling failed and stalled Downloads](https://github.com/xandreiAThome/slskd-mcp/issues/14).
+
+A **Download** is one Release (or single Track) queued from one Candidate, followed until it is filed or fails.
+
+## Queueing
+
+- One slskd batch per Download: `POST /api/v0/transfers/downloads/batches` with the Candidate's files and `options.destination = "<staging_subdir>/<release folder>"`. `externalId` is set to the MusicBrainz Release ID as a backup; nothing depends on it.
+- A **Download record** is saved in `state.db` ([`state.md`](state.md)): slskd batch ID, MusicBrainz Release ID, staging subfolder (relative to the Staging root), Candidate summary, Top-level genre, queued-at time, last-seen byte counts and times.
+- Queueing clears any Unavailable for the same Release or Track.
+
+## The status check
+
+`check_downloads` ([`tools.md`](tools.md)) is the only way the client learns progress. There is no push, no progress notification and no long blocking wait. It works in a later conversation, because records are saved.
+
+For each Download it polls `GET /transfers/downloads/batches/{id}` and decides:
+
+- **Settled:** every transfer's state contains `Completed`. A transfer slskd will still retry goes back to `Queued, Locally`, so only `Completed` is final.
+- **Succeeded:** every transfer is `Completed, Succeeded`, the enqueue `failures` list was empty, and every expected file exists in the staging subfolder (re-checked briefly, because slskd marks Succeeded slightly before moving the file).
+- **Failed:** settled but not succeeded, with a reason per file.
+- **Stalled:** not settled, and no bytes have moved for a while:
+  - `stall_after` (default 30 min): started, but no bytes moving;
+  - `queue_stall_after` (default 6 h): still remotely queued, never started.
+
+  Measured from slskd's transfer timestamps plus the saved byte counts.
+
+A succeeded Download is tagged and filed in the same call ([`filing.md`](filing.md)). Its record is deleted once filed; Flags it raised live on as Flags.
+
+## Failures
+
+**A partial Release is never filed.** If any file fails, the whole Download is failed. A failure never raises a Flag.
+
+1. **Retry from the same Candidate, automatically**, `retry_failed_files` times (default 1). Re-enqueue only the failed files (re-POST the same filename and size; there's no retry endpoint). Files that already arrived are kept. Only these are retried: `Completed, Errored`, `Completed, TimedOut`, and `Rejected` with a queue-full reason. Other `Rejected` reasons ("File not shared", "Banned"…) and `Aborted` go straight to step 2.
+2. **Fallback to a new Candidate.** A fresh search, leaving out every uploader that already failed for this Release, ranked by the normal rules. Confirm-first by default (`awaiting_fallback` with a fallback shortlist); with `auto_download`, the top Candidate is queued.
+3. **Unavailable** when a fallback search finds nothing qualifying, or when `max_fallbacks` (default 3) Candidates have failed. Each Candidate tried increments the Unavailable's `attempts`.
+
+**One Download per Candidate.** A fallback is a **new** Download with its own record. The failed Download's staging subfolder and record are deleted when the fallback is queued or the Release is marked Unavailable. Only the attempt count and the excluded uploaders link the attempts.
+
+## Stalled
+
+Never acted on automatically, even under `auto_download`. The status check reports it and offers:
+
+- **wait:** do nothing;
+- **cancel:** see below;
+- **switch:** cancel, then run the fallback (step 2).
+
+## Cancel
+
+Cancels the slskd transfers, deletes the partial files in the Download's staging subfolder, and deletes the record.
+
+## Duplicate at filing
+
+See [`duplicates.md`](duplicates.md): a filing-time same-Release hit ends the Download in the `duplicate` state, held in Staging until the user picks `discard` or `file_anyway`.
+
+## MCP Tasks
+
+Not in v1. Keep it addable: one Download record maps to one task, and the filing logic is shared with the status check.

@@ -1,0 +1,66 @@
+# State: Flags, Unavailables and Download records
+
+From [Saving and retrying Flags and Unavailables](https://github.com/xandreiAThome/slskd-mcp/issues/11), with [Waiting for downloads to finish within a conversation](https://github.com/xandreiAThome/slskd-mcp/issues/8) and [Handling failed and stalled Downloads](https://github.com/xandreiAThome/slskd-mcp/issues/14).
+
+## Storage
+
+- One SQLite file, `state.db`, in the data folder. Separate from `beets.db`; never in Staging or the Library.
+- SQLAlchemy 2.0 typed models; Alembic migrations applied automatically at server start.
+- Staging paths are stored **relative to the Staging root**, so a changed mount or path doesn't break records.
+- **No history:** a cleared or dismissed entry is deleted.
+
+## Tables
+
+| Table | Holds |
+|---|---|
+| Download | One per Download: see [`downloads.md`](downloads.md). Also the Release's excluded uploaders and attempt count while failures are being handled |
+| Flag | One per (subject, kind) |
+| Unavailable | One per (Release ID, Track or none) |
+| Genre override | One per Release group |
+
+Learned genre mappings are a separate file in the data folder ([`genres.md`](genres.md)).
+
+## Flags
+
+Each kind is fixed as blocking or advisory.
+
+| Kind | Type | Subject | Raised when |
+|---|---|---|---|
+| `missing-release` | blocking | the request (or the staged folder after an override download) | The Release isn't in MusicBrainz |
+| `weak-match` | blocking | the staged folder | beets skipped the import as a weak or partial match |
+| `thin-genre` | advisory | the Release group | Queued with a thin genre; gains the Library path(s) once filed |
+
+- Raising the same (subject, kind) again updates the existing record. A Release can carry several Flags.
+- `missing-release` keeps the original request (artist, title, single Track or not) so a retry can re-resolve it, plus the Discogs link or `elsewhere_url`. Only the Discogs ID and URL are stored.
+- Two editions of one Release group share one `thin-genre` Flag.
+
+## Unavailables
+
+Records: MusicBrainz Release and Release group IDs; whole Release or single Track (plus recording ID); the Top-level genre decided at resolve time; the best near-miss; the Discogs link if any; `first_seen`, `last_tried`, `attempts`.
+
+## Retry
+
+Only when the user asks (`manage_pending` `retry`); never automatic. Targets one entry, a kind, or everything, optionally filtered by `last_tried_before`.
+
+- **Unavailable:** search and rank again through the normal Candidate choice or `auto_download`. Unavailables retried together share one combined table, and the saved genre is reused.
+- **`missing-release`:** re-resolve in MusicBrainz, optionally with an MBID the user pastes in. If there's a staged folder it's imported; otherwise the normal request flow follows.
+- **`weak-match`:** re-import the staged folder, optionally pinned to a user-given MBID.
+- **`thin-genre`:** fetch the votes again. If no longer thin, the Flag clears and only the `genre` tag is rewritten; the folder is never moved.
+
+## Clearing
+
+Automatic on success:
+
+- An Unavailable clears when a Download for it is **queued**.
+- A blocking Flag clears when its Release is **filed**.
+- A `thin-genre` Flag clears when it is no longer thin.
+
+**Dismiss** removes any entry. Dismissing a blocking Flag leaves the staged files unless `delete_files` is passed.
+
+## Thin-genre override
+
+The user can accept a Release group's current genres as enough. This saves an override on the Release group; no thin-genre Flag is raised again for its Releases or Tracks, and any existing one is cleared. It changes no tags or folders, and it can be listed (`genre-override` kind) and removed.
+
+## Counts line
+
+Every tool response ends with "N Flags, M Unavailables waiting" when either count isn't zero.
