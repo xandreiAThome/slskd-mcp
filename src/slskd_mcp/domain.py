@@ -173,31 +173,57 @@ class QueuedBatch:
     failures: tuple[EnqueueFailure, ...]
 
 
+class TransferPhase(StrEnum):
+    """Where one file's transfer stands. The last six are final."""
+
+    REQUESTED = "requested"
+    QUEUED = "queued"
+    QUEUED_LOCALLY = "queued_locally"
+    """Waiting on our side, including a failed transfer slskd will retry."""
+    QUEUED_REMOTELY = "queued_remotely"
+    """Waiting in the uploader's queue."""
+    INITIALIZING = "initializing"
+    IN_PROGRESS = "in_progress"
+    SUCCEEDED = "succeeded"
+    CANCELLED = "cancelled"
+    TIMED_OUT = "timed_out"
+    ERRORED = "errored"
+    REJECTED = "rejected"
+    ABORTED = "aborted"
+
+
+FINAL_PHASES = frozenset(
+    {
+        TransferPhase.SUCCEEDED,
+        TransferPhase.CANCELLED,
+        TransferPhase.TIMED_OUT,
+        TransferPhase.ERRORED,
+        TransferPhase.REJECTED,
+        TransferPhase.ABORTED,
+    }
+)
+
+
 @dataclass(frozen=True)
 class TransferStatus:
     filename: str
     size: int
-    state: str
-    """slskd's flag string, e.g. `"Completed, Succeeded"` or `"Queued, Remotely"`."""
+    phase: TransferPhase
     bytes_transferred: int
     average_speed: float
     exception: str | None
 
     @property
     def is_completed(self) -> bool:
-        return "Completed" in _flags(self.state)
+        return self.phase in FINAL_PHASES
 
     @property
     def is_succeeded(self) -> bool:
-        return _flags(self.state) == {"Completed", "Succeeded"}
+        return self.phase is TransferPhase.SUCCEEDED
 
     @property
     def is_in_progress(self) -> bool:
-        return "InProgress" in _flags(self.state)
-
-
-def _flags(state: str) -> set[str]:
-    return {part.strip() for part in state.split(",")}
+        return self.phase is TransferPhase.IN_PROGRESS
 
 
 @dataclass(frozen=True)

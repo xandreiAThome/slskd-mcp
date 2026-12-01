@@ -10,7 +10,7 @@ import httpx
 import pytest
 
 from slskd_mcp.clients.slskd import Access, Slskd
-from slskd_mcp.domain import SharedFile
+from slskd_mcp.domain import SharedFile, TransferPhase
 from slskd_mcp.errors import AuthRejected, NotFound, ServiceUnavailable
 from tests.fakes.clock import FakeClock
 from tests.fixtures.load import fixture
@@ -185,10 +185,10 @@ async def test_batch_status_returns_each_transfer():
     transfers = await slskd(server).batch_status(BATCH)
 
     assert transfers is not None
-    assert [t.state for t in transfers] == [
-        "Completed, Succeeded",
-        "InProgress",
-        "Queued, Remotely",
+    assert [t.phase for t in transfers] == [
+        TransferPhase.SUCCEEDED,
+        TransferPhase.IN_PROGRESS,
+        TransferPhase.QUEUED_REMOTELY,
     ]
     assert [t.is_completed for t in transfers] == [True, False, False]
     assert transfers[1].bytes_transferred == 15000000
@@ -209,6 +209,11 @@ async def test_errored_transfers_carry_their_reason():
     assert transfers is not None
     assert all(t.is_completed for t in transfers)
     assert [t.is_succeeded for t in transfers] == [True, False, False]
+    assert [t.phase for t in transfers] == [
+        TransferPhase.SUCCEEDED,
+        TransferPhase.ERRORED,
+        TransferPhase.REJECTED,
+    ]
     assert transfers[2].exception == "File not shared."
 
 
@@ -274,3 +279,34 @@ async def test_probe_of_a_missing_folder_is_not_visible():
     server = Server({"GET /api/v0/files/downloads/directories/*": [(404, {})]})
 
     assert not await slskd(server).probe_file_visible("slskd-mcp", ".probe")
+
+
+@pytest.mark.parametrize(
+    ("state", "phase"),
+    [
+        ("Requested", TransferPhase.REQUESTED),
+        ("Queued", TransferPhase.QUEUED),
+        ("Queued, Locally", TransferPhase.QUEUED_LOCALLY),
+        ("Queued, Remotely", TransferPhase.QUEUED_REMOTELY),
+        ("Initializing", TransferPhase.INITIALIZING),
+        ("InProgress", TransferPhase.IN_PROGRESS),
+        ("Completed, Succeeded", TransferPhase.SUCCEEDED),
+        ("Completed, Cancelled", TransferPhase.CANCELLED),
+        ("Completed, TimedOut", TransferPhase.TIMED_OUT),
+        ("Completed, Errored", TransferPhase.ERRORED),
+        ("Completed, Rejected", TransferPhase.REJECTED),
+        ("Completed, Aborted", TransferPhase.ABORTED),
+        ("Succeeded, Completed", TransferPhase.SUCCEEDED),
+        ("Completed, SomethingNew", TransferPhase.ERRORED),
+        ("SomethingNew", TransferPhase.QUEUED),
+    ],
+)
+async def test_slskd_state_flags_become_a_phase(state: str, phase: TransferPhase):
+    body = fixture("slskd", "batch-status-in-progress")
+    body["transfers"] = body["transfers"][:1]
+    body["transfers"][0]["state"] = state
+    server = Server({"GET /api/v0/transfers/downloads/batches/*": [(200, body)]})
+
+    [transfer] = await slskd(server).batch_status(BATCH) or []
+
+    assert transfer.phase is phase

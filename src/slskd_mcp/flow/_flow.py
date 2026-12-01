@@ -111,7 +111,7 @@ class Flow:
 
         # 6. Confirm, or queue the top Candidate
         if auto:
-            return await self._queue(s, candidates[0])
+            return await self._queue(s, _auto_pick(candidates))
         shortlist = candidates[: s.config.download.shortlist_size]
         return NeedsChoice(release, _question(release), self._offer(s, shortlist))
 
@@ -264,6 +264,11 @@ def _missing(folder: Path, names: Sequence[str]) -> list[str]:
     return missing
 
 
+def _auto_pick(candidates: Sequence[Candidate]) -> Candidate:
+    """Without a person to see an edition switch, prefer the Release that was asked for."""
+    return next((c for c in candidates if not c.edition_switched), candidates[0])
+
+
 def _parse_release_id(text: str) -> str | None:
     text = text.strip()
     if _MBID.match(text):
@@ -301,5 +306,5 @@ def _basename(remote_path: str) -> str:
 
 
 def _transfer_failure(t: TransferStatus) -> FileFailure:
-    reason = t.state + (f": {t.exception}" if t.exception else "")
+    reason = t.phase.value.replace("_", " ") + (f": {t.exception}" if t.exception else "")
     return FileFailure(_basename(t.filename), reason)

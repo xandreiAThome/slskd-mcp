@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from slskd_mcp.config import Config, DownloadConfig, PathsConfig, SlskdConfig
-from slskd_mcp.domain import QualityTier, Release, Track
+from slskd_mcp.domain import QualityTier, Release, SharedFile, Track, TransferPhase
 from slskd_mcp.errors import NotFound
 from slskd_mcp.flow import (
     ChoiceExpired,
@@ -290,8 +290,10 @@ async def test_a_download_in_progress_reports_percent_and_speed(tmp_path: Path):
     w = world(tmp_path)
     dl = await queued(w)
     [batch] = w.slskd.queued
-    w.slskd.progress(batch, "01 - Airbag.flac", "Completed, Succeeded", 30_000_000, 2_000_000)
-    w.slskd.progress(batch, "02 - Paranoid Android.flac", "InProgress", 15_000_000, 1_500_000)
+    w.slskd.progress(batch, "01 - Airbag.flac", TransferPhase.SUCCEEDED, 30_000_000, 2_000_000)
+    w.slskd.progress(
+        batch, "02 - Paranoid Android.flac", TransferPhase.IN_PROGRESS, 15_000_000, 1_500_000
+    )
 
     [report] = await w.flow.check_downloads()
 
@@ -333,7 +335,7 @@ async def test_a_settled_download_with_a_failed_file_failed(tmp_path: Path):
     [batch] = w.slskd.queued
     w.slskd.complete(batch)
     w.slskd.fail(
-        batch, "02 - Paranoid Android.flac", "Completed, Errored", "Remote connection closed"
+        batch, "02 - Paranoid Android.flac", TransferPhase.ERRORED, "Remote connection closed"
     )
 
     [report] = await w.flow.check_downloads()
@@ -341,7 +343,7 @@ async def test_a_settled_download_with_a_failed_file_failed(tmp_path: Path):
     assert report.state == "failed"
     [failure] = report.failures
     assert failure.filename == "02 - Paranoid Android.flac"
-    assert "Errored" in failure.reason
+    assert failure.reason.startswith("errored")
     assert "Remote connection closed" in failure.reason
 
 
@@ -363,7 +365,7 @@ async def test_a_retrying_transfer_is_not_settled(tmp_path: Path):
     await queued(w)
     [batch] = w.slskd.queued
     w.slskd.complete(batch)
-    w.slskd.progress(batch, "02 - Paranoid Android.flac", "Queued, Locally", 0)
+    w.slskd.progress(batch, "02 - Paranoid Android.flac", TransferPhase.QUEUED_LOCALLY, 0)
 
     [report] = await w.flow.check_downloads()
 
@@ -480,3 +482,56 @@ async def test_a_missing_file_with_a_clashing_name_is_noticed(tmp_path: Path):
     [report] = await w.flow.check_downloads()
 
     assert report.state == "failed"
+
+
+async def test_auto_download_prefers_an_exact_fit_over_a_better_switched_edition(tmp_path: Path):
+    w = world(tmp_path, auto_download=True)
+    japan_tracks = (*TRACKS, ("Polyethylene", 263))
+    w.mb.add(ok_computer(JP, japan_tracks))
+    share_flac(w, "japan", tracks=japan_tracks)
+    w.slskd.share("exact", mp3s("@@exact\\Radiohead\\OK Computer (1997)"))
+
+    [result] = await w.flow.request([RequestItem(mbid=US)])
+
+    assert isinstance(result, Queued)
+    assert result.download.candidate.username == "exact"
+    assert result.download.release.id == US
+
+
+async def test_auto_download_queues_a_switched_edition_when_nothing_fits_exactly(tmp_path: Path):
+    w = world(tmp_path, auto_download=True)
+    japan_tracks = (*TRACKS, ("Polyethylene", 263))
+    w.mb.add(ok_computer(JP, japan_tracks))
+    share_flac(w, "japan", tracks=japan_tracks)
+
+    [result] = await w.flow.request([RequestItem(mbid=US)])
+
+    assert isinstance(result, Queued)
+    assert result.download.release.id == JP
+
+
+async def test_confirm_first_still_ranks_by_quality_and_shows_the_switch(tmp_path: Path):
+    w = world(tmp_path)
+    japan_tracks = (*TRACKS, ("Polyethylene", 263))
+    w.mb.add(ok_computer(JP, japan_tracks))
+    share_flac(w, "japan", tracks=japan_tracks)
+    w.slskd.share("exact", mp3s("@@exact\\Radiohead\\OK Computer (1997)"))
+
+    choice = await request_choice(w)
+
+    assert [c.candidate.username for c in choice.choices] == ["japan", "exact"]
+    assert choice.choices[0].candidate.edition_switched
+
+
+def mp3s(folder: str) -> list[SharedFile]:
+    return [
+        SharedFile(
+            filename=f"{folder}\\{i + 1:02d} - {name}.mp3",
+            size=9_000_000,
+            extension="mp3",
+            bit_rate=320,
+            is_variable_bit_rate=False,
+            length_s=length,
+        )
+        for i, (name, length) in enumerate(TRACKS)
+    ]

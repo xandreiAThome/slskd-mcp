@@ -12,6 +12,7 @@ from slskd_mcp.domain import (
     EnqueueFailure,
     QueuedBatch,
     SharedFile,
+    TransferPhase,
     TransferStatus,
     UserResponse,
 )
@@ -72,10 +73,10 @@ class FakeSlskd:
         self.enqueue_fails.add(basename)
 
     def progress(
-        self, batch_id: str, basename: str, state: str, done: int, speed: float = 0
+        self, batch_id: str, basename: str, phase: TransferPhase, done: int, speed: float = 0
     ) -> None:
         self.transfers[batch_id] = [
-            replace(t, state=state, bytes_transferred=done, average_speed=speed)
+            replace(t, phase=phase, bytes_transferred=done, average_speed=speed)
             if t.filename.endswith("\\" + basename)
             else t
             for t in self.transfers[batch_id]
@@ -85,7 +86,7 @@ class FakeSlskd:
         """Every transfer succeeds; slskd moves the files into the destination."""
         call = self.queued[batch_id]
         for t in self.transfers[batch_id]:
-            self.progress(batch_id, t.filename.rpartition("\\")[2], "Completed, Succeeded", t.size)
+            self.progress(batch_id, t.filename.rpartition("\\")[2], TransferPhase.SUCCEEDED, t.size)
             if write_files:
                 folder = self.downloads_dir / call.destination
                 folder.mkdir(parents=True, exist_ok=True)
@@ -100,8 +101,8 @@ class FakeSlskd:
     def complete_at(self, batch_id: str, monotonic: float) -> None:
         self._scheduled.append((monotonic, batch_id))
 
-    def fail(self, batch_id: str, basename: str, state: str, exception: str) -> None:
-        self.progress(batch_id, basename, state, 0)
+    def fail(self, batch_id: str, basename: str, phase: TransferPhase, exception: str) -> None:
+        self.progress(batch_id, basename, phase, 0)
         self.transfers[batch_id] = [
             replace(t, exception=exception) if t.filename.endswith("\\" + basename) else t
             for t in self.transfers[batch_id]
@@ -158,7 +159,7 @@ class FakeSlskd:
         ]
         failed = {f.filename for f in failures}
         self.transfers[batch_id] = [
-            TransferStatus(f.filename, f.size, "Queued, Remotely", 0, 0.0, None)
+            TransferStatus(f.filename, f.size, TransferPhase.QUEUED_REMOTELY, 0, 0.0, None)
             for f in files
             if f.filename not in failed
         ]

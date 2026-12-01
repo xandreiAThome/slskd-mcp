@@ -18,6 +18,7 @@ from slskd_mcp.domain import (
     EnqueueFailure,
     QueuedBatch,
     SharedFile,
+    TransferPhase,
     TransferStatus,
     UserResponse,
 )
@@ -274,11 +275,44 @@ class _WireTransfer(_Wire):
         return TransferStatus(
             filename=self.filename,
             size=self.size,
-            state=self.state,
+            phase=_phase(self.state),
             bytes_transferred=self.bytes_transferred,
             average_speed=self.average_speed,
             exception=self.exception,
         )
+
+
+_FINAL = {
+    "Succeeded": TransferPhase.SUCCEEDED,
+    "Cancelled": TransferPhase.CANCELLED,
+    "TimedOut": TransferPhase.TIMED_OUT,
+    "Errored": TransferPhase.ERRORED,
+    "Rejected": TransferPhase.REJECTED,
+    "Aborted": TransferPhase.ABORTED,
+}
+_UNDERWAY = {
+    "InProgress": TransferPhase.IN_PROGRESS,
+    "Initializing": TransferPhase.INITIALIZING,
+    "Requested": TransferPhase.REQUESTED,
+}
+
+
+def _phase(state: str) -> TransferPhase:
+    """slskd serializes its TransferStates flags enum as `"Completed, Succeeded"` and so on."""
+    flags = {part.strip() for part in state.split(",")}
+    if "Completed" in flags:
+        reasons = [_FINAL[f] for f in flags if f in _FINAL]
+        # A final state we don't know is still final; never leave a Download waiting on it.
+        return reasons[0] if reasons else TransferPhase.ERRORED
+    for flag, phase in _UNDERWAY.items():
+        if flag in flags:
+            return phase
+    if "Queued" in flags:
+        if "Locally" in flags:
+            return TransferPhase.QUEUED_LOCALLY
+        if "Remotely" in flags:
+            return TransferPhase.QUEUED_REMOTELY
+    return TransferPhase.QUEUED
 
 
 class _WireBatch(_Wire):
