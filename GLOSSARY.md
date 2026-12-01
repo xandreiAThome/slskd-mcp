@@ -18,6 +18,10 @@ _Avoid_: Album (when the edition matters)
 The abstract album that groups all its editions (e.g. "OK Computer").
 _Avoid_: Album (when the edition doesn't matter)
 
+**Top-level genre**:
+One of the user's configured broad genres that forms the first folder level of the Library; specific genres (e.g. "art rock") are fitted into one.
+_Avoid_: Genre folder, main genre, category
+
 ### Workflow
 
 **Candidate**:
