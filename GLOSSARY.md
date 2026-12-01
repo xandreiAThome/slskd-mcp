@@ -20,6 +20,10 @@ _Avoid_: Album (when the edition doesn't matter)
 
 ### Workflow
 
+**Candidate**:
+One Soulseek user's folder that might hold a wanted Release; what gets ranked and offered for download.
+_Avoid_: Result, match, source
+
 **Staging folder**:
 Where slskd puts completed downloads before they are tagged and filed.
 _Avoid_: Temp folder, downloads folder
