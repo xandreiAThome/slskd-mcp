@@ -422,3 +422,14 @@ async def test_no_responses_is_no_candidates_and_no_near_miss():
     ranking = await rank(group(target), target.id, [], prefs(), shares())
 
     assert ranking == ranking.__class__((), None)
+
+
+async def test_lower_tiers_are_not_listed_once_a_better_tier_has_a_complete_candidate():
+    target = release()
+    responses = [user("flac", flac_folder("a\\Album")), user("mp3", mp3_folder("b\\Album", 320))]
+    listing = shares(*responses)
+
+    ranking = await rank(group(target), target.id, responses, prefs(), listing)
+
+    assert listing.calls == [("flac", "a\\Album")]  # type: ignore[attr-defined]
+    assert [c.username for c in ranking.candidates] == ["flac", "mp3"]

@@ -89,7 +89,13 @@ class FakeSlskd:
             if write_files:
                 folder = self.downloads_dir / call.destination
                 folder.mkdir(parents=True, exist_ok=True)
-                (folder / t.filename.rpartition("\\")[2]).write_bytes(b"audio")
+                target = folder / t.filename.rpartition("\\")[2]
+                n = 0
+                while target.exists():  # slskd renames on a clash by appending a number
+                    n += 1
+                    stem, _, ext = t.filename.rpartition("\\")[2].rpartition(".")
+                    target = folder / f"{stem}_{n}.{ext}"
+                target.write_bytes(b"audio")
 
     def complete_at(self, batch_id: str, monotonic: float) -> None:
         self._scheduled.append((monotonic, batch_id))

@@ -5,6 +5,7 @@ The only module that imports `mcp`, and the only place errors become the shared 
 
 from __future__ import annotations
 
+import json
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Annotated, Literal
@@ -94,19 +95,29 @@ class App:
 
 def create_app(config_path: Path) -> App:
     clock = SystemClock()
+    # One client per connection setting, reused across config reloads: nothing leaks, and the
+    # MusicBrainz queue stays process-wide.
+    slskd_clients: dict[tuple[str, str], Slskd] = {}
+    musicbrainz_clients: dict[str, MusicBrainz] = {}
+
+    def slskd_for(config: Config) -> Slskd:
+        key = (config.slskd.url, config.slskd.api_key)
+        if key not in slskd_clients:
+            slskd_clients[key] = Slskd.create(url=key[0], api_key=key[1], clock=clock)
+        return slskd_clients[key]
+
+    def musicbrainz_for(config: Config) -> MusicBrainz:
+        contact = config.musicbrainz.contact
+        if contact not in musicbrainz_clients:
+            musicbrainz_clients[contact] = MusicBrainz.create(contact=contact, clock=clock)
+        return musicbrainz_clients[contact]
 
     def build_services(config: Config) -> Services:
         return Services(
-            config=config,
-            slskd=Slskd.create(url=config.slskd.url, api_key=config.slskd.api_key, clock=clock),
-            musicbrainz=MusicBrainz.create(contact=config.musicbrainz.contact, clock=clock),
-            clock=clock,
+            config=config, slskd=slskd_for(config), musicbrainz=musicbrainz_for(config), clock=clock
         )
 
-    def health_slskd(config: Config) -> health.SlskdHealthPort:
-        return Slskd.create(url=config.slskd.url, api_key=config.slskd.api_key, clock=clock)
-
-    return App(lambda: config_module.load(config_path), build_services, health_slskd)
+    return App(lambda: config_module.load(config_path), build_services, slskd_for)
 
 
 # --- Output models ---------------------------------------------------------------
@@ -368,26 +379,39 @@ def _ok(model: BaseModel, summary: str) -> CallToolResult:
     )
 
 
-def _error(e: SlskdMcpError, secrets: list[str]) -> CallToolResult:
+def _scrub(result: CallToolResult, secrets: list[str]) -> CallToolResult:
+    """Remove secrets from everything a tool returns: the one place this happens."""
+    secrets = [x for x in secrets if x]
+    if not secrets:
+        return result
+
     def scrub(text: str) -> str:
         for secret in secrets:
-            if secret:
-                text = text.replace(secret, "***")
+            text = text.replace(secret, "***")
         return text
 
+    content = [
+        TextContent(type="text", text=scrub(c.text)) if isinstance(c, TextContent) else c
+        for c in result.content
+    ]
+    structured = result.structured_content
+    if structured is not None:
+        structured = json.loads(scrub(json.dumps(structured)))
+    return CallToolResult(content=content, structured_content=structured, is_error=result.is_error)
+
+
+def _error(e: SlskdMcpError) -> CallToolResult:
     match e:
         case ConfigError():
-            detail = ErrorDetail(kind="config", message=scrub(e.problem), file=e.file, key=e.key)
+            detail = ErrorDetail(kind="config", message=e.problem, file=e.file, key=e.key)
         case ServiceUnavailable():
-            detail = ErrorDetail(
-                kind="service_unavailable", message=scrub(str(e)), service=e.service
-            )
+            detail = ErrorDetail(kind="service_unavailable", message=str(e), service=e.service)
         case AuthRejected():
-            detail = ErrorDetail(kind="auth_rejected", message=scrub(str(e)), service=e.service)
+            detail = ErrorDetail(kind="auth_rejected", message=str(e), service=e.service)
         case NotFound():
-            detail = ErrorDetail(kind="not_found", message=scrub(str(e)))
+            detail = ErrorDetail(kind="not_found", message=str(e))
         case _:
-            detail = ErrorDetail(kind="error", message=scrub(str(e)))
+            detail = ErrorDetail(kind="error", message=str(e))
     where = f" ({detail.key})" if detail.key else ""
     return CallToolResult(
         content=[TextContent(type="text", text=f"Error{where}: {detail.message}")],
@@ -410,13 +434,14 @@ def build_server(app: App) -> MCPServer:
     server = MCPServer("slskd-mcp", instructions=INSTRUCTIONS)
 
     async def guarded(run: Callable[[], Awaitable[CallToolResult]]) -> CallToolResult:
-        loaded = app.config()
-        secrets = [loaded.slskd.api_key] if isinstance(loaded, Config) else []
+        secrets: list[str] = []
         try:
-            app.refresh()
-            return await run()
+            config = app.refresh()
+            secrets = [config.slskd.api_key]
+            result = await run()
         except SlskdMcpError as e:
-            return _error(e, secrets)
+            result = _error(e)
+        return _scrub(result, secrets)
 
     @server.tool(
         annotations=ToolAnnotations(
@@ -495,6 +520,7 @@ def build_server(app: App) -> MCPServer:
         outs = [CheckOut(name=c.name, status=c.status, reason=c.reason, fix=c.fix) for c in checks]
         failed = [c.name for c in checks if c.status == "fail"]
         summary = f"failed: {', '.join(failed)}" if failed else "all checks passed"
-        return _ok(CheckSetupResult(checks=outs), summary)
+        secrets = [loaded.slskd.api_key] if isinstance(loaded, Config) else []
+        return _scrub(_ok(CheckSetupResult(checks=outs), summary), secrets)
 
     return server

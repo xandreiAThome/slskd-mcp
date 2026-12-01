@@ -21,29 +21,10 @@ from slskd_mcp.flow import (
 )
 from tests.fakes.clock import FakeClock
 from tests.fakes.musicbrainz import FakeMusicBrainz
+from tests.fakes.releases import JP, TRACKS, US, ok_computer
 from tests.fakes.slskd import FakeSlskd, folder_of
 
 pytestmark = pytest.mark.anyio
-
-US = "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29"
-JP = "1834eae1-741b-3c03-9ca5-0df3decb43ea"
-TRACKS = (("Airbag", 284), ("Paranoid Android", 383), ("Subterranean Homesick Alien", 267))
-
-
-def ok_computer(rid: str = US, tracks: tuple[tuple[str, int], ...] = TRACKS) -> Release:
-    return Release(
-        id=rid,
-        title="OK Computer",
-        artist="Radiohead",
-        date="1997-07-01",
-        country="US",
-        release_group_id="b1392450-e666-3926-a536-22c65f834433",
-        medium_count=1,
-        tracks=tuple(
-            Track(1, i + 1, name, length * 1000, f"rec-{i}")
-            for i, (name, length) in enumerate(tracks)
-        ),
-    )
 
 
 @dataclass
@@ -453,3 +434,49 @@ async def test_a_near_miss_from_the_first_search_survives_an_empty_retry(tmp_pat
     assert isinstance(result, Unavailable)
     assert result.near_miss is not None
     assert result.near_miss.username == "partial"
+
+
+async def two_disc_download_with_clashing_names(w: World) -> str:
+    two_discs = Release(
+        id=US,
+        title="OK Computer",
+        artist="Radiohead",
+        date="1997-07-01",
+        country="US",
+        release_group_id="rg-2",
+        medium_count=2,
+        tracks=(Track(1, 1, "Airbag", 284_000, "r1"), Track(2, 1, "Lull", 200_000, "r2")),
+    )
+    w.mb.add(two_discs)
+    base = "@@u\\Radiohead\\OK Computer (1997)"
+    w.slskd.share(
+        "u",
+        [
+            *folder_of(("Airbag", 284), folder=f"{base}\\CD1"),
+            *folder_of(("Airbag", 200), folder=f"{base}\\CD2"),
+        ],
+    )
+    choice = await request_choice(w)
+    await w.flow.choose(choice.choices[0].choice_id)
+    [batch] = w.slskd.queued
+    w.slskd.complete(batch)
+    return batch
+
+
+async def test_a_multi_disc_download_with_clashing_names_succeeds(tmp_path: Path):
+    w = world(tmp_path)
+    await two_disc_download_with_clashing_names(w)
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "succeeded", report.failures
+
+
+async def test_a_missing_file_with_a_clashing_name_is_noticed(tmp_path: Path):
+    w = world(tmp_path)
+    await two_disc_download_with_clashing_names(w)
+    (w.staging / "Radiohead - OK Computer (1997)" / "01 - Airbag_1.flac").unlink()
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "failed"

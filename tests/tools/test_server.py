@@ -7,13 +7,13 @@ import pytest
 from mcp import Client
 
 from slskd_mcp.config import Config, PathsConfig, SlskdConfig
-from slskd_mcp.errors import ConfigError
+from slskd_mcp.errors import ConfigError, ServiceUnavailable
 from slskd_mcp.flow import Services
 from slskd_mcp.server import App, build_server
 from tests.fakes.clock import FakeClock
 from tests.fakes.musicbrainz import FakeMusicBrainz
+from tests.fakes.releases import TRACKS, US, ok_computer
 from tests.fakes.slskd import FakeSlskd, folder_of
-from tests.integration.test_flow import TRACKS, US, ok_computer
 
 pytestmark = pytest.mark.anyio
 
@@ -159,3 +159,19 @@ async def test_tools_publish_output_schemas_and_annotations(tmp_path: Path):
     assert all(t.annotations is not None for t in tools.values())
     assert tools["check_setup"].annotations.read_only_hint is True  # type: ignore[union-attr]
     assert tools["request_release"].annotations.read_only_hint is False  # type: ignore[union-attr]
+
+
+async def test_a_per_item_error_never_echoes_the_secret(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+
+    async def leaky_search(text: str):
+        raise ServiceUnavailable("slskd", "rejected key sekrit-key")
+
+    fakes.slskd.search = leaky_search  # type: ignore[method-assign]
+
+    async with Client(build_server(fakes.app())) as client:
+        requested = await call(client, "request_release", {"items": [{"mbid": US}]})
+
+    [item] = requested["results"]
+    assert item["status"] == "error"
+    assert "sekrit-key" not in str(requested)

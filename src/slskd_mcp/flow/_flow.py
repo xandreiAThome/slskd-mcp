@@ -51,7 +51,8 @@ _UNSAFE_PATH_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 @dataclass(frozen=True)
 class _PendingChoice:
-    group: str
+    offer_id: str
+    """Choices offered together; choosing one withdraws the rest."""
     candidate: Candidate
     expires_at: float
 
@@ -123,12 +124,12 @@ class Flow:
 
     def _offer(self, s: Services, candidates: Sequence[Candidate]) -> tuple[CandidateChoice, ...]:
         self._drop_expired(s)
-        group = new_id("c")
+        offer_id = new_id("c")
         expires_at = s.clock.monotonic() + CHOICE_TTL
         offered: list[CandidateChoice] = []
         for i, candidate in enumerate(candidates):
             choice_id = new_id("c")
-            self._choices[choice_id] = _PendingChoice(group, candidate, expires_at)
+            self._choices[choice_id] = _PendingChoice(offer_id, candidate, expires_at)
             offered.append(CandidateChoice(choice_id, candidate, recommended=i == 0))
         return tuple(offered)
 
@@ -145,7 +146,7 @@ class Flow:
         pending = self._choices.get(choice_id)
         if pending is None:
             return ChoiceExpired(choice_id)
-        for sibling in [c for c, p in self._choices.items() if p.group == pending.group]:
+        for sibling in [c for c, p in self._choices.items() if p.offer_id == pending.offer_id]:
             del self._choices[sibling]
         return await self._queue(s, pending.candidate)
 
@@ -236,16 +237,31 @@ class Flow:
         self, s: Services, folder: Path, transfers: Sequence[TransferStatus]
     ) -> list[FileFailure]:
         names = [_basename(t.filename) for t in transfers]
-        missing = [n for n in names if not (folder / n).is_file()]
+        missing = _missing(folder, names)
         for delay in STAGING_RECHECKS:
             if not missing:
                 break
             await s.clock.sleep(delay)
-            missing = [n for n in missing if not (folder / n).is_file()]
+            missing = _missing(folder, names)
         return [
             FileFailure(n, "slskd reports it done, but it's not in the Staging folder")
             for n in missing
         ]
+
+
+def _missing(folder: Path, names: Sequence[str]) -> list[str]:
+    """Expected basenames not in `folder`. When two discs share a basename, slskd renames the
+    later one (appending a number), so a name expected twice needs that many lookalikes."""
+    present = [p.name for p in folder.iterdir() if p.is_file()] if folder.is_dir() else []
+    missing: list[str] = []
+    for name in dict.fromkeys(names):
+        stem, dot, ext = name.rpartition(".")
+        lookalikes = [
+            p for p in present if p == name or (p.startswith(stem) and p.endswith(dot + ext))
+        ]
+        if name not in present or len(lookalikes) < names.count(name):
+            missing.append(name)
+    return missing
 
 
 def _parse_release_id(text: str) -> str | None:

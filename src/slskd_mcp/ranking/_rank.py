@@ -174,7 +174,9 @@ async def _list_top_per_tier(
             relisted = _judge(listed, editions, prefs)
             result[id(j)] = relisted
             if relisted.complete and relisted.tier:
-                break
+                # The best tier with a complete Candidate is found; listing lower tiers
+                # would only cost remote users requests without changing the top pick.
+                return list(result.values())
     return list(result.values())
 
 
