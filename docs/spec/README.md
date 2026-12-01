@@ -49,22 +49,7 @@ AI client ──stdio──▶ slskd-mcp ──HTTP──▶ slskd (search, down
 
 ### Module boundaries
 
-Each external system sits behind its own small module so it can be faked in tests:
-
-| Module | Responsibility |
-|---|---|
-| `config` | Load, validate and hot-reload TOML; secrets; path rules |
-| `slskd` | HTTP client for slskd |
-| `musicbrainz` | HTTP client with the 1 req/s queue |
-| `discogs` | HTTP client (optional) |
-| `subsonic` | OpenSubsonic client and capability probe |
-| `ranking` | Candidates, quality tiers, completeness, ranking (pure) |
-| `genres` | Mapping and source chain (pure, apart from source calls) |
-| `filing` | The only module that imports beets |
-| `state` | `state.db` models, migrations and queries |
-| `flow` | The request, choice and download state machines |
-| `tools` | MCP tool definitions; thin, calls into `flow` |
-| `setup` | The `slskd-mcp setup` CLI and client registration |
+Packages, their interfaces, dependency rules and test layout are in [`docs/code-organization.md`](../code-organization.md).
 
 ## Scaffolding
 
@@ -74,8 +59,8 @@ Each external system sits behind its own small module so it can be faked in test
 - **beets:** `beets==2.14.*` (see [`verify.md`](verify.md)).
 - **State:** SQLAlchemy 2.0 with typed `Mapped[]` models, and Alembic migrations applied automatically at server start.
 - **Config:** `tomllib` to read, `tomlkit` to write (setup and `preview_layout` only), `platformdirs` for locations.
-- **Quality:** `pytest`, `ruff` (lint and format), `pyright` (strict on `src/`).
-- **CI:** GitHub Actions runs ruff, pyright and pytest on every push and PR, plus an Alembic check: upgrade from empty, and from the previous revision.
+- **Quality:** `pytest`, `ruff` (lint and format), `pyright` (strict on `src/`), `import-linter` (dependency direction, see [`docs/code-organization.md`](../code-organization.md)).
+- **CI:** GitHub Actions runs ruff, pyright, import-linter and pytest on every push and PR, plus an Alembic check: upgrade from empty, and from the previous revision.
 
 ## Testing
 

@@ -1,0 +1,155 @@
+# Code organization
+
+How slskd-mcp's code is laid out, which way dependencies point, and where tests go. Read it before adding a module, moving code, or adding a dependency between packages. The **what** to build is in [`docs/spec/`](spec/README.md); this file is the **where**.
+
+Vocabulary: **module**, **interface**, **seam**, **adapter** and **deep** are used in the `codebase-design` sense. A deep module hides a lot of behaviour behind a small interface, and callers and tests cross the same seam.
+
+## Layout
+
+```
+src/slskd_mcp/
+  __main__.py          entry point: stdio server, or `setup`
+  domain.py            shared value types (Release, Candidate, Download, Flag…)
+  errors.py            the error hierarchy
+  ids.py               short prefixed IDs (dl-, fl-, un-, c-)
+
+  config/              load, validate, reload, write TOML
+  clients/             one adapter per external HTTP service
+    http.py            shared httpx setup, User-Agent, retry/backoff helpers
+    slskd.py
+    musicbrainz.py
+    discogs.py
+    subsonic.py
+  ranking/             Candidates, quality tiers, completeness, order (pure)
+  genres/              mapping, source chain, thin-genre rule (pure core)
+  duplicates/          the Library index check over subsonic + state
+  filing/              embedded beets: tag, file, Layouts, preview (only beets importer)
+  state/               state.db: SQLAlchemy models, Store, Alembic migrations
+  flow/                the request, choice, download and pending workflows
+  health.py            check_setup
+  server.py            FastMCP app: tools, schemas, annotations (thin adapter)
+  setup/               the `slskd-mcp setup` CLI and client registration
+
+tests/
+  unit/                pure modules: ranking, genres, config, layouts
+  clients/             each client against recorded fixtures
+  integration/         filing with real beets, state with real SQLite, flow with fakes
+  tools/               the MCP server driven in process
+  fakes/               in-memory adapters for the client and filing seams
+  fixtures/<service>/  recorded JSON responses, one folder per service
+```
+
+Add a new file inside an existing package before adding a package. A new package needs a row in **Packages** below.
+
+## Commands
+
+The project is managed with **uv**. Run every tool through it, so the locked environment is used:
+
+| Task | Command |
+|---|---|
+| Install dependencies | `uv sync` |
+| Add a dependency | `uv add <pkg>` (`uv add --dev <pkg>` for test and lint tools) |
+| Tests | `uv run pytest` (one file: `uv run pytest tests/unit/test_ranking.py`) |
+| Types | `uv run pyright` |
+| Lint and format | `uv run ruff check --fix` and `uv run ruff format` |
+| Dependency direction | `uv run lint-imports` |
+| New migration | `uv run alembic revision --autogenerate -m "<what>"` |
+| Run the server | `uv run slskd-mcp` |
+
+Commit `uv.lock` with every dependency change.
+
+## Packages
+
+Each package presents one small interface from its `__init__.py`. Everything else in the package is private: other packages import only what `__init__.py` exports.
+
+| Package | Interface (sketch) | Hides |
+|---|---|---|
+| `config` | `load(path) -> Config \| ConfigError`, `ConfigWatcher.current()`, `write_layout(...)` | TOML parsing, env overrides, validation, "did you mean", mtime reload, tomlkit edits |
+| `clients.musicbrainz` | `MusicBrainz.lookup_release`, `.search_*`, `.release_group_releases`, `.url_lookup`, `.artist_genres` | the 1 req/s queue, 503 backoff, paging, JSON → domain types |
+| `clients.slskd` | `Slskd.search(text) -> list[UserResponse]`, `.list_folder`, `.queue_batch`, `.batch_status`, `.cancel`, `.probe_file_visible` | start/poll/fetch, state-flag parsing, base64 paths |
+| `clients.discogs` | `Discogs.find(artist, title, track?) -> DiscogsHit \| None` | master → release → track order, unofficial filter, rate limit |
+| `clients.subsonic` | `Subsonic.probe() -> Capabilities`, `.search(...)`, `.album(...)` | auth tokens, `f=json`, response envelope |
+| `ranking` | `rank(release_group, responses, prefs, list_folder) -> Ranking` | grouping into Candidates, disc merging, tiers, completeness, edition switch, near-miss |
+| `genres` | `decide(release_group, sources, mapping) -> GenreDecision`, `is_thin(...)` | normalisation, vote summing, source order, learned mappings |
+| `duplicates` | `check(release, release_group, track?) -> list[Duplicate]` | fast / portable / name-only paths, `downloading` and `held` from state |
+| `filing` | `Filer.file(job) -> Filed \| WeakMatch \| Duplicate`, `.retag_genre`, `.preview`, `.paths_config` | beets config generation, `ImportSession` subclass, Layout compilation |
+| `state` | `Store` with methods per record (Download, Flag, Unavailable, GenreOverride) | SQLAlchemy models and sessions, Alembic, relative staging paths |
+| `flow` | `Flow.request`, `.choose`, `.check_downloads`, `.manage_download`, `.list_pending`, `.manage_pending` | step order, the choice store, retry/fallback/stall rules, clearing rules |
+
+The interfaces above are a starting point. Change one when a ticket needs it, keeping it small, and update this table in the same commit.
+
+## Dependency direction
+
+Imports point down this list, never up or sideways across the same level:
+
+1. `__main__`, `server`, `setup`, `health`
+2. `flow`
+3. `duplicates`
+4. `ranking`, `genres`, `filing`, `state`, `clients.*`, `config`
+5. `domain`, `errors`, `ids`
+
+Rules on top of the order:
+
+- `ranking` and `genres` are **pure**: no I/O, no clock, no config objects. Their dependencies come in as arguments (a `list_folder` callable, a `sources` object, a preferences value).
+- Only `filing` imports `beets`. Only `state` imports `sqlalchemy` or `alembic`. Only `clients.*` imports `httpx`. Only `server` imports `mcp`.
+- Packages on level 4 don't import each other. When two of them need to cooperate, `flow` (or `duplicates`) calls both.
+- `domain` imports only the standard library.
+
+CI enforces the order with `import-linter` contracts in `pyproject.toml`. Fix a broken contract by moving code, not by editing the contract.
+
+## Seams and adapters
+
+A seam exists only where something actually varies:
+
+| Seam | Real adapter | Test adapter |
+|---|---|---|
+| Each `clients.*` class | httpx against the service | `tests/fakes/` in-memory fake, plus fixture-backed tests of the real one |
+| `filing.Filer` | embedded beets | `tests/fakes/filer.py`, for `flow` tests |
+| Clock | `time.monotonic` / UTC now | a settable fake clock, for stall thresholds and choice expiry |
+
+`state.Store` has one adapter: tests use a real SQLite file in a temporary folder. The filesystem is real too, in temporary folders.
+
+**Wiring:** `server.py` builds a `Services` object (config, clients, store, filer, clock) and hands it to `Flow`. Nothing creates its own dependencies or reads a module-level global. When the config reloads, `Services` is rebuilt; the in-memory choice store lives on `Flow` and survives the rebuild.
+
+## Types
+
+- **Domain types** (`domain.py`): frozen dataclasses named with [`GLOSSARY.md`](../GLOSSARY.md) terms: `Release`, `ReleaseGroup`, `Track`, `Candidate`, `Download`, `Flag`, `Unavailable`, `TopLevelGenre`, `Layout`. Code uses the glossary's word everywhere; its _Avoid_ words (album, result, job, transfer for a whole Release) stay out of names.
+- **Wire types:** each client parses JSON into its own private models and returns domain types. Raw service JSON never leaves `clients/`.
+- **Tool types:** Pydantic models in `server.py` (or `server/` if it grows) define inputs and `outputSchema`. `flow` returns domain types; `server` converts them.
+- **Config types:** Pydantic models with `extra="forbid"` in `config/`.
+- **ORM models** stay inside `state/`. `Store` returns domain types.
+- Pyright runs strict on `src/`. Use `Literal` unions or `enum.StrEnum` for states and kinds (`in_progress`, `weak-match`…), with values matching the spec's strings exactly.
+
+## Async
+
+- Tools, `flow` and the clients are `async` (FastMCP and httpx are async).
+- beets is synchronous: `filing` runs it through `anyio.to_thread.run_sync`, and its interface is async.
+- `state` is synchronous: local SQLite calls are short and are made directly.
+- The MusicBrainz queue is process-wide: one `MusicBrainz` instance per `Services`.
+
+## Errors
+
+- `errors.py` holds one base `SlskdMcpError` and a subclass per case callers handle differently: `ConfigError`, `ServiceUnavailable` (with service name), `AuthRejected`, `NotFound`.
+- "Not found" in a lookup is a return value (`None`, or an empty list) when it's a normal outcome; it's an exception only when the caller can't continue. A MusicBrainz 503 is always `ServiceUnavailable`, never "not found".
+- `server.py` is the only place errors become the shared tool error shape, and the only place that removes secrets from messages.
+
+## Tests
+
+- **Test through the interface.** Each package is tested through what its `__init__.py` exports. A test that needs a private function is a sign the interface is the wrong shape.
+- **Fixtures:** recorded from a real service once, trimmed to what the test needs, with secrets and usernames replaced. Name each file after the case (`release-ok-computer.json`, `batch-partial-failure.json`).
+- **Fakes** implement the same interface as the real adapter and are shared from `tests/fakes/`; each test builds its scenario through the fake's setup methods.
+- `flow` tests: fake clients, fake filer, fake clock, real `Store`.
+- `filing` tests: real beets on small generated audio files in a temporary folder.
+- No test reaches the network. A test that needs a live service belongs on the smoke-test checklist instead.
+
+## Adding code
+
+When a ticket needs something new, place it by this order:
+
+1. Pure logic about a domain concept → `ranking`, `genres`, or a new pure package.
+2. Talking to an external service → the matching `clients.*` class.
+3. Persisting something → a `Store` method plus an Alembic migration.
+4. Sequencing steps or deciding what to ask the user → `flow`.
+5. MCP shape, schema or wording → `server.py`.
+
+Keep each change's tests in the matching `tests/` folder, and update this file in the same commit when a package, seam or dependency rule changes.
