@@ -1,0 +1,118 @@
+[
+  {
+    "username": "flacfan",
+    "token": 11,
+    "hasFreeUploadSlot": true,
+    "queueLength": 0,
+    "uploadSpeed": 2400000,
+    "fileCount": 4,
+    "lockedFileCount": 0,
+    "files": [
+      {
+        "filename": "@@user1\\Music\\Radiohead\\1997 - OK Computer [FLAC]\\01 - Airbag.flac",
+        "size": 30000000,
+        "extension": "flac",
+        "bitRate": null,
+        "bitDepth": 16,
+        "sampleRate": 44100,
+        "length": 284,
+        "isVariableBitRate": null,
+        "code": 1,
+        "isLocked": false
+      },
+      {
+        "filename": "@@user1\\Music\\Radiohead\\1997 - OK Computer [FLAC]\\02 - Paranoid Android.flac",
+        "size": 30000000,
+        "extension": "flac",
+        "bitRate": null,
+        "bitDepth": 16,
+        "sampleRate": 44100,
+        "length": 383,
+        "isVariableBitRate": null,
+        "code": 1,
+        "isLocked": false
+      },
+      {
+        "filename": "@@user1\\Music\\Radiohead\\1997 - OK Computer [FLAC]\\03 - Subterranean Homesick Alien.flac",
+        "size": 30000000,
+        "extension": "flac",
+        "bitRate": null,
+        "bitDepth": 16,
+        "sampleRate": 44100,
+        "length": 267,
+        "isVariableBitRate": null,
+        "code": 1,
+        "isLocked": false
+      },
+      {
+        "filename": "@@user1\\Music\\Radiohead\\1997 - OK Computer [FLAC]\\folder.jpg",
+        "size": 120000,
+        "extension": "jpg",
+        "code": 1,
+        "isLocked": false
+      }
+    ],
+    "lockedFiles": []
+  },
+  {
+    "username": "mp3fan",
+    "token": 12,
+    "hasFreeUploadSlot": false,
+    "queueLength": 3,
+    "uploadSpeed": 800000,
+    "fileCount": 3,
+    "lockedFileCount": 1,
+    "files": [
+      {
+        "filename": "@@shares\\mp3\\Radiohead - OK Computer (1997)\\01 - Airbag.mp3",
+        "size": 9000000,
+        "extension": "mp3",
+        "bitRate": 320,
+        "bitDepth": null,
+        "sampleRate": null,
+        "length": 284,
+        "isVariableBitRate": false,
+        "code": 1,
+        "isLocked": false
+      },
+      {
+        "filename": "@@shares\\mp3\\Radiohead - OK Computer (1997)\\02 - Paranoid Android.mp3",
+        "size": 9000000,
+        "extension": "mp3",
+        "bitRate": 320,
+        "bitDepth": null,
+        "sampleRate": null,
+        "length": 383,
+        "isVariableBitRate": false,
+        "code": 1,
+        "isLocked": false
+      },
+      {
+        "filename": "@@shares\\mp3\\Radiohead - OK Computer (1997)\\03 - Subterranean Homesick Alien.mp3",
+        "size": 9000000,
+        "extension": "mp3",
+        "bitRate": 320,
+        "bitDepth": null,
+        "sampleRate": null,
+        "length": 267,
+        "isVariableBitRate": false,
+        "code": 1,
+        "isLocked": false
+      }
+    ],
+    "lockedFiles": [
+      {
+        "filename": "@@shares\\mp3\\Radiohead - OK Computer (1997)\\04 - Exit Music.mp3",
+        "size": 9000000,
+        "extension": "mp3",
+        "bitRate": 320,
+        "bitDepth": null,
+        "sampleRate": null,
+        "length": 264,
+        "isVariableBitRate": null,
+        "code": 1,
+        "isLocked": true
+      }
+    ]
+  }
+]

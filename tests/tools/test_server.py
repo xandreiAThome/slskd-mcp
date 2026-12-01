@@ -1,0 +1,161 @@
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+from mcp import Client
+
+from slskd_mcp.config import Config, PathsConfig, SlskdConfig
+from slskd_mcp.errors import ConfigError
+from slskd_mcp.flow import Services
+from slskd_mcp.server import App, build_server
+from tests.fakes.clock import FakeClock
+from tests.fakes.musicbrainz import FakeMusicBrainz
+from tests.fakes.slskd import FakeSlskd, folder_of
+from tests.integration.test_flow import TRACKS, US, ok_computer
+
+pytestmark = pytest.mark.anyio
+
+
+class Fakes:
+    def __init__(self, tmp_path: Path) -> None:
+        self.clock = FakeClock()
+        self.downloads = tmp_path / "downloads"
+        self.downloads.mkdir()
+        self.slskd = FakeSlskd(self.downloads, self.clock)
+        self.mb = FakeMusicBrainz()
+        self.mb.add(ok_computer())
+        self.config: Config | ConfigError = Config(
+            slskd=SlskdConfig(url="http://slskd", api_key="sekrit-key"),
+            paths=PathsConfig(slskd_downloads=str(self.downloads)),
+        )
+
+    def app(self) -> App:
+        return App(
+            load_config=lambda: self.config,
+            build_services=lambda c: Services(c, self.slskd, self.mb, self.clock),
+            health_slskd=lambda c: self.slskd,
+        )
+
+
+async def call(client: Client, tool: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
+    result = await client.call_tool(tool, args or {})
+    assert not result.is_error, result.content
+    assert result.content, "every result carries a short text summary"
+    assert isinstance(result.structured_content, dict)
+    return result.structured_content
+
+
+async def test_request_choose_and_watch_a_download_arrive_in_staging(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    fakes.slskd.share(
+        "flacfan", folder_of(*TRACKS, folder="@@flacfan\\Radiohead\\OK Computer (1997)")
+    )
+
+    async with Client(build_server(fakes.app())) as client:
+        requested = await call(client, "request_release", {"items": [{"mbid": US}]})
+        [item] = requested["results"]
+        assert item["status"] == "needs_choice"
+        assert item["kind"] == "candidate"
+        assert item["release"]["title"] == "OK Computer"
+        [choice] = item["choices"]
+        assert choice["recommended"] is True
+        assert choice["uploader"]["username"] == "flacfan"
+        assert choice["quality"] == "FLAC 16-bit / 44.1 kHz"
+        assert choice["completeness"]["tracks"] == "3/3"
+
+        chosen = await call(client, "choose", {"choice_id": choice["choice_id"]})
+        assert chosen["result"]["status"] == "queued"
+        download_id = chosen["result"]["download"]["download_id"]
+        assert download_id.startswith("dl-")
+
+        progress = await call(client, "check_downloads")
+        [report] = progress["downloads"]
+        assert report["download_id"] == download_id
+        assert report["state"] == "in_progress"
+
+        [batch] = fakes.slskd.queued
+        fakes.slskd.complete(batch)
+        done = await call(client, "check_downloads", {"download_ids": [download_id]})
+        [report] = done["downloads"]
+        assert report["state"] == "succeeded"
+        assert report["staging_folder"] == str(
+            fakes.downloads / "slskd-mcp" / "Radiohead - OK Computer (1997)"
+        )
+        assert (fakes.downloads / "slskd-mcp" / "Radiohead - OK Computer (1997)").is_dir()
+
+
+async def test_an_unavailable_release_reports_its_near_miss(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    fakes.slskd.share("half", folder_of(*TRACKS[:2], folder="@@half\\Radiohead\\OK Computer"))
+
+    async with Client(build_server(fakes.app())) as client:
+        requested = await call(client, "request_release", {"items": [{"mbid": US}]})
+
+    [item] = requested["results"]
+    assert item["status"] == "unavailable"
+    assert item["near_miss"]["reason"] == "2/3 tracks"
+
+
+async def test_an_expired_choice_says_to_rerun_the_request(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+
+    async with Client(build_server(fakes.app())) as client:
+        chosen = await call(client, "choose", {"choice_id": "c-gone"})
+
+    assert chosen["result"]["status"] == "expired"
+
+
+async def test_a_broken_config_is_the_shared_error_shape_except_for_check_setup(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    fakes.config = ConfigError("unknown key", file="/c/config.toml", key="download.qualty")
+
+    async with Client(build_server(fakes.app())) as client:
+        result = await client.call_tool("request_release", {"items": [{"mbid": US}]})
+        setup = await call(client, "check_setup")
+
+    assert result.is_error
+    assert result.structured_content == {
+        "error": {
+            "kind": "config",
+            "message": "unknown key",
+            "file": "/c/config.toml",
+            "key": "download.qualty",
+            "service": None,
+        }
+    }
+    [config_check] = setup["checks"]
+    assert config_check["status"] == "fail"
+
+
+async def test_an_unknown_download_id_is_a_not_found_error(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+
+    async with Client(build_server(fakes.app())) as client:
+        result = await client.call_tool("check_downloads", {"download_ids": ["dl-nope"]})
+
+    assert result.is_error
+    assert isinstance(result.structured_content, dict)
+    assert result.structured_content["error"]["kind"] == "not_found"
+
+
+async def test_check_setup_reports_slskd(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+
+    async with Client(build_server(fakes.app())) as client:
+        setup = await call(client, "check_setup")
+
+    assert {c["name"]: c["status"] for c in setup["checks"]}["slskd.probe_file"] == "ok"
+    assert "sekrit-key" not in str(setup)
+
+
+async def test_tools_publish_output_schemas_and_annotations(tmp_path: Path):
+    async with Client(build_server(Fakes(tmp_path).app())) as client:
+        tools = {t.name: t for t in (await client.list_tools()).tools}
+
+    assert set(tools) == {"request_release", "choose", "check_downloads", "check_setup"}
+    assert all(t.output_schema for t in tools.values())
+    assert all(t.annotations is not None for t in tools.values())
+    assert tools["check_setup"].annotations.read_only_hint is True  # type: ignore[union-attr]
+    assert tools["request_release"].annotations.read_only_hint is False  # type: ignore[union-attr]

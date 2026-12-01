@@ -1,0 +1,15 @@
+{
+  "batch": {
+    "id": "9a1d7c55-0e5b-4a8e-8a8e-7f1c2b3d4e5f",
+    "searchId": null,
+    "username": "flacfan",
+    "direction": "Download",
+    "createdAt": "2026-12-01T12:01:00Z",
+    "options": {
+      "destination": "slskd-mcp/Radiohead - OK Computer (1997)",
+      "externalId": "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29"
+    },
+    "transfers": []
+  },
+  "failures": []
+}

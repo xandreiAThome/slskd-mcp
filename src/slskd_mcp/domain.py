@@ -1,0 +1,234 @@
+"""Shared value types, named with GLOSSARY.md terms. Standard library only."""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from enum import StrEnum
+from typing import Protocol
+
+# --- MusicBrainz ---------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Track:
+    """One Track on a Release, in tracklist order."""
+
+    medium: int
+    position: int
+    title: str
+    length_ms: int | None
+    recording_id: str
+
+
+@dataclass(frozen=True)
+class Release:
+    """One edition of a Release group, with its full tracklist."""
+
+    id: str
+    title: str
+    artist: str
+    date: str | None
+    country: str | None
+    release_group_id: str
+    medium_count: int
+    tracks: tuple[Track, ...]
+
+    @property
+    def track_count(self) -> int:
+        return len(self.tracks)
+
+    @property
+    def year(self) -> str | None:
+        return self.date[:4] if self.date else None
+
+
+@dataclass(frozen=True)
+class ReleaseGroup:
+    """The abstract album, with every Release (edition) in it."""
+
+    id: str
+    title: str
+    artist: str
+    releases: tuple[Release, ...]
+
+
+# --- Soulseek ------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class SharedFile:
+    """One file a Soulseek user shares. `filename` is the full remote path, `\\`-separated."""
+
+    filename: str
+    size: int
+    extension: str
+    bit_rate: int | None = None
+    bit_depth: int | None = None
+    sample_rate: int | None = None
+    length_s: int | None = None
+    is_variable_bit_rate: bool | None = None
+
+    @property
+    def directory(self) -> str:
+        return self.filename.rpartition("\\")[0]
+
+    @property
+    def basename(self) -> str:
+        return self.filename.rpartition("\\")[2]
+
+
+@dataclass(frozen=True)
+class UserResponse:
+    """What one Soulseek user returned for a search."""
+
+    username: str
+    has_free_upload_slot: bool
+    queue_length: int
+    upload_speed: int
+    files: tuple[SharedFile, ...]
+
+
+class QualityTier(StrEnum):
+    FLAC_24 = "flac-24"
+    FLAC = "flac"
+    MP3_320 = "mp3-320"
+    MP3_V0 = "mp3-v0"
+    MP3_256 = "mp3-256"
+    AAC_256 = "aac-256"
+    OGG = "ogg"
+
+
+@dataclass(frozen=True)
+class Completeness:
+    matched: int
+    expected: int
+    largest_gap_s: int | None
+    extras: tuple[str, ...]
+    """Non-audio files in the folder (cue, log, images…), by basename."""
+
+
+@dataclass(frozen=True)
+class Candidate:
+    """One Soulseek user's folder that might hold the wanted Release."""
+
+    username: str
+    folder: str
+    files: tuple[SharedFile, ...]
+    tier: QualityTier
+    quality: str
+    """Display form of the worst file: `FLAC 16-bit / 44.1 kHz`, `MP3 320 CBR`, `FLAC ?-bit`."""
+    bit_depth_unknown: bool
+    completeness: Completeness
+    release: Release
+    """The Release this folder completely fits; may differ from the one requested."""
+    edition_switched: bool
+    has_free_upload_slot: bool
+    queue_length: int
+    upload_speed: int
+
+    @property
+    def size(self) -> int:
+        return sum(f.size for f in self.files)
+
+
+@dataclass(frozen=True)
+class NearMiss:
+    """The closest thing to a Candidate when nothing qualified."""
+
+    username: str
+    folder: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class RankingPrefs:
+    quality: tuple[QualityTier, ...]
+    duration_tolerance_s: int = 5
+    exact_edition: bool = False
+
+
+@dataclass(frozen=True)
+class Ranking:
+    """Qualifying Candidates, best first; `near_miss` is set only when none qualify."""
+
+    candidates: tuple[Candidate, ...]
+    near_miss: NearMiss | None
+
+
+# --- Downloads -----------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class EnqueueFailure:
+    filename: str
+    message: str
+
+
+@dataclass(frozen=True)
+class QueuedBatch:
+    batch_id: str
+    failures: tuple[EnqueueFailure, ...]
+
+
+@dataclass(frozen=True)
+class TransferStatus:
+    filename: str
+    size: int
+    state: str
+    """slskd's flag string, e.g. `"Completed, Succeeded"` or `"Queued, Remotely"`."""
+    bytes_transferred: int
+    average_speed: float
+    exception: str | None
+
+    @property
+    def is_completed(self) -> bool:
+        return "Completed" in _flags(self.state)
+
+    @property
+    def is_succeeded(self) -> bool:
+        return _flags(self.state) == {"Completed", "Succeeded"}
+
+    @property
+    def is_in_progress(self) -> bool:
+        return "InProgress" in _flags(self.state)
+
+
+def _flags(state: str) -> set[str]:
+    return {part.strip() for part in state.split(",")}
+
+
+@dataclass(frozen=True)
+class Download:
+    """One Release queued from one Candidate, followed until it is filed or fails."""
+
+    id: str
+    batch_id: str
+    release: Release
+    candidate: Candidate
+    staging_subfolder: str
+    """Relative to the Staging root."""
+    enqueue_failures: tuple[EnqueueFailure, ...]
+    queued_at: datetime
+
+
+# --- Clock seam ----------------------------------------------------------------
+
+
+class Clock(Protocol):
+    def monotonic(self) -> float: ...
+    def now(self) -> datetime: ...
+    async def sleep(self, seconds: float) -> None: ...
+
+
+class SystemClock:
+    def monotonic(self) -> float:
+        return time.monotonic()
+
+    def now(self) -> datetime:
+        return datetime.now(UTC)
+
+    async def sleep(self, seconds: float) -> None:
+        await asyncio.sleep(seconds)

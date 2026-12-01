@@ -1,0 +1,285 @@
+"""slskd HTTP API client (researched against 0.26.x; routes under /api/v0)."""
+
+from __future__ import annotations
+
+import base64
+import uuid
+from collections.abc import Iterable, Sequence
+from enum import StrEnum
+from typing import Any, cast
+from urllib.parse import quote
+
+import httpx
+from pydantic import BaseModel, ConfigDict, Field
+
+from slskd_mcp.clients.http import async_client
+from slskd_mcp.domain import (
+    Clock,
+    EnqueueFailure,
+    QueuedBatch,
+    SharedFile,
+    TransferStatus,
+    UserResponse,
+)
+from slskd_mcp.errors import AuthRejected, NotFound, ServiceUnavailable
+
+SEARCH_POLL_INTERVAL = 1.0
+SEARCH_MAX_WAIT = 90.0
+"""slskd's own search timeout is an inactivity timeout, so a busy search can run long; stop it."""
+
+
+class Access(StrEnum):
+    READ_WRITE = "read_write"
+    READ_ONLY = "read_only"
+
+
+class Slskd:
+    def __init__(self, http: httpx.AsyncClient, clock: Clock) -> None:
+        self._http = http
+        self._clock = clock
+
+    @classmethod
+    def create(
+        cls,
+        *,
+        url: str,
+        api_key: str,
+        clock: Clock,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> Slskd:
+        base = url.rstrip("/") + "/api/v0"
+        return cls(async_client(base, headers={"X-API-Key": api_key}, transport=transport), clock)
+
+    async def aclose(self) -> None:
+        await self._http.aclose()
+
+    # --- Search -----------------------------------------------------------------
+
+    async def search(self, text: str) -> list[UserResponse]:
+        """Start a search, wait for it to complete, and return each user's downloadable files."""
+        search_id = str(uuid.uuid4())
+        await self._request("POST", "/searches", json={"id": search_id, "searchText": text})
+        waited = 0.0
+        while True:
+            state = _WireSearch.model_validate(
+                (await self._request("GET", f"/searches/{search_id}")).json()
+            )
+            if state.is_complete:
+                break
+            if waited >= SEARCH_MAX_WAIT:
+                # Stopping a search finalizes the responses gathered so far.
+                await self._request("PUT", f"/searches/{search_id}")
+                break
+            await self._clock.sleep(SEARCH_POLL_INTERVAL)
+            waited += SEARCH_POLL_INTERVAL
+        raw = (await self._request("GET", f"/searches/{search_id}/responses")).json()
+        return [_WireUserResponse.model_validate(r).to_domain() for r in cast(list[Any], raw)]
+
+    async def list_folder(self, username: str, directory: str) -> list[SharedFile] | None:
+        """Every file in one of a user's folders, or None when the user can't be reached."""
+        response = await self._request(
+            "POST",
+            f"/users/{quote(username, safe='')}/directory",
+            json={"directory": directory},
+            allow={404, 500},
+        )
+        if response.is_error:
+            return None
+        body = response.json()
+        directories = cast(list[Any], body if isinstance(body, list) else [body])
+        files: list[SharedFile] = []
+        for d in directories:
+            wire = _WireDirectory.model_validate(d)
+            name = wire.name or directory
+            files.extend(f.to_domain(name) for f in wire.files)
+        return files
+
+    # --- Downloads --------------------------------------------------------------
+
+    async def queue_batch(
+        self,
+        username: str,
+        files: Sequence[SharedFile],
+        *,
+        destination: str,
+        external_id: str,
+    ) -> QueuedBatch:
+        """Queue one user's files as one batch into `destination`, relative to slskd's downloads."""
+        response = await self._request(
+            "POST",
+            "/transfers/downloads/batches",
+            json={
+                "id": str(uuid.uuid4()),
+                "username": username,
+                "files": [{"filename": f.filename, "size": f.size} for f in files],
+                "options": {"destination": destination, "externalId": external_id},
+            },
+            allow={404},
+        )
+        if response.status_code == 404:
+            raise NotFound(f"Soulseek user {username!r} is offline or unknown")
+        wire = _WireBatchQueued.model_validate(response.json())
+        return QueuedBatch(
+            batch_id=wire.batch.id,
+            failures=tuple(EnqueueFailure(f.filename, f.message) for f in wire.failures),
+        )
+
+    async def batch_status(self, batch_id: str) -> list[TransferStatus] | None:
+        """Every transfer in a batch, or None when slskd no longer knows the batch."""
+        response = await self._request(
+            "GET", f"/transfers/downloads/batches/{batch_id}", allow={404}
+        )
+        if response.status_code == 404:
+            return None
+        return [t.to_domain() for t in _WireBatch.model_validate(response.json()).transfers]
+
+    # --- Health -----------------------------------------------------------------
+
+    async def check_access(self) -> Access:
+        """Whether the key is accepted, and whether it may search and download."""
+        await self._request("GET", "/application/version")
+        # Stopping a search needs ReadWrite; on an unknown id a permitted key just gets 404.
+        probe = await self._request("PUT", f"/searches/{uuid.uuid4()}", allow={403, 404})
+        return Access.READ_ONLY if probe.status_code == 403 else Access.READ_WRITE
+
+    async def probe_file_visible(self, subdirectory: str, filename: str) -> bool:
+        """Whether slskd's Files API lists `filename` in `subdirectory` of its downloads."""
+        encoded = quote(base64.b64encode(subdirectory.encode()).decode(), safe="")
+        response = await self._request(
+            "GET", f"/files/downloads/directories/{encoded}", allow={404}
+        )
+        if response.status_code == 404:
+            return False
+        return filename in _file_names(response.json())
+
+    # --- Plumbing ---------------------------------------------------------------
+
+    async def _request(
+        self, method: str, path: str, *, json: Any = None, allow: Iterable[int] = ()
+    ) -> httpx.Response:
+        try:
+            response = await self._http.request(method, path, json=json)
+        except httpx.HTTPError as e:
+            raise ServiceUnavailable("slskd", f"can't reach slskd ({type(e).__name__})") from e
+        if response.status_code == 401:
+            raise AuthRejected("slskd", "401: API key not accepted")
+        if response.status_code == 403 and 403 not in allow:
+            raise AuthRejected("slskd", "403: the API key needs the ReadWrite role")
+        if response.is_error and response.status_code not in allow:
+            raise ServiceUnavailable("slskd", f"HTTP {response.status_code} from {method} {path}")
+        return response
+
+
+def _file_names(node: Any) -> set[str]:
+    names: set[str] = set()
+    if isinstance(node, dict):
+        node = cast(dict[str, Any], node)
+        for f in cast(list[Any], node.get("files") or []):
+            if isinstance(f, dict):
+                name = cast(dict[str, Any], f).get("name")
+                if isinstance(name, str):
+                    names.add(name)
+        for d in cast(list[Any], node.get("directories") or []):
+            names |= _file_names(d)
+    return names
+
+
+# --- Wire models: raw JSON stays inside this module ------------------------------
+
+
+class _Wire(BaseModel):
+    model_config = ConfigDict(extra="ignore", populate_by_name=True)
+
+
+class _WireSearch(_Wire):
+    is_complete: bool = Field(alias="isComplete")
+
+
+class _WireFile(_Wire):
+    filename: str
+    size: int
+    extension: str = ""
+    bit_rate: int | None = Field(default=None, alias="bitRate")
+    bit_depth: int | None = Field(default=None, alias="bitDepth")
+    sample_rate: int | None = Field(default=None, alias="sampleRate")
+    length: int | None = None
+    is_variable_bit_rate: bool | None = Field(default=None, alias="isVariableBitRate")
+
+    def to_domain(self, directory: str | None = None) -> SharedFile:
+        filename = self.filename
+        if directory and "\\" not in filename:
+            filename = f"{directory}\\{filename}"
+        extension = self.extension or filename.rpartition(".")[2]
+        return SharedFile(
+            filename=filename,
+            size=self.size,
+            extension=extension.lower().lstrip("."),
+            bit_rate=self.bit_rate,
+            bit_depth=self.bit_depth,
+            sample_rate=self.sample_rate,
+            length_s=self.length,
+            is_variable_bit_rate=self.is_variable_bit_rate,
+        )
+
+
+def _no_files() -> list[_WireFile]:
+    return []
+
+
+class _WireUserResponse(_Wire):
+    username: str
+    has_free_upload_slot: bool = Field(alias="hasFreeUploadSlot")
+    queue_length: int = Field(alias="queueLength")
+    upload_speed: int = Field(alias="uploadSpeed")
+    files: list[_WireFile] = Field(default_factory=_no_files)
+
+    def to_domain(self) -> UserResponse:
+        return UserResponse(
+            username=self.username,
+            has_free_upload_slot=self.has_free_upload_slot,
+            queue_length=self.queue_length,
+            upload_speed=self.upload_speed,
+            files=tuple(f.to_domain() for f in self.files),
+        )
+
+
+class _WireDirectory(_Wire):
+    name: str = ""
+    files: list[_WireFile] = Field(default_factory=_no_files)
+
+
+class _WireFailure(_Wire):
+    filename: str
+    message: str = ""
+
+
+class _WireBatchRef(_Wire):
+    id: str
+
+
+class _WireBatchQueued(_Wire):
+    batch: _WireBatchRef
+    failures: list[_WireFailure] = Field(default_factory=lambda: cast(list[_WireFailure], []))
+
+
+class _WireTransfer(_Wire):
+    filename: str
+    size: int
+    state: str
+    bytes_transferred: int = Field(default=0, alias="bytesTransferred")
+    average_speed: float = Field(default=0.0, alias="averageSpeed")
+    exception: str | None = None
+
+    def to_domain(self) -> TransferStatus:
+        return TransferStatus(
+            filename=self.filename,
+            size=self.size,
+            state=self.state,
+            bytes_transferred=self.bytes_transferred,
+            average_speed=self.average_speed,
+            exception=self.exception,
+        )
+
+
+class _WireBatch(_Wire):
+    transfers: list[_WireTransfer] = Field(default_factory=lambda: cast(list[_WireTransfer], []))

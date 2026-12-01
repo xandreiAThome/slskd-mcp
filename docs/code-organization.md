@@ -64,12 +64,12 @@ Each package presents one small interface from its `__init__.py`. Everything els
 
 | Package | Interface (sketch) | Hides |
 |---|---|---|
-| `config` | `load(path) -> Config \| ConfigError`, `ConfigWatcher.current()`, `write_layout(...)` | TOML parsing, env overrides, validation, "did you mean", mtime reload, tomlkit edits |
+| `config` | `load(path) -> Config \| ConfigError`, `default_config_path(flag)`, `ConfigWatcher.current()`, `write_layout(...)` | TOML parsing, env overrides, validation, "did you mean", mtime reload, tomlkit edits |
 | `clients.musicbrainz` | `MusicBrainz.lookup_release`, `.search_*`, `.release_group_releases`, `.url_lookup`, `.artist_genres` | the 1 req/s queue, 503 backoff, paging, JSON → domain types |
-| `clients.slskd` | `Slskd.search(text) -> list[UserResponse]`, `.list_folder`, `.queue_batch`, `.batch_status`, `.cancel`, `.probe_file_visible` | start/poll/fetch, state-flag parsing, base64 paths |
+| `clients.slskd` | `Slskd.search(text) -> list[UserResponse]`, `.list_folder`, `.queue_batch`, `.batch_status`, `.cancel`, `.check_access() -> Access`, `.probe_file_visible` | start/poll/fetch, state-flag parsing, base64 paths |
 | `clients.discogs` | `Discogs.find(artist, title, track?) -> DiscogsHit \| None` | master → release → track order, unofficial filter, rate limit |
 | `clients.subsonic` | `Subsonic.probe() -> Capabilities`, `.search(...)`, `.album(...)` | auth tokens, `f=json`, response envelope |
-| `ranking` | `rank(release_group, responses, prefs, list_folder) -> Ranking` | grouping into Candidates, disc merging, tiers, completeness, edition switch, near-miss |
+| `ranking` | `rank(release_group, release_id, responses, prefs, list_folder) -> Ranking` | grouping into Candidates, disc merging, tiers, completeness, edition switch, near-miss |
 | `genres` | `decide(release_group, sources, mapping) -> GenreDecision`, `is_thin(...)` | normalisation, vote summing, source order, learned mappings |
 | `duplicates` | `check(release, release_group, track?) -> list[Duplicate]` | fast / portable / name-only paths, `downloading` and `held` from state |
 | `filing` | `Filer.file(job) -> Filed \| WeakMatch \| Duplicate`, `.retag_genre`, `.preview`, `.paths_config` | beets config generation, `ImportSession` subclass, Layout compilation |
@@ -95,7 +95,7 @@ Rules on top of the order:
 - Packages on level 4 don't import each other. When two of them need to cooperate, `flow` (or `duplicates`) calls both.
 - `domain` imports only the standard library.
 
-CI enforces the order with `import-linter` contracts in `pyproject.toml`. Fix a broken contract by moving code, not by editing the contract.
+CI enforces the order with `import-linter` contracts in `pyproject.toml`. The "only X imports Y" rules are about direct imports (`allow_indirect_imports`); the layer contract is transitive. Fix a broken contract by moving code, not by editing the contract.
 
 ## Seams and adapters
 
@@ -105,11 +105,11 @@ A seam exists only where something actually varies:
 |---|---|---|
 | Each `clients.*` class | httpx against the service | `tests/fakes/` in-memory fake, plus fixture-backed tests of the real one |
 | `filing.Filer` | embedded beets | `tests/fakes/filer.py`, for `flow` tests |
-| Clock | `time.monotonic` / UTC now | a settable fake clock, for stall thresholds and choice expiry |
+| Clock (`domain.Clock`) | `domain.SystemClock`: `time.monotonic`, UTC now, `asyncio.sleep` | `tests/fakes/clock.py`, a settable clock whose `sleep` advances time, for the MusicBrainz queue, polling, stall thresholds and choice expiry |
 
 `state.Store` has one adapter: tests use a real SQLite file in a temporary folder. The filesystem is real too, in temporary folders.
 
-**Wiring:** `server.py` builds a `Services` object (config, clients, store, filer, clock) and hands it to `Flow`. Nothing creates its own dependencies or reads a module-level global. When the config reloads, `Services` is rebuilt; the in-memory choice store lives on `Flow` and survives the rebuild.
+**Wiring:** `server.py` builds a `Services` object (config, clients, store, filer, clock) and hands it to `Flow`. `Services`, and the Protocols its clients satisfy (`SlskdPort`, `MusicBrainzPort`), are defined in `flow`, so the real clients and the fakes both fit without `flow` naming either. Nothing creates its own dependencies or reads a module-level global. When the config reloads, `Services` is rebuilt; the in-memory choice store lives on `Flow` and survives the rebuild.
 
 ## Types
 
