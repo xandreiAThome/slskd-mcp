@@ -19,7 +19,7 @@ The abstract album that groups all its editions (e.g. "OK Computer").
 _Avoid_: Album (when the edition doesn't matter)
 
 **Top-level genre**:
-One of the user's configured broad genres that forms the first folder level of the Library; specific genres (e.g. "art rock") are fitted into one.
+One of the user's configured broad genres; specific genres (e.g. "art rock") are fitted into one, and it forms the first folder level of the Library when the Layout includes genre.
 _Avoid_: Genre folder, main genre, category
 
 ### Workflow
@@ -37,8 +37,12 @@ Where slskd puts completed downloads before they are tagged and filed.
 _Avoid_: Temp folder, downloads folder
 
 **Library**:
-The organised, curated music collection, laid out by genre then artist.
+The organised, curated music collection, arranged by the chosen Layout.
 _Avoid_: Collection, music folder
+
+**Layout**:
+How the Library's folders and filenames are arranged, picked from a small set of presets (e.g. genre, then artist, then release with year).
+_Avoid_: Folder structure, path format, template
 
 **Flag**:
 A report to the user that something needs manual curation on MusicBrainz, such as a missing release or a too-thin genre.
