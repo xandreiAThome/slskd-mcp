@@ -1,0 +1,101 @@
+# MCP tools
+
+From [MCP tool surface](https://github.com/xandreiAThome/slskd-mcp/issues/12).
+
+Workflow-step tools: the server enforces the order of steps (MusicBrainz → genre → duplicate check → search → rank) and hands control back only at decision points. Tagging and filing are never tools of their own; they happen inside `check_downloads`. **8 tools.**
+
+## Request flow
+
+### `request_release(items[], auto_download?, allow_duplicate?)`
+
+- Up to ~20 items. Each item takes `artist` / `release` / `track` / `mbid` (or a MusicBrainz URL), or a free-text `query` as a fallback.
+- The model cleans messy user text into fields first; `query` is for whatever it can't split and goes to MusicBrainz search as-is.
+- `auto_download` per call overrides config in both directions.
+- Per-item result, one of:
+  - `needs_choice` (see the choice protocol below);
+  - `queued` (under `auto_download`);
+  - `unavailable` (with near-miss);
+  - `flagged` (`missing-release`, with a Discogs link or a "search the web" hint);
+  - `duplicate_stopped` (`same-release`).
+- A thin genre is an advisory Flag in the result (with the voting link), never a choice.
+- Several items with Candidate choices come back as **one combined table**: the recommended Candidate per Release, with Unavailables and near-misses listed below. The user confirms all at once or swaps rows. A single Release's full shortlist is only expanded on request.
+
+### `choose(choice_id, value?, remember?)`
+
+Continues the flow wherever it stopped; may return another `needs_choice`. Choice kinds:
+
+| Kind | Raised by |
+|---|---|
+| Release group | Ambiguous free-text request ([`request-flow.md`](request-flow.md)) |
+| Duplicate | `other-edition`, `track-elsewhere`, `possible`, `downloading`, `held` ([`duplicates.md`](duplicates.md)) |
+| Candidate | The top-N shortlist with quality detail |
+| Near-miss | Nothing qualified; accept the best near-miss once |
+| Missing-release override | Download a Release missing from MusicBrainz, unchecked |
+| Genre | Unclear Top-level genre; `remember` (default true) saves a learned mapping |
+| Fallback shortlist | After a failed or switched Download ([`downloads.md`](downloads.md)) |
+
+### Choice protocol
+
+- `status: "needs_choice"`, a short `question` for the model to rephrase, and `choices[]`, each with an opaque `choice_id` and the detail to display.
+- Choices are held **in memory only** and expire after ~30 min. An expired id is reported, and the model re-runs the request rather than queueing from stale results.
+
+## Downloads
+
+### `check_downloads(wait_seconds?, download_ids?)`
+
+- `wait_seconds` defaults to 0 and is capped at 30. With a wait, it polls slskd until something settles or the time runs out.
+- Tags and files whatever has settled and succeeded, with no second confirmation.
+- Each Download is reported with its `actions` and one state:
+
+  | State | Detail |
+  |---|---|
+  | `in_progress` | percent, speed |
+  | `filed` | paths, `quality-mismatch` and `path-collision` notes, advisory Flags |
+  | `flagged` | `weak-match`, held in Staging |
+  | `retrying` | automatic retry of failed files |
+  | `awaiting_fallback` | fallback shortlist as a `needs_choice` |
+  | `stalled` | which threshold, how long |
+  | `duplicate` | the existing copy |
+  | `unavailable` | near-miss |
+
+### `manage_download(download_id, action)`
+
+`action` is `cancel | switch | discard | file_anyway`. Usable at any time ("cancel the Björk one"). `switch` returns a fallback shortlist, handled with `choose`. `discard` and `file_anyway` apply to `duplicate` Downloads.
+
+## Flags and Unavailables
+
+### `list_pending(kind?, text?, older_than?)`
+
+Entries plus counts per kind. Kinds: `missing-release`, `weak-match`, `thin-genre`, `unavailable`, `genre-override`.
+
+### `manage_pending(action, ids | kind | all, …)`
+
+- `retry`: optional `last_tried_before`, and an `mbid` for one entry. Returns the same per-item results as `request_release`, so it leads into `choose`.
+- `dismiss`: optional `delete_files`.
+- `override_genre` and `remove_override`.
+- `set_elsewhere_url`.
+
+"Pending" is a tool name only, not a glossary term. Behaviour is in [`state.md`](state.md).
+
+## Setup
+
+### `check_setup()`
+
+The health check ([`health-check.md`](health-check.md)). Works with a broken config.
+
+### `preview_layout(preset? | custom?, apply?)`
+
+- Reads the top two folder levels of the existing Library and suggests the closest preset, or a `custom` template derived from the tree, each with example paths.
+- Returns the **beets `paths:` config** the Layout compiles to, so an external beets run produces the same tree.
+- With `apply: true`, validates the choice and writes `layout` to config via `tomlkit`, keeping comments; the config hot-reloads. The model applies a change only after the user agrees in chat.
+
+No reload tool and no genre-mapping tool.
+
+## Rules for every tool
+
+- Results are `structuredContent` with an `outputSchema`, plus a short text summary.
+- Errors share one shape; config errors carry file, key and problem. Secrets are never echoed.
+- Responses end with "N Flags, M Unavailables waiting" when either count isn't zero.
+- Tools carry MCP `readOnlyHint` / `destructiveHint` annotations. Destructive or overriding behaviour needs `delete_files` or `allow_duplicate` passed explicitly; there's no confirm token.
+- IDs are short and prefixed: `dl-`, `fl-`, `un-`, `c-`. Download and pending IDs are stable in `state.db`; choice IDs last only for the session.
+- The MCP server `instructions` explain the overall flow; each tool description says when to call it. No MCP prompts in v1.

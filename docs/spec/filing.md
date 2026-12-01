@@ -1,0 +1,67 @@
+# Tagging and filing
+
+From [Tagging and filing engine: beets vs. direct API vs. Picard](https://github.com/xandreiAThome/slskd-mcp/issues/4), [Implementation language and tagging engine](https://github.com/xandreiAThome/slskd-mcp/issues/6) ([ADR 0001](../adr/0001-python-with-embedded-beets.md)), [Library layout template](https://github.com/xandreiAThome/slskd-mcp/issues/10) and [MCP tool surface](https://github.com/xandreiAThome/slskd-mcp/issues/12).
+
+## Embedded beets
+
+- beets is embedded through a small `ImportSession` subclass, not the `beet` CLI, so outcomes (weak-match skip, duplicate) come back structured.
+- Pinned to one minor version (`beets==2.14.*`). **Every beets import lives in the `filing` module.** A beets upgrade is a deliberate, tested change.
+- **Private instance:** slskd-mcp generates its own beets config into the data folder on every config load. It never reads or changes a beets setup the user already has.
+- `beets.db` lives in the data folder, never in the Library (SQLite over NFS/SMB is unreliable). It only knows Releases slskd-mcp filed, so it is not the duplicate index.
+
+### Generated config
+
+- `library`: `<data_dir>/beets.db`; `directory`: `paths.library`.
+- Import: **move** (files leave Staging), quiet, `quiet_fallback: skip`.
+- `paths`: compiled from the Layout (below).
+- Plugins: `fetchart` (Cover Art Archive first) and `embedart` on. **All genre plugins off** (`lastgenre`, MusicBrainz `genres`).
+- beets' default `replace` rules on; Unicode kept (no asciify) unless overridden through `[beets]`.
+- Then the `[beets]` passthrough, minus the denylist ([`config.md`](config.md)).
+
+## Filing a succeeded Download
+
+1. Re-run the duplicate check ([`duplicates.md`](duplicates.md)). A same-Release hit ends the Download as `duplicate`, held in Staging.
+2. Import the staging subfolder pinned to the Download's Release (`search_id = <MBID>`), with `genre` set to the top 3 specific genres (multi-valued) and `top_genre` set to the Top-level genre, both from the Download record.
+3. **Weak or partial match:** beets skips it; the files stay in Staging and a blocking `weak-match` Flag is raised with the staged folder as subject.
+4. **Filed:** the report lists the new paths, plus notes:
+   - `quality-mismatch`: the real bit depth read from the files falls in a tier the user rejected (a note, not a Flag);
+   - `path-collision`: an existing file sat at the target path; beets' unique suffix applied, and both paths are listed.
+5. Clear blocking Flags for this Release, delete the Download record, and attach the Library path(s) to any thin-genre Flag.
+
+**Filing never overwrites or changes an existing file in the Library.**
+
+## Layouts
+
+`layout` names a preset; the user never writes template syntax.
+
+| Preset | Example |
+|---|---|
+| `genre-artist-album-year` (**default**) | `Rock/Radiohead/OK Computer (1997)/01 Airbag.flac` |
+| `genre-artist-album` | `Rock/Radiohead/OK Computer/01 Airbag.flac` |
+| `artist-album-year` | `Radiohead/OK Computer (1997)/01 Airbag.flac` |
+| `artist-album` | `Radiohead/OK Computer/01 Airbag.flac` |
+| `custom` | Raw beets path format from `[layout_custom].format`; never suggested by the client |
+
+Presets compile to beets path formats using fields registered in process: `$top_genre` (from the Download record) and a disc prefix.
+
+Rules for every preset:
+
+- The artist folder is the **album artist as credited**, not the sort name ("The Beatles").
+- The year is the **Release group's original year**. When unknown it is **dropped cleanly** (`OK Computer/`, never `()` or `0000`).
+- `%aunique{}` adds a disambiguator only when two editions of the same album are both in the Library.
+- One folder per Release. Tracks are `01 Title.ext`; `1-01` / `2-01` only when the Release has more than one disc.
+- No special cases: compilations land under `Various Artists`; singles and EPs are filed like albums.
+- A Layout change applies only to Releases filed after it. Already-filed Releases are never moved.
+
+## `preview_layout`
+
+See [`tools.md`](tools.md). It renders each preset against a real or sample Release, suggests a preset from the existing Library's top two folder levels, and exports the compiled beets `paths:` config for the README's "Adopting an existing library" guide.
+
+## Adopting an existing library (README guide)
+
+Re-laying out or retagging existing music is not a server tool. The README explains doing it once, outside the server, with the user's own beets and the exported `paths:` config:
+
+- **Move only** (`-A`, `write: no`): the safe default. Back up Navidrome's DB first.
+- **Autotag and move:** adds MusicBrainz IDs. Back up Navidrome's DB and the music, since tags are rewritten.
+
+Written against Navidrome 0.65.0; see [`verify.md`](verify.md).
