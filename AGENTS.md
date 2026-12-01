@@ -1,5 +1,10 @@
 # slskd-mcp
 
+## Code
+
+- **Spec:** `docs/spec/README.md`, plus the spec files your ticket links.
+- **Code organization:** read `docs/code-organization.md` before adding a module, moving code, or importing across packages. It holds the package layout, dependency direction, seams, and where tests and fixtures go.
+
 ## Agent skills
 
 ### Issue tracker
