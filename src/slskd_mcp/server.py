@@ -40,6 +40,7 @@ from slskd_mcp.filing import Filer
 from slskd_mcp.flow import (
     ChoiceExpired,
     ChooseOutcome,
+    ChoseTogether,
     DownloadReport,
     DownloadState,
     FilingNote,
@@ -66,18 +67,20 @@ tags and files them into the Library.
 
 Flow:
 1. request_release with up to 20 items. Clean the user's words into fields first: `artist` and \
-`release` for an album, `artist` and `track` for a single Track (add `release` when the user \
-names the album it is on), or `mbid` for a MusicBrainz Release ID or musicbrainz.org/release/… \
+`release` for a Release, `artist` and `track` for a single Track (add `release` when the user \
+names the Release it is on), or `mbid` for a MusicBrainz Release ID or musicbrainz.org/release/… \
 URL. Use `query` only for text you can't split. The server resolves each item in MusicBrainz, \
 searches Soulseek and ranks the folders it finds.
-2. A `needs_choice` result asks something. kind `release_group`: more than one album fits; ask \
-which one and pass its `choice_id` to choose, which continues the request. kind `candidate`: the \
-Soulseek folders, recommended first; show the choice (quality, completeness, uploader) in a \
-compact table, ask, then call choose with the chosen `choice_id`. With several items, \
-`table` holds one row per Release (its recommended Candidate) with the Unavailables below: show \
-that one table, let the user confirm all rows or swap one, and expand a Release's full \
-shortlist only when asked. Choices expire after about 30 minutes; if one has expired, run the \
-request again. A single Track downloads only its file, filed into its Release's folder.
+2. A `needs_choice` result asks something. kind `release_group`: more than one Release group \
+fits; ask which one and pass its `choice_id` to choose, which continues the request. kind \
+`candidate`: the Soulseek folders, recommended first; show the choice (quality, completeness, \
+uploader) in a compact table, ask, then call choose with the chosen `choice_id`. With several \
+items, `table` holds one row per Release (its recommended Candidate) with the Unavailables \
+below: show that one table and let the user confirm all rows or swap some. To swap a row, \
+choose another `choice_id` from that item's own result; then choose the table's `confirm_id` \
+to queue every row not yet decided, in one call. Expand a Release's full shortlist only when \
+asked. Choices expire after about 30 minutes; if one has expired, run the request again. A \
+single Track downloads only its file, filed into its Release's folder.
 `flagged` (missing-release): MusicBrainz has no such Release, so nothing was downloaded; \
 follow the hint.
 3. check_downloads reports progress. Pass wait_seconds (up to 30) to wait for something to \
@@ -346,7 +349,23 @@ ItemOut = (
     | NotFoundOut
     | ItemErrorOut
 )
-ChooseOut = ItemOut | ExpiredOut
+"""A plain union: the two needs_choice kinds share a `status`, and a discriminator nested by
+`kind` puts a non-string entry in the schema's discriminator mapping."""
+
+
+class ConfirmedRowOut(BaseModel):
+    choice_id: str = Field(description="The row's recommended choice_id")
+    result: ItemOut
+
+
+class ConfirmedOut(BaseModel):
+    status: Literal["confirmed"] = "confirmed"
+    results: list[ConfirmedRowOut] = Field(
+        description="One per row still undecided, in table order; swapped rows are left out"
+    )
+
+
+ChooseOut = ItemOut | ExpiredOut | ConfirmedOut
 
 
 class TableRowOut(BaseModel):
@@ -367,6 +386,10 @@ class TableUnavailableOut(BaseModel):
 
 
 class CombinedTableOut(BaseModel):
+    confirm_id: str = Field(
+        description="Choose this to queue the recommended Candidate of every row not yet "
+        "decided, in one call"
+    )
     rows: list[TableRowOut]
     unavailable: list[TableUnavailableOut] = Field(
         description="Releases nobody shares completely, with their near-misses"
@@ -449,7 +472,7 @@ class RequestItemIn(BaseModel):
         default=None, description="A MusicBrainz Release ID, or a musicbrainz.org/release/… URL"
     )
     artist: str | None = None
-    release: str | None = Field(default=None, description="The album's title")
+    release: str | None = Field(default=None, description="The Release's title, e.g. 'OK Computer'")
     track: str | None = Field(
         default=None,
         description="A single Track's title: only that file is downloaded, and it is filed "
@@ -569,13 +592,21 @@ def _choose_outcome(result: ChooseOutcome) -> ChooseOut:
     match result:
         case ChoiceExpired():
             return ExpiredOut(choice_id=result.choice_id)
+        case ChoseTogether():
+            return ConfirmedOut(
+                results=[
+                    ConfirmedRowOut(choice_id=c, result=_request_item(r)) for c, r in result.results
+                ]
+            )
         case _:
             return _request_item(result)
 
 
-def _combined_table(items: list[ItemOut]) -> CombinedTableOut | None:
+def _combined_table(
+    items: list[ItemOut], offer_together: Callable[[list[str]], str]
+) -> CombinedTableOut | None:
     """One row per item with a Candidate choice, and the Unavailables below, once several
-    items have Candidate choices."""
+    items have Candidate choices. `offer_together` holds the choice confirming every row."""
     rows = [
         TableRowOut(
             item=i,
@@ -596,26 +627,28 @@ def _combined_table(items: list[ItemOut]) -> CombinedTableOut | None:
         for i, item in enumerate(items)
         if isinstance(item, UnavailableOut)
     ]
-    return CombinedTableOut(rows=rows, unavailable=unavailable)
+    confirm_id = offer_together([row.recommended.choice_id for row in rows])
+    return CombinedTableOut(confirm_id=confirm_id, rows=rows, unavailable=unavailable)
 
 
 def _render_table(table: CombinedTableOut) -> str:
     lines = ["#  Release  Quality  Tracks  Uploader"]
     for row in table.rows:
-        name = f"{row.release.artist} - {row.release.title}"
-        if row.track:
-            name = f"{row.track.title} ({name})"
         c = row.recommended
         lines.append(
-            f"{row.item}  {name}  {c.quality}  {c.completeness.tracks}  {c.uploader.username}"
+            f"{row.item}  {_row_name(row.release, row.track)}  {c.quality}  "
+            f"{c.completeness.tracks}  {c.uploader.username}"
         )
     for u in table.unavailable:
-        name = f"{u.release.artist} - {u.release.title}"
-        if u.track:
-            name = f"{u.track.title} ({name})"
         reason = u.near_miss.reason if u.near_miss else "nobody shares it"
-        lines.append(f"{u.item}  {name}  unavailable: {reason}")
+        lines.append(f"{u.item}  {_row_name(u.release, u.track)}  unavailable: {reason}")
+    lines.append(f"Confirm every row: choose {table.confirm_id}")
     return "\n".join(lines)
+
+
+def _row_name(release: ReleaseOut, track: TrackOut | None) -> str:
+    name = f"{release.artist} - {release.title}"
+    return f"{track.title} ({name})" if track else name
 
 
 def _queue_outcome(result: Queued | QueueFailed) -> QueuedOut | QueueFailedOut:
@@ -758,7 +791,7 @@ def build_server(app: App) -> MCPServer:
                 auto_download=auto_download,
             )
             outs = [_request_item(r) for r in results]
-            table = _combined_table(outs)
+            table = _combined_table(outs, app.flow.offer_together)
             summary = _summarize_items(outs)
             if table is not None:
                 summary += "\n" + _render_table(table)
@@ -776,7 +809,8 @@ def build_server(app: App) -> MCPServer:
     ) -> Annotated[CallToolResult, ChooseResult]:
         """Continue a request with the user's choice. For a Candidate, this queues its download
         into the Staging folder; for a Release group, the request continues and usually
-        returns a Candidate choice."""
+        returns a Candidate choice; for a combined table's confirm_id, every row not yet
+        decided is queued at once (status `confirmed`, a result per row)."""
 
         async def run() -> CallToolResult:
             result = _choose_outcome(await app.flow.choose(choice_id))

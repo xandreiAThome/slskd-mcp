@@ -153,8 +153,18 @@ class ChoiceExpired:
     status: Literal["expired"] = "expired"
 
 
-ChooseOutcome = ItemResult | ChoiceExpired
-"""A Candidate choice queues; a Release group choice continues the request from there."""
+@dataclass(frozen=True)
+class ChoseTogether:
+    """Several choices made in one go: the outcome of each that was still open, by its
+    choice ID, in the order offered. The ones already decided (a swapped row) are left out."""
+
+    results: tuple[tuple[str, ItemResult], ...]
+    status: Literal["confirmed"] = "confirmed"
+
+
+ChooseOutcome = ItemResult | ChoiceExpired | ChoseTogether
+"""A Candidate choice queues; a Release group choice continues the request from there; a
+choice offered together (`Flow.offer_together`) makes each of its choices still open."""
 
 
 @dataclass(frozen=True)

@@ -37,6 +37,7 @@ from slskd_mcp.flow._results import (
     CandidateChoice,
     ChoiceExpired,
     ChooseOutcome,
+    ChoseTogether,
     DownloadReport,
     DownloadState,
     FileFailure,
@@ -107,10 +108,17 @@ class _ContinueWithGroup:
 
 
 @dataclass(frozen=True)
+class _ChooseEach:
+    """Make each of these choices that is still open."""
+
+    choice_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class _PendingChoice:
     offer_id: str
     """Choices offered together; choosing one withdraws the rest."""
-    on_choose: _QueueCandidate | _ContinueWithGroup
+    on_choose: _QueueCandidate | _ContinueWithGroup | _ChooseEach
     expires_at: float
 
 
@@ -251,8 +259,17 @@ class Flow:
         held = self._hold(s, [_ContinueWithGroup(g, wanted, auto) for g in groups])
         return tuple(ReleaseGroupChoice(c, g) for c, g in zip(held, groups, strict=True))
 
+    def offer_together(self, choice_ids: Sequence[str]) -> str:
+        """One choice that makes each of `choice_ids` still open when it is chosen: the
+        combined table's "confirm all". A row swapped first (another choice of its set made)
+        is left as chosen."""
+        [choice_id] = self._hold(self._services(), [_ChooseEach(tuple(choice_ids))])
+        return choice_id
+
     def _hold(
-        self, s: Services, options: Sequence[_QueueCandidate | _ContinueWithGroup]
+        self,
+        s: Services,
+        options: Sequence[_QueueCandidate | _ContinueWithGroup | _ChooseEach],
     ) -> list[str]:
         """Keep `options` as one set of choices; return the choice ID of each."""
         self._drop_expired(s)
@@ -285,6 +302,18 @@ class Flow:
                 return await self._queue(s, candidate, track)
             case _ContinueWithGroup(group, wanted, auto):
                 return await self._with_release_group(s, group, wanted, auto)
+            case _ChooseEach(choice_ids):
+                return await self._choose_each(choice_id, choice_ids)
+
+    async def _choose_each(self, choice_id: str, choice_ids: Sequence[str]) -> ChooseOutcome:
+        results: list[tuple[str, ItemResult]] = []
+        for each in choice_ids:
+            if each not in self._choices:
+                continue
+            outcome = await self.choose(each)
+            if isinstance(outcome, ItemResult):
+                results.append((each, outcome))
+        return ChoseTogether(tuple(results)) if results else ChoiceExpired(choice_id)
 
     # --- 7. Queue ------------------------------------------------------------------
 

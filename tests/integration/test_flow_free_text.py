@@ -10,6 +10,7 @@ import pytest
 from slskd_mcp.domain import SearchMode
 from slskd_mcp.flow import (
     ChoiceExpired,
+    ChoseTogether,
     Flagged,
     NeedsChoice,
     NeedsReleaseGroupChoice,
@@ -279,3 +280,50 @@ async def test_twenty_items_each_get_a_result(tmp_path: Path):
 
     assert len(results) == 20
     assert all(isinstance(r, NeedsChoice) for r in results)
+
+
+# --- Several Candidate choices at once ------------------------------------------------
+
+
+async def test_one_choice_confirms_every_row_still_open_and_keeps_a_swapped_row(
+    tmp_path: Path,
+):
+    w = free_text_world(tmp_path)
+    w.mb.add_group(ok_computer())
+    share_flac(w, "first")
+    share_flac(w, "second", queue=5)
+    results = await w.flow.request([OK_COMPUTER] * 3)
+    rows = [r for r in results if isinstance(r, NeedsChoice)]
+    assert len(rows) == 3
+    together = w.flow.offer_together([r.choices[0].choice_id for r in rows])
+
+    swapped = await w.flow.choose(rows[1].choices[1].choice_id)
+    confirmed = await w.flow.choose(together)
+
+    assert isinstance(swapped, Queued)
+    assert swapped.download.candidate.username == "second"
+    assert isinstance(confirmed, ChoseTogether)
+    assert [choice_id for choice_id, _ in confirmed.results] == [
+        rows[0].choices[0].choice_id,
+        rows[2].choices[0].choice_id,
+    ]
+    for _, outcome in confirmed.results:
+        assert isinstance(outcome, Queued)
+        assert outcome.download.candidate.username == "first"
+    assert len(w.slskd.queued) == 3
+    assert isinstance(await w.flow.choose(together), ChoiceExpired)
+    assert isinstance(await w.flow.choose(rows[0].choices[1].choice_id), ChoiceExpired)
+
+
+async def test_confirming_together_once_every_row_is_decided_has_expired(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    w.mb.add_group(ok_computer())
+    share_flac(w, "first")
+    rows = await w.flow.request([OK_COMPUTER] * 2)
+    ids = [r.choices[0].choice_id for r in rows if isinstance(r, NeedsChoice)]
+    together = w.flow.offer_together(ids)
+
+    for choice_id in ids:
+        await w.flow.choose(choice_id)
+
+    assert isinstance(await w.flow.choose(together), ChoiceExpired)

@@ -222,6 +222,32 @@ async def test_a_multi_item_request_returns_one_combined_table(tmp_path: Path):
     assert "Paranoid Android" in text and "Kid A" in text
 
 
+async def test_the_combined_table_is_confirmed_in_one_choice(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    fakes.mb.add_group(ok_computer())
+    for user in ("first", "second"):
+        fakes.slskd.share(
+            user, folder_of(*TRACKS, folder=f"@@{user}\\Radiohead\\OK Computer (1997)")
+        )
+
+    async with Client(build_server(fakes.app())) as client:
+        requested = await call(
+            client,
+            "request_release",
+            {"items": [{"mbid": US}, {"artist": "Radiohead", "track": "Paranoid Android"}]},
+        )
+        table = requested["table"]
+        chosen = await call(client, "choose", {"choice_id": table["confirm_id"]})
+
+    confirmed = chosen["result"]
+    assert confirmed["status"] == "confirmed"
+    assert [r["choice_id"] for r in confirmed["results"]] == [
+        row["recommended"]["choice_id"] for row in table["rows"]
+    ]
+    assert [r["result"]["status"] for r in confirmed["results"]] == ["queued", "queued"]
+    assert confirmed["results"][1]["result"]["download"]["track"]["title"] == "Paranoid Android"
+
+
 async def test_a_single_item_has_no_combined_table(tmp_path: Path):
     fakes = Fakes(tmp_path)
     fakes.slskd.share("u", folder_of(*TRACKS, folder="@@u\\Radiohead\\OK Computer (1997)"))

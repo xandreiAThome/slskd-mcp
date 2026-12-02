@@ -22,10 +22,11 @@ Workflow-step tools: the server enforces the order of steps (MusicBrainz → gen
   - `error` (a service failed for this item only, with the service name; the other items still return).
 - A thin genre is an advisory Flag in the result (with the voting link), never a choice.
 - Several items with Candidate choices come back as **one combined table**: the recommended Candidate per Release, with Unavailables and near-misses listed below. The user confirms all at once or swaps rows. A single Release's full shortlist is only expanded on request.
+  - The table carries a `confirm_id`: one choice that queues the recommended Candidate of every row not yet decided. To swap a row, `choose` another `choice_id` from that item's own result first; choosing it withdraws the row's other choices, so `confirm_id` leaves that row as chosen. `confirm_id` is `expired` once every row is decided.
 
 ### `choose(choice_id, value?, remember?)`
 
-Continues the flow wherever it stopped; may return another `needs_choice`. Besides the per-item results above, it can return `expired` (see the choice protocol) or `queue_failed` (the chosen uploader went offline; interim until fallback lands in slice 6, after which the flow falls back to a new Candidate as in [downloads.md](downloads.md)). Choice kinds:
+Continues the flow wherever it stopped; may return another `needs_choice`. Besides the per-item results above, it can return `confirmed` (for a table's `confirm_id`: one result per row it queued, by that row's `choice_id`), `expired` (see the choice protocol) or `queue_failed` (the chosen uploader went offline; interim until fallback lands in slice 6, after which the flow falls back to a new Candidate as in [downloads.md](downloads.md)). Choice kinds:
 
 | Kind | Raised by |
 |---|---|
