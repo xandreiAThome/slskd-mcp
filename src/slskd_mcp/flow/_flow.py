@@ -94,6 +94,9 @@ class Flow:
         self._settled_reports: dict[str, DownloadReport] = {}
         """The final report of each Download no longer followed, for a call that overlapped
         the one that settled it. Until state.db, kept for the life of the process."""
+        self._unmoved: dict[str, tuple[FileFailure, ...]] = {}
+        """By batch ID: the Succeeded files of a settled batch found missing from Staging after
+        the brief re-check. A settled batch doesn't change, so the re-check runs once."""
 
     # --- request_release -----------------------------------------------------------
 
@@ -255,9 +258,17 @@ class Flow:
             for f in d.enqueue_failures
         ]
         failures += [_transfer_failure(t) for t in failed]
+        succeeded = [*d.arrived, *(t for t in latest if t.is_succeeded)]
+        unmoved = self._unmoved.get(d.batch_id)
+        if unmoved is None:
+            unmoved = tuple(await self._missing_from_staging(s, folder, succeeded))
+            if unmoved:
+                self._unmoved[d.batch_id] = unmoved
+        failures += unmoved
         if (
             failed
             and not d.enqueue_failures
+            and not unmoved
             and all(t.is_retryable for t in failed)
             and d.retries < s.config.download.retry_failed_files
         ):
@@ -271,8 +282,6 @@ class Flow:
                     path=folder,
                     failures=tuple(failures),
                 )
-        if not failures:
-            failures = await self._missing_from_staging(s, folder, every_file)
         if failures:
             return DownloadReport(
                 d, "failed", percent=percent, speed=0.0, path=folder, failures=tuple(failures)
@@ -365,6 +374,8 @@ class Flow:
     async def _missing_from_staging(
         self, s: Services, folder: Path, transfers: Sequence[TransferStatus]
     ) -> list[FileFailure]:
+        """The Succeeded `transfers` whose file isn't in `folder`, with slskd's `exception`
+        (such as "Access to the path … is denied.") as part of the reason."""
         names = [remote_basename(t.filename) for t in transfers]
         missing = _missing(folder, names)
         for delay in STAGING_RECHECKS:
@@ -372,10 +383,19 @@ class Flow:
                 break
             await s.clock.sleep(delay)
             missing = _missing(folder, names)
-        return [
-            FileFailure(n, "slskd reports it done, but it's not in the Staging folder")
-            for n in missing
-        ]
+        reason = "slskd reports it done, but it's not in the Staging folder"
+        failures: list[FileFailure] = []
+        for name in missing:
+            # Matched per transfer: two discs can share a basename and fail differently.
+            exceptions = [
+                t.exception
+                for t in transfers
+                if t.exception and remote_basename(t.filename) == name
+            ]
+            failures += [FileFailure(name, f"{reason}: {e}") for e in exceptions] or [
+                FileFailure(name, reason)
+            ]
+        return failures
 
 
 async def _queue_files(

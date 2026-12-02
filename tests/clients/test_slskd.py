@@ -230,6 +230,11 @@ async def test_errored_transfers_carry_their_reason():
         ("08 - Electioneering.flac", TransferPhase.ABORTED),
         ("09 - Climbing Up the Walls.flac", TransferPhase.CANCELLED),
         ("10 - No Surprises.flac", TransferPhase.UNKNOWN_FAILURE),
+        # slskd's weekly and daily per-user limits: a retry won't get past them.
+        ("11 - Lucky.flac", TransferPhase.REJECTED),
+        ("12 - The Tourist.flac", TransferPhase.REJECTED),
+        ("13 - Polyethylene (Parts 1 & 2).flac", TransferPhase.REJECTED),
+        ("14 - Pearly.flac", TransferPhase.REJECTED),
     ],
 )
 async def test_a_rejection_for_a_full_queue_is_told_apart(basename: str, phase: TransferPhase):
@@ -517,3 +522,22 @@ async def test_recorded_rejected_batch_carries_slskds_reason():
     assert transfer.phase is TransferPhase.REJECTED
     assert transfer.exception == "Transfer rejected: File not shared."
     assert not transfer.is_retryable
+
+
+async def test_a_succeeded_transfer_keeps_the_exception_from_a_failed_move():
+    """slskd 0.26.2 marks a transfer Succeeded even when moving it into the destination fails,
+    and leaves the move's error in `exception` (32 such transfers in a real history)."""
+    server = Server(
+        {
+            "GET /api/v0/transfers/downloads/batches/*": [
+                (200, fixture("slskd", "batch-status-succeeded-access-denied"))
+            ]
+        }
+    )
+
+    _, unmoved = await slskd(server).batch_status(BATCH) or []
+
+    assert unmoved.is_succeeded
+    assert unmoved.exception is not None
+    assert unmoved.exception.startswith("Access to the path ")
+    assert unmoved.exception.endswith(" is denied.")

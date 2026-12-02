@@ -40,6 +40,14 @@ class QueuedCall:
     external_id: str
 
 
+ACCESS_DENIED = (
+    "Access to the path '/downloads/slskd-mcp/Radiohead - OK Computer (1997)/"
+    "02 - Paranoid Android.flac' is denied."
+)
+"""The `exception` slskd 0.26.2 leaves on a Succeeded transfer it could not move into the
+destination (recorded in `fixtures/slskd/batch-status-succeeded-access-denied.json`)."""
+
+
 class FakeSlskd:
     def __init__(self, downloads_dir: Path, clock: FakeClock) -> None:
         self.downloads_dir = downloads_dir
@@ -113,6 +121,15 @@ class FakeSlskd:
     def fail(self, batch_id: str, basename: str, phase: TransferPhase, exception: str) -> None:
         """The transfer ends in `phase`; slskd never moves a failed file into the destination."""
         self.progress(batch_id, basename, phase, 0)
+        self._leave_unmoved(batch_id, basename, exception)
+
+    def succeed_unmoved(self, batch_id: str, basename: str, exception: str) -> None:
+        """The transfer stays Succeeded, but slskd could not move the file into the
+        destination, as slskd 0.26.2 does on a permissions error."""
+        self._leave_unmoved(batch_id, basename, exception)
+
+    def _leave_unmoved(self, batch_id: str, basename: str, exception: str) -> None:
+        """The transfer carries `exception`, and its file is not in the destination."""
         self.transfers[batch_id] = [
             replace(t, exception=exception) if t.filename.endswith("\\" + basename) else t
             for t in self.transfers[batch_id]
