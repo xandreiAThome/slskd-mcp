@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,7 @@ from tests.fakes.clock import FakeClock
 from tests.fakes.filer import FakeFiler
 from tests.fakes.migrations import add_revision, copy_of_migrations
 from tests.fakes.musicbrainz import FakeMusicBrainz
+from tests.fakes.releases import JP as KID_A
 from tests.fakes.releases import TRACKS, US, ok_computer
 from tests.fakes.slskd import FakeSlskd, folder_of
 
@@ -165,6 +167,110 @@ async def test_an_unavailable_release_reports_its_near_miss(tmp_path: Path):
     [item] = requested["results"]
     assert item["status"] == "unavailable"
     assert item["near_miss"]["reason"] == "2/3 tracks"
+
+
+async def test_a_multi_item_request_returns_one_combined_table(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    fakes.mb.add_group(ok_computer())
+    kid_a_tracks = (("Everything in Its Right Place", 251), ("Kid A", 284), ("Idioteque", 309))
+    kid_a = replace(
+        ok_computer(KID_A, tracks=kid_a_tracks),
+        title="Kid A",
+        release_group_id="b8aef8b7-0000-4000-8000-0000000000b1",
+    )
+    fakes.mb.add_group(kid_a)
+    for user in ("first", "second"):
+        fakes.slskd.share(
+            user, folder_of(*TRACKS, folder=f"@@{user}\\Radiohead\\OK Computer (1997)")
+        )
+    fakes.slskd.share(
+        "half", folder_of(*kid_a_tracks[:2], folder="@@half\\Radiohead\\Kid A (1997)")
+    )
+
+    async with Client(build_server(fakes.app())) as client:
+        result = await client.call_tool(
+            "request_release",
+            {
+                "items": [
+                    {"mbid": US},
+                    {"artist": "Radiohead", "track": "Paranoid Android"},
+                    {"artist": "Radiohead", "release": "Kid A"},
+                ]
+            },
+        )
+
+    assert isinstance(result.structured_content, dict)
+    requested = result.structured_content
+    assert [r["status"] for r in requested["results"]] == [
+        "needs_choice",
+        "needs_choice",
+        "unavailable",
+    ]
+    table = requested["table"]
+    assert [(row["item"], row["release"]["title"]) for row in table["rows"]] == [
+        (0, "OK Computer"),
+        (1, "OK Computer"),
+    ]
+    assert table["rows"][1]["track"]["title"] == "Paranoid Android"
+    assert all(row["recommended"]["recommended"] for row in table["rows"])
+    # A Track search shows one file per folder, and listing stops at the first complete one.
+    assert [row["other_choices"] for row in table["rows"]] == [1, 0]
+    [missing] = table["unavailable"]
+    assert missing["item"] == 2
+    assert missing["near_miss"]["reason"] == "2/3 tracks"
+    text = str(result.content)
+    assert "Paranoid Android" in text and "Kid A" in text
+
+
+async def test_a_single_item_has_no_combined_table(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    fakes.slskd.share("u", folder_of(*TRACKS, folder="@@u\\Radiohead\\OK Computer (1997)"))
+
+    async with Client(build_server(fakes.app())) as client:
+        requested = await call(client, "request_release", {"items": [{"mbid": US}]})
+
+    assert requested["table"] is None
+
+
+async def test_a_release_group_choice_continues_to_the_candidates(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    fakes.mb.add_group(ok_computer())
+    fakes.mb.add_group(
+        replace(ok_computer(KID_A), release_group_id="0f0f0f0f-1111-4222-8333-444444444444")
+    )
+    fakes.slskd.share("u", folder_of(*TRACKS, folder="@@u\\Radiohead\\OK Computer (1997)"))
+
+    async with Client(build_server(fakes.app())) as client:
+        requested = await call(
+            client,
+            "request_release",
+            {"items": [{"artist": "Radiohead", "release": "OK Computer"}]},
+        )
+        [item] = requested["results"]
+        assert item["kind"] == "release_group"
+        first = item["choices"][0]
+        assert first["title"] == "OK Computer"
+        assert first["artist"] == "Radiohead"
+        chosen = await call(client, "choose", {"choice_id": first["choice_id"]})
+
+    assert chosen["result"]["status"] == "needs_choice"
+    assert chosen["result"]["kind"] == "candidate"
+
+
+async def test_a_release_missing_from_musicbrainz_is_flagged(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+
+    async with Client(build_server(fakes.app())) as client:
+        requested = await call(
+            client,
+            "request_release",
+            {"items": [{"artist": "Nobody", "release": "Nothing"}]},
+        )
+
+    [item] = requested["results"]
+    assert item["status"] == "flagged"
+    assert item["flag"] == "missing-release"
+    assert "web" in item["hint"]
 
 
 async def test_an_expired_choice_says_to_rerun_the_request(tmp_path: Path):
