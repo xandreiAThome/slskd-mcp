@@ -251,7 +251,7 @@ class QueuedBatch:
 
 
 class TransferPhase(StrEnum):
-    """Where one file's transfer stands. The last seven are final."""
+    """Where one file's transfer stands. The last eight are final."""
 
     REQUESTED = "requested"
     QUEUED = "queued"
@@ -269,6 +269,9 @@ class TransferPhase(StrEnum):
     REJECTED_QUEUE_FULL = "rejected_queue_full"
     """Rejected only because the uploader's queue was full; worth asking again."""
     ABORTED = "aborted"
+    UNKNOWN_FAILURE = "unknown_failure"
+    """A final slskd state this client doesn't know; never retried, since only listed
+    failures are."""
 
 
 FINAL_PHASES = frozenset(
@@ -280,6 +283,7 @@ FINAL_PHASES = frozenset(
         TransferPhase.REJECTED,
         TransferPhase.REJECTED_QUEUE_FULL,
         TransferPhase.ABORTED,
+        TransferPhase.UNKNOWN_FAILURE,
     }
 )
 RETRYABLE_PHASES = frozenset(

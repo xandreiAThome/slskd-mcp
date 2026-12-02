@@ -585,6 +585,7 @@ async def test_a_retryable_failure_is_retried(tmp_path: Path, phase: TransferPha
         (TransferPhase.REJECTED, "Banned"),
         (TransferPhase.ABORTED, "Transfer aborted"),
         (TransferPhase.CANCELLED, "Operation cancelled"),
+        (TransferPhase.UNKNOWN_FAILURE, "A final state slskd-mcp doesn't know"),
     ],
 )
 async def test_a_failure_that_is_not_retryable_fails_the_download(

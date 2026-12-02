@@ -197,6 +197,27 @@
       "attempts": 0,
       "nextAttemptAt": null,
       "removed": false
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000010",
+      "batchId": "9a1d7c55-0e5b-4a8e-8a8e-7f1c2b3d4e5f",
+      "username": "flacfan",
+      "direction": "Download",
+      "filename": "@@user1\\Music\\Radiohead\\1997 - OK Computer [FLAC]\\10 - No Surprises.flac",
+      "size": 30000000,
+      "state": "Completed, SomethingNew",
+      "bytesTransferred": 0,
+      "averageSpeed": 0.0,
+      "bytesRemaining": 30000000,
+      "percentComplete": 0.0,
+      "requestedAt": "2026-12-01T12:01:00Z",
+      "enqueuedAt": "2026-12-01T12:01:01Z",
+      "startedAt": null,
+      "endedAt": "2026-12-01T12:02:00Z",
+      "exception": null,
+      "attempts": 0,
+      "nextAttemptAt": null,
+      "removed": false
     }
   ]
 }

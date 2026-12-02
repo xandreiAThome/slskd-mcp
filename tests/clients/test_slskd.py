@@ -229,6 +229,7 @@ async def test_errored_transfers_carry_their_reason():
         ("07 - Fitter Happier.flac", TransferPhase.REJECTED),
         ("08 - Electioneering.flac", TransferPhase.ABORTED),
         ("09 - Climbing Up the Walls.flac", TransferPhase.CANCELLED),
+        ("10 - No Surprises.flac", TransferPhase.UNKNOWN_FAILURE),
     ],
 )
 async def test_a_rejection_for_a_full_queue_is_told_apart(basename: str, phase: TransferPhase):
@@ -326,7 +327,7 @@ async def test_probe_of_a_missing_folder_is_not_visible():
         ("Completed, Rejected", TransferPhase.REJECTED),
         ("Completed, Aborted", TransferPhase.ABORTED),
         ("Succeeded, Completed", TransferPhase.SUCCEEDED),
-        ("Completed, SomethingNew", TransferPhase.ERRORED),
+        ("Completed, SomethingNew", TransferPhase.UNKNOWN_FAILURE),
         ("SomethingNew", TransferPhase.QUEUED),
     ],
 )

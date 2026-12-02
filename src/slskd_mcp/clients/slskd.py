@@ -316,8 +316,9 @@ def _phase(state: str) -> TransferPhase:
     flags = {part.strip() for part in state.split(",")}
     if "Completed" in flags:
         reasons = [_FINAL[f] for f in flags if f in _FINAL]
-        # A final state we don't know is still final; never leave a Download waiting on it.
-        return reasons[0] if reasons else TransferPhase.ERRORED
+        # A final state we don't know is still final; never leave a Download waiting on it,
+        # and never retry it.
+        return reasons[0] if reasons else TransferPhase.UNKNOWN_FAILURE
     for flag, phase in _UNDERWAY.items():
         if flag in flags:
             return phase
