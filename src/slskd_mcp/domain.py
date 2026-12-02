@@ -166,6 +166,12 @@ class RecordingSummary:
     artist: str
     score: int
     release_groups: tuple[ReleaseGroupSummary, ...]
+    """Each credited to its Release's artist, which for a compilation isn't the recording's."""
+    disambiguation: str | None = None
+    """What kind of recording it is when it isn't the plain one: "live, 1997-06-28: …",
+    "karaoke", "music video"."""
+    release_count: int = 0
+    """The Releases of any kind it appears on: the studio recording is on the most."""
 
 
 @dataclass(frozen=True)

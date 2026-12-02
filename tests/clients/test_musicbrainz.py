@@ -462,6 +462,28 @@ async def test_recording_search_keeps_the_official_album_release_groups_of_each_
     assert 'recording:"Paranoid Android"' in request.url.params["query"]
 
 
+async def test_a_found_recording_tells_what_kind_of_recording_it_is_and_how_widely_released():
+    clock = FakeClock()
+    body = fixture("musicbrainz", "recorded-search-recordings-karma-police")
+    server = Server(clock, {"/ws/2/recording": [(200, body)]})
+
+    recordings = await client(server, clock).search_recordings(
+        SearchTerms(artist="Radiohead", track="Karma Police"), SearchMode.EXACT
+    )
+
+    by_id = {r.id[:8]: r for r in recordings}
+    studio, video = by_id["9e2ad5bc"], by_id["9e5f0044"]
+    assert (studio.score, studio.disambiguation, studio.release_count) == (99, None, 153)
+    assert (video.score, video.disambiguation, video.release_count) == (99, "music video", 5)
+    # A Release group is credited to whoever its Release is credited to, not the recording's
+    # artist: the Human Rights Concerts compilation is Various Artists'.
+    concerts = by_id["f093711e"]
+    assert [(g.title, g.artist) for g in concerts.release_groups] == [
+        ("¡Released! The Human Rights Concerts 1986–1998", "Various Artists")
+    ]
+    assert [(g.title, g.artist) for g in studio.release_groups] == [("OK Computer", "Radiohead")]
+
+
 async def test_artist_search_lists_artists_by_score():
     clock = FakeClock()
     body = fixture("musicbrainz", "search-artists-radiohead")

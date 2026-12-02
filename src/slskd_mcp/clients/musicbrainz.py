@@ -140,13 +140,23 @@ class MusicBrainz:
             for rec in page.recordings:
                 artist = _credit_name(rec.artist_credit)
                 groups = _by_score(
-                    _group_summary(r.release_group, artist, rec.score)
+                    _group_summary(
+                        r.release_group, _credit_name(r.artist_credit) or artist, rec.score
+                    )
                     for r in rec.releases
                     if r.release_group and _is_official_album(r.status, r.release_group)
                 )
                 if groups:
                     recordings.append(
-                        RecordingSummary(rec.id, rec.title, artist, rec.score, tuple(groups))
+                        RecordingSummary(
+                            rec.id,
+                            rec.title,
+                            artist,
+                            rec.score,
+                            tuple(groups),
+                            disambiguation=rec.disambiguation or None,
+                            release_count=len(rec.releases),
+                        )
                     )
             return sorted(recordings, key=lambda r: -r.score)
 
@@ -506,6 +516,7 @@ class _WireRecording(_Credited):
     id: str
     title: str
     score: int = 0
+    disambiguation: str | None = None
     releases: list[_WireSearchRelease] = Field(
         default_factory=lambda: cast(list[_WireSearchRelease], [])
     )
