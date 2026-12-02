@@ -7,6 +7,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+import anyio
+
 from slskd_mcp.clients.slskd import Access
 from slskd_mcp.domain import (
     EnqueueFailure,
@@ -52,6 +54,8 @@ class FakeSlskd:
         self.sees_downloads_dir: Path = downloads_dir
         """The folder slskd really downloads into; differs from `downloads_dir` on a bad mount."""
         self.probed: list[tuple[str, str]] = []
+        self.hold: anyio.Event | None = None
+        """When set, queueing a batch waits for this event, as a slow slskd would."""
 
     # --- Scenario setup -------------------------------------------------------------
 
@@ -164,6 +168,8 @@ class FakeSlskd:
         destination: str,
         external_id: str,
     ) -> QueuedBatch:
+        if self.hold:
+            await self.hold.wait()
         user = self.users.get(username)
         if user is None or not user.online:
             raise NotFound(f"Soulseek user {username!r} is offline or unknown")

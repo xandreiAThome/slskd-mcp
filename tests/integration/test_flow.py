@@ -549,6 +549,164 @@ async def test_an_errored_file_is_re_posted_alone_and_the_rest_are_kept(tmp_path
     assert report.state == "filed", report.failures
 
 
+async def failed_once(w: World, phase: TransferPhase, exception: str, queue_full=False) -> str:
+    """A queued Download whose batch settled with Paranoid Android in `phase`."""
+    dl = await queued(w)
+    [batch] = w.slskd.queued
+    w.slskd.complete(batch)
+    w.slskd.fail(batch, PARANOID, phase, exception, queue_full=queue_full)
+    return dl
+
+
+@pytest.mark.parametrize(
+    ("phase", "exception", "queue_full"),
+    [
+        (TransferPhase.ERRORED, "Remote connection closed", False),
+        (TransferPhase.TIMED_OUT, "Inactivity timeout of 15000 milliseconds was reached", False),
+        (TransferPhase.REJECTED, "Too many files", True),
+        (TransferPhase.REJECTED, "Too many megabytes", True),
+    ],
+)
+async def test_a_retryable_failure_is_retried(
+    tmp_path: Path, phase: TransferPhase, exception: str, queue_full: bool
+):
+    w = world(tmp_path)
+    await failed_once(w, phase, exception, queue_full)
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "retrying"
+    assert report.flag is None
+    assert len(w.slskd.queued) == 2
+
+
+@pytest.mark.parametrize(
+    ("phase", "exception"),
+    [
+        (TransferPhase.REJECTED, "File not shared."),
+        (TransferPhase.REJECTED, "Banned"),
+        (TransferPhase.ABORTED, "Transfer aborted"),
+        (TransferPhase.CANCELLED, "Operation cancelled"),
+    ],
+)
+async def test_a_failure_that_is_not_retryable_fails_the_download(
+    tmp_path: Path, phase: TransferPhase, exception: str
+):
+    w = world(tmp_path)
+    await failed_once(w, phase, exception)
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "failed"
+    assert report.flag is None
+    assert [f.filename for f in report.failures] == [PARANOID]
+    assert exception in report.failures[0].reason
+    assert len(w.slskd.queued) == 1, "nothing re-posted"
+    assert w.filer.calls == []
+
+
+async def test_one_failure_that_is_not_retryable_means_nothing_is_retried(tmp_path: Path):
+    w = world(tmp_path)
+    await failed_once(w, TransferPhase.ERRORED, "Remote connection closed")
+    [batch] = w.slskd.queued
+    w.slskd.fail(batch, "01 - Airbag.flac", TransferPhase.REJECTED, "File not shared.")
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "failed"
+    assert sorted(f.filename for f in report.failures) == ["01 - Airbag.flac", PARANOID]
+    assert len(w.slskd.queued) == 1
+
+
+async def test_a_retry_underway_is_reported_as_retrying(tmp_path: Path):
+    w = world(tmp_path)
+    await failed_once(w, TransferPhase.ERRORED, "Remote connection closed")
+    await w.flow.check_downloads()
+    retry = list(w.slskd.queued)[1]
+    w.slskd.progress(retry, PARANOID, TransferPhase.IN_PROGRESS, 15_000_000, 1_000_000)
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "retrying"
+    total = 30_000_000 * len(TRACKS)
+    assert report.percent == round(100 * (total - 15_000_000) / total, 1)
+    assert report.speed == 1_000_000
+
+
+async def test_a_file_that_fails_again_after_its_last_retry_fails_the_download(
+    tmp_path: Path,
+):
+    w = world(tmp_path)
+    await failed_once(w, TransferPhase.ERRORED, "Remote connection closed")
+    await w.flow.check_downloads()
+    retry = list(w.slskd.queued)[1]
+    w.slskd.fail(retry, PARANOID, TransferPhase.TIMED_OUT, "Inactivity timeout")
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "failed"
+    assert [f.filename for f in report.failures] == [PARANOID]
+    assert "Inactivity timeout" in report.failures[0].reason
+    assert len(w.slskd.queued) == 2
+    assert w.filer.calls == []
+
+
+async def test_retry_failed_files_sets_how_many_times_a_file_is_retried(tmp_path: Path):
+    w = world(tmp_path, retry_failed_files=2)
+    await failed_once(w, TransferPhase.ERRORED, "Remote connection closed")
+    for _ in range(2):
+        [report] = await w.flow.check_downloads()
+        assert report.state == "retrying"
+        w.slskd.fail(list(w.slskd.queued)[-1], PARANOID, TransferPhase.ERRORED, "closed")
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "failed"
+    assert len(w.slskd.queued) == 3
+
+
+async def test_an_uploader_gone_offline_before_the_retry_fails_the_download(tmp_path: Path):
+    w = world(tmp_path)
+    await failed_once(w, TransferPhase.ERRORED, "Remote connection closed")
+    w.slskd.go_offline("u")
+
+    [report] = await w.flow.check_downloads()
+    [again] = await w.flow.check_downloads()
+
+    assert report.state == "failed"
+    assert again.state == "failed"
+    assert len(w.slskd.queued) == 1
+
+
+async def test_wait_seconds_keeps_polling_through_a_retry(tmp_path: Path):
+    w = world(tmp_path)
+    await failed_once(w, TransferPhase.ERRORED, "Remote connection closed")
+    w.slskd.complete_at("batch-2", w.clock.monotonic() + 10)
+
+    [report] = await w.flow.check_downloads(wait_seconds=30)
+
+    assert report.state == "filed", report.failures
+
+
+async def test_overlapping_checks_retry_a_failed_file_once(tmp_path: Path):
+    w = world(tmp_path)
+    await failed_once(w, TransferPhase.ERRORED, "Remote connection closed")
+    w.slskd.hold = anyio.Event()
+    reports: list[DownloadReport] = []
+
+    async def check() -> None:
+        reports.extend(await w.flow.check_downloads())
+
+    async with anyio.create_task_group() as tg:
+        tg.start_soon(check)
+        tg.start_soon(check)
+        await anyio.wait_all_tasks_blocked()
+        w.slskd.hold.set()
+
+    assert [r.state for r in reports] == ["retrying", "retrying"]
+    assert len(w.slskd.queued) == 2
+
+
 async def test_a_file_that_failed_to_enqueue_fails_the_download(tmp_path: Path):
     w = world(tmp_path)
     w.slskd.fail_enqueue("03 - Subterranean Homesick Alien.flac")

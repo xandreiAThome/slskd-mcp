@@ -76,6 +76,7 @@ class Flow:
         self._choices: dict[str, _PendingChoice] = {}
         self._downloads: dict[str, Download] = {}
         self._filing = anyio.Lock()
+        self._retrying = anyio.Lock()
         self._settled_reports: dict[str, DownloadReport] = {}
         """The final report of each Download no longer followed, for a call that overlapped
         the one that settled it. Until state.db, kept for the life of the process."""
@@ -213,8 +214,10 @@ class Flow:
 
         deadline = s.clock.monotonic() + min(max(wait_seconds, 0), MAX_WAIT)
         while True:
+            # A retry replaces a Download with one following the new batch.
+            downloads = [self._downloads.get(d.id, d) for d in downloads]
             reports = [await self._report(s, d) for d in downloads]
-            settled = any(r.state != "in_progress" for r in reports)
+            settled = any(r.state not in ("in_progress", "retrying") for r in reports)
             remaining = deadline - s.clock.monotonic()
             if settled or remaining <= 0 or not downloads:
                 return reports
@@ -278,29 +281,33 @@ class Flow:
 
         slskd has no retry endpoint, so the same filenames and sizes are posted again as a new
         batch into the same folder. Returns the Download now followed, or None when the uploader
-        can't be reached; the retry is used up either way.
+        can't be reached; the retry is used up either way. Overlapping checks retry it once.
         """
-        failed = {t.filename for t in batch if not t.is_succeeded}
-        files = [f for f in d.candidate.files if f.filename in failed]
-        try:
-            queued = await s.slskd.queue_batch(
-                d.candidate.username,
-                files,
-                destination=f"{s.config.paths.staging_subdir}/{d.staging_subfolder}",
-                external_id=d.release.id,
+        async with self._retrying:
+            current = self._downloads.get(d.id)
+            if current is not d:  # an overlapping check got here first
+                return current if current and current.batch_id != d.batch_id else None
+            failed = {t.filename for t in batch if not t.is_succeeded}
+            files = [f for f in d.candidate.files if f.filename in failed]
+            try:
+                queued = await s.slskd.queue_batch(
+                    d.candidate.username,
+                    files,
+                    destination=f"{s.config.paths.staging_subdir}/{d.staging_subfolder}",
+                    external_id=d.release.id,
+                )
+            except NotFound:
+                self._downloads[d.id] = replace(d, retries=d.retries + 1)
+                return None
+            retried = replace(
+                d,
+                batch_id=queued.batch_id,
+                enqueue_failures=queued.failures,
+                retries=d.retries + 1,
+                arrived=(*d.arrived, *(t for t in batch if t.is_succeeded)),
             )
-        except NotFound:
-            self._downloads[d.id] = replace(d, retries=d.retries + 1)
-            return None
-        retried = replace(
-            d,
-            batch_id=queued.batch_id,
-            enqueue_failures=queued.failures,
-            retries=d.retries + 1,
-            arrived=(*d.arrived, *(t for t in batch if t.is_succeeded)),
-        )
-        self._downloads[d.id] = retried
-        return retried
+            self._downloads[d.id] = retried
+            return retried
 
     # --- Tag and file --------------------------------------------------------------
 
