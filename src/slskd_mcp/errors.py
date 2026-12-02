@@ -35,3 +35,7 @@ class AuthRejected(SlskdMcpError):
 
 class NotFound(SlskdMcpError):
     """Something the caller can't continue without doesn't exist."""
+
+
+class FilingFailed(SlskdMcpError):
+    """beets could not move or tag a Download's files into the Library."""

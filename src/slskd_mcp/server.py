@@ -20,16 +20,26 @@ from slskd_mcp.clients.musicbrainz import MusicBrainz
 from slskd_mcp.clients.slskd import Slskd
 from slskd_mcp.config import Config
 from slskd_mcp.domain import Candidate, Download, NearMiss, Release, SystemClock
-from slskd_mcp.errors import AuthRejected, ConfigError, NotFound, ServiceUnavailable, SlskdMcpError
+from slskd_mcp.errors import (
+    AuthRejected,
+    ConfigError,
+    FilingFailed,
+    NotFound,
+    ServiceUnavailable,
+    SlskdMcpError,
+)
+from slskd_mcp.filing import Filer
 from slskd_mcp.flow import (
     ChoiceExpired,
     ChooseOutcome,
     DownloadReport,
     DownloadState,
+    FilingNote,
     Flow,
     ItemError,
     ItemResult,
     NeedsChoice,
+    NoteKind,
     NotFoundItem,
     Queued,
     QueueFailed,
@@ -39,7 +49,8 @@ from slskd_mcp.flow import (
 )
 
 INSTRUCTIONS = """\
-slskd-mcp finds Releases on Soulseek (through slskd) and downloads them into a Staging folder.
+slskd-mcp finds Releases on Soulseek (through slskd), downloads them into a Staging folder, then \
+tags and files them into the Library.
 
 Flow:
 1. request_release with MusicBrainz Release IDs (or musicbrainz.org/release/… URLs). The server \
@@ -49,7 +60,10 @@ choice (quality, completeness, uploader) in a compact table, ask, then call choo
 chosen `choice_id`. Choices expire after about 30 minutes; if one has expired, run the request \
 again.
 3. check_downloads reports progress. Pass wait_seconds (up to 30) to wait for something to \
-finish. Call it again later, or in a later conversation, to follow a Download.
+finish. Call it again later, or in a later conversation, to follow a Download. A finished \
+Download is tagged and filed in the same call, with no second confirmation: report the Library \
+paths and any notes. `flagged` (weak-match) means beets couldn't match the files to the Release \
+confidently, so they were left in the Staging folder for the user to look at.
 
 check_setup diagnoses the setup and works even when the config is broken.
 """
@@ -115,8 +129,20 @@ def create_app(config_path: Path) -> App:
         return musicbrainz_clients[contact]
 
     def build_services(config: Config) -> Services:
+        # A new Filer on every config load regenerates the private beets config.
+        filer = Filer.create(
+            data_dir=config.data_folder,
+            library=config.library,
+            layout=config.layout,
+            custom_format=config.layout_custom.format if config.layout_custom else None,
+            passthrough=config.beets,
+        )
         return Services(
-            config=config, slskd=slskd_for(config), musicbrainz=musicbrainz_for(config), clock=clock
+            config=config,
+            slskd=slskd_for(config),
+            musicbrainz=musicbrainz_for(config),
+            filer=filer,
+            clock=clock,
         )
 
     return App(lambda: config_module.load(config_path), build_services, slskd_for)
@@ -240,6 +266,15 @@ class FileFailureOut(BaseModel):
     reason: str
 
 
+class FilingNoteOut(BaseModel):
+    kind: NoteKind
+    message: str
+    paths: list[str] = Field(
+        description="quality-mismatch: the files concerned; path-collision: the existing file, "
+        "then ours"
+    )
+
+
 class DownloadStatusOut(BaseModel):
     download_id: str
     state: DownloadState
@@ -249,6 +284,13 @@ class DownloadStatusOut(BaseModel):
     uploader: str
     staging_folder: str
     failures: list[FileFailureOut]
+    library_paths: list[str] = Field(description="Where a filed Download's files now are")
+    notes: list[FilingNoteOut]
+    flag: Literal["weak-match"] | None = Field(
+        description="weak-match: beets couldn't match the files to the Release; they stay in "
+        "the Staging folder"
+    )
+    detail: str | None = Field(description="Why it was flagged, or why filing failed")
 
 
 class CheckDownloadsResult(BaseModel):
@@ -267,7 +309,9 @@ class CheckSetupResult(BaseModel):
 
 
 class ErrorDetail(BaseModel):
-    kind: Literal["config", "service_unavailable", "auth_rejected", "not_found", "error"]
+    kind: Literal[
+        "config", "service_unavailable", "auth_rejected", "not_found", "filing_failed", "error"
+    ]
     message: str
     file: str | None = None
     key: str | None = None
@@ -383,7 +427,15 @@ def _status(r: DownloadReport) -> DownloadStatusOut:
         uploader=r.download.candidate.username,
         staging_folder=str(r.path),
         failures=[FileFailureOut(filename=f.filename, reason=f.reason) for f in r.failures],
+        library_paths=[str(p) for p in r.library_paths],
+        notes=[_note(n) for n in r.notes],
+        flag=r.flag,
+        detail=r.detail,
     )
+
+
+def _note(n: FilingNote) -> FilingNoteOut:
+    return FilingNoteOut(kind=n.kind, message=n.message, paths=[str(p) for p in n.paths])
 
 
 def _ok(model: BaseModel, summary: str) -> CallToolResult:
@@ -424,6 +476,8 @@ def _error(e: SlskdMcpError) -> CallToolResult:
             detail = ErrorDetail(kind="auth_rejected", message=str(e), service=e.service)
         case NotFound():
             detail = ErrorDetail(kind="not_found", message=str(e))
+        case FilingFailed():
+            detail = ErrorDetail(kind="filing_failed", message=str(e))
         case _:
             detail = ErrorDetail(kind="error", message=str(e))
     where = f" ({detail.key})" if detail.key else ""
@@ -499,7 +553,9 @@ def build_server(app: App) -> MCPServer:
         return await guarded(run)
 
     @server.tool(
-        annotations=ToolAnnotations(read_only_hint=True, open_world_hint=True),
+        annotations=ToolAnnotations(
+            read_only_hint=False, destructive_hint=False, open_world_hint=True
+        ),
     )
     async def check_downloads(
         wait_seconds: Annotated[
@@ -509,8 +565,12 @@ def build_server(app: App) -> MCPServer:
             list[str] | None, Field(description="Only these Downloads; all when omitted")
         ] = None,
     ) -> Annotated[CallToolResult, CheckDownloadsResult]:
-        """Report each Download's progress: in_progress (percent, speed), succeeded (all files
-        are in the Staging folder) or failed (with a reason per file)."""
+        """Report each Download's progress, and tag and file the finished ones into the Library.
+
+        States: in_progress (percent, speed); filed (Library paths, plus quality-mismatch and
+        path-collision notes); flagged (weak-match: held in the Staging folder); failed (a reason
+        per file); succeeded (in Staging, but filing failed: see detail; tried again next call).
+        """
 
         async def run() -> CallToolResult:
             reports = await app.flow.check_downloads(wait_seconds, download_ids)

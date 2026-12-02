@@ -54,13 +54,13 @@ Continues the flow wherever it stopped; may return another `needs_choice`. Besid
   |---|---|
   | `in_progress` | percent, speed |
   | `filed` | paths, `quality-mismatch` and `path-collision` notes, advisory Flags |
-  | `flagged` | `weak-match`, held in Staging |
+  | `flagged` | `weak-match`, held in Staging, with beets' reason (Tracks missing, files matching no Track) |
   | `retrying` | automatic retry of failed files |
   | `awaiting_fallback` | fallback shortlist as a `needs_choice` |
   | `stalled` | which threshold, how long |
   | `duplicate` | the existing copy |
   | `unavailable` | near-miss |
-  | `succeeded` | every file is in the Staging folder, not yet filed. Interim: only until filing lands (slice 2), after which a succeeded Download is filed in the same call and reported as `filed` |
+  | `succeeded` | every file is in the Staging folder, but filing itself failed (e.g. the Library isn't writable), with the reason; filing is tried again on the next check |
   | `failed` | a reason per file. Interim: only until failure handling lands (slice 6), which turns it into `retrying`, `awaiting_fallback` or `unavailable` |
 
 ### `manage_download(download_id, action)`

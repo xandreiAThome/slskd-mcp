@@ -10,19 +10,22 @@ from pathlib import Path
 from slskd_mcp.domain import (
     Candidate,
     Download,
+    QualityTier,
     RankingPrefs,
     Release,
     ReleaseGroup,
     TransferStatus,
     remote_basename,
 )
-from slskd_mcp.errors import AuthRejected, NotFound, ServiceUnavailable
+from slskd_mcp.errors import AuthRejected, FilingFailed, NotFound, ServiceUnavailable
+from slskd_mcp.filing import Filed, WeakMatch
 from slskd_mcp.flow._results import (
     CandidateChoice,
     ChoiceExpired,
     ChooseOutcome,
     DownloadReport,
     FileFailure,
+    FilingNote,
     ItemError,
     ItemResult,
     NeedsChoice,
@@ -34,8 +37,10 @@ from slskd_mcp.flow._results import (
 )
 from slskd_mcp.flow._services import Services
 from slskd_mcp.ids import new_id
-from slskd_mcp.ranking import rank
+from slskd_mcp.ranking import flac_tier, rank
 
+PLACEHOLDER_TOP_GENRE = "Unsorted"
+"""Every Download's Top-level genre until genres are decided (the Genres slice)."""
 CHOICE_TTL = 30 * 60.0
 MAX_WAIT = 30.0
 POLL_INTERVAL = 2.0
@@ -169,6 +174,7 @@ class Flow:
             staging_subfolder=subfolder,
             enqueue_failures=batch.failures,
             queued_at=s.clock.now(),
+            top_genre=PLACEHOLDER_TOP_GENRE,
         )
         self._downloads[download.id] = download
         return Queued(download)
@@ -226,8 +232,38 @@ class Flow:
         failures += [_transfer_failure(t) for t in transfers if not t.is_succeeded]
         if not failures:
             failures = await self._missing_from_staging(s, folder, transfers)
-        state = "failed" if failures else "succeeded"
-        return DownloadReport(d, state, percent, 0.0, folder, tuple(failures))
+        if failures:
+            return DownloadReport(d, "failed", percent, 0.0, folder, tuple(failures))
+        return await self._file(s, d, folder)
+
+    # --- Tag and file --------------------------------------------------------------
+
+    async def _file(self, s: Services, d: Download, folder: Path) -> DownloadReport:
+        try:
+            outcome = await s.filer.file(d.release, folder, top_genre=d.top_genre, genres=d.genres)
+        except FilingFailed as e:
+            return DownloadReport(d, "succeeded", 100.0, 0.0, folder, detail=str(e))
+        # Saving a weak match as a Flag comes with state.db; until then it is reported once.
+        del self._downloads[d.id]
+        match outcome:
+            case WeakMatch():
+                return DownloadReport(
+                    d, "flagged", 100.0, 0.0, folder, flag="weak-match", detail=outcome.reason
+                )
+            case Filed():
+                notes = _quality_mismatch(outcome, s.config.download.quality)
+                notes += [
+                    FilingNote(
+                        "path-collision",
+                        f"{c.existing.name} was already in the Library; "
+                        f"this one was filed as {c.filed.name}",
+                        (c.existing, c.filed),
+                    )
+                    for c in outcome.collisions
+                ]
+                return DownloadReport(
+                    d, "filed", 100.0, 0.0, folder, library_paths=outcome.paths, notes=tuple(notes)
+                )
 
     async def _missing_from_staging(
         self, s: Services, folder: Path, transfers: Sequence[TransferStatus]
@@ -258,6 +294,24 @@ def _missing(folder: Path, names: Sequence[str]) -> list[str]:
         if name not in present or len(lookalikes) < names.count(name):
             missing.append(name)
     return missing
+
+
+def _quality_mismatch(filed: Filed, accepted: Sequence[QualityTier]) -> list[FilingNote]:
+    """The real bit depth beets read falls in a tier the user didn't accept."""
+    rejected = [
+        (f, tier)
+        for f in filed.files
+        if f.format == "FLAC" and f.bit_depth
+        if (tier := flac_tier(f.bit_depth)) not in accepted
+    ]
+    if not rejected:
+        return []
+    depths = sorted({f"{f.bit_depth}-bit ({tier})" for f, tier in rejected})
+    message = (
+        f"The files are FLAC {', '.join(depths)}, a quality tier not in download.quality. "
+        "They were filed anyway."
+    )
+    return [FilingNote("quality-mismatch", message, tuple(f.path for f, _ in rejected))]
 
 
 def _parse_release_id(text: str) -> str | None:

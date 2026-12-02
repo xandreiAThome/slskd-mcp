@@ -14,7 +14,7 @@ From [Config shape and loading](https://github.com/xandreiAThome/slskd-mcp/issue
   | Windows | `%APPDATA%\slskd-mcp\config.toml` | `%LOCALAPPDATA%\slskd-mcp\` |
 
 - Another config: `--config <path>` or `SLSKD_MCP_CONFIG`; the flag wins. Another data folder: the `data_dir` key.
-- The data folder holds `state.db`, `beets.db`, the generated beets config and the learned genre mappings. It must be on the MCP host, never in the Library.
+- The data folder holds `state.db`, `beets.db` (with its `beets.version` marker and upgrade backup), the generated beets config (`beets.yaml`) and the learned genre mappings. It must be on the MCP host, never in the Library.
 - **The server writes the config in one case only:** `preview_layout` with `apply: true` writes `layout` (and `[layout_custom]`) through `tomlkit`, keeping comments. `slskd-mcp setup` is the other writer. Nothing else touches the file.
 
 ## Keys
@@ -83,7 +83,7 @@ Electronic = ['techno', 'house', 'ambient', 'idm']
 
 - The private beets config is generated into the data folder on every load; see [`filing.md`](filing.md).
 - `[beets]` is merged last, for keys such as `fetchart.sources`, `embedart.maxwidth`, `replace`, `asciify_paths` and `art_filename`.
-- **Denylist** (validation error): `library`, `directory`, import move/quiet/search behaviour, `paths` (use `layout = 'custom'`), `plugins`, and anything genre-related.
+- **Denylist** (validation error): `library`, `directory`, `statefile`, import move/quiet/search/write behaviour, `paths` (use `layout = 'custom'`), `per_disc_numbering`, `plugins`, `pluginpath`, and anything genre-related (any key containing `genre`).
 
 ## Loading and validation
 

@@ -19,7 +19,7 @@ def setup(tmp_path: Path) -> tuple[Config, FakeSlskd]:
     downloads.mkdir()
     config = Config(
         slskd=SlskdConfig(url="http://slskd", api_key="secret"),
-        paths=PathsConfig(slskd_downloads=str(downloads)),
+        paths=PathsConfig(slskd_downloads=str(downloads), library=str(tmp_path / "library")),
     )
     return config, FakeSlskd(downloads, FakeClock())
 
@@ -82,7 +82,11 @@ async def test_a_downloads_path_that_isnt_slskds_fails_the_probe(tmp_path: Path)
 async def test_a_missing_downloads_folder_fails(tmp_path: Path):
     config, slskd = setup(tmp_path)
     config = config.model_copy(
-        update={"paths": PathsConfig(slskd_downloads=str(tmp_path / "missing"))}
+        update={
+            "paths": PathsConfig(
+                slskd_downloads=str(tmp_path / "missing"), library=str(tmp_path / "library")
+            )
+        }
     )
 
     checks = by_name(await check_setup(config, lambda _: slskd))

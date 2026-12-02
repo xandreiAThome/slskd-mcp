@@ -10,10 +10,10 @@ from typing import Any, cast
 from platformdirs import user_config_path
 from pydantic import ValidationError
 
-from slskd_mcp.config._models import Config
+from slskd_mcp.config._models import APP_NAME, Config
+from slskd_mcp.domain import Layout
 from slskd_mcp.errors import ConfigError
 
-APP_NAME = "slskd-mcp"
 CONFIG_ENV = "SLSKD_MCP_CONFIG"
 SECRET_ENV = {("slskd", "api_key"): "SLSKD_API_KEY"}
 SETUP_HINT = "run `slskd-mcp setup` to create one"
@@ -52,7 +52,66 @@ def load(path: Path) -> Config | ConfigError:
             return ConfigError(
                 f"not set; set it here or in {env}", file=file, key=f"{section}.{key}"
             )
+    return _check(config, file)
+
+
+# Keys of the generated beets config that slskd-mcp owns. Anything genre-related is refused too.
+_BEETS_OWNED = frozenset(
+    {"library", "directory", "statefile", "paths", "plugins", "pluginpath", "per_disc_numbering"}
+)
+_BEETS_IMPORT_OWNED = frozenset(
+    {
+        "move", "copy", "link", "hardlink", "reflink", "delete", "write",
+        "quiet", "quiet_fallback", "none_rec_action", "default_action", "timid",
+        "autotag", "search_ids", "singletons", "group_albums", "set_fields",
+        "duplicate_action", "resume", "incremental", "pretend", "from_scratch",
+    }
+)  # fmt: skip
+
+
+def _check(config: Config, file: str) -> Config | ConfigError:
+    """Rules across keys, each reported at the key to change."""
+    downloads, library = config.slskd_downloads, config.library
+    if downloads.is_relative_to(library) or library.is_relative_to(downloads):
+        return ConfigError(
+            "paths.library and paths.slskd_downloads overlap; neither may be inside the other",
+            file=file,
+            key="paths",
+        )
+    if config.layout is Layout.CUSTOM and not (
+        config.layout_custom and config.layout_custom.format
+    ):
+        return ConfigError(
+            "layout = 'custom' needs a raw beets path format here",
+            file=file,
+            key="layout_custom.format",
+        )
+    if owned := _owned_beets_key(config.beets):
+        hint = (
+            "use layout = 'custom' with [layout_custom].format"
+            if owned == "paths"
+            else "slskd-mcp sets this itself"
+        )
+        return ConfigError(f"can't be passed to beets: {hint}", file=file, key=f"beets.{owned}")
     return config
+
+
+def _owned_beets_key(table: dict[str, Any], prefix: str = "") -> str | None:
+    for key, value in table.items():
+        path = prefix + key
+        if "genre" in key.lower():
+            return path
+        if not prefix and key in _BEETS_OWNED:
+            return path
+        if path == "import" and isinstance(value, dict):
+            for import_key in cast(dict[str, Any], value):
+                if import_key in _BEETS_IMPORT_OWNED:
+                    return f"import.{import_key}"
+        if isinstance(value, dict) and (
+            found := _owned_beets_key(cast(dict[str, Any], value), path + ".")
+        ):
+            return found
+    return None
 
 
 def _apply_env_secrets(raw: dict[str, Any]) -> None:

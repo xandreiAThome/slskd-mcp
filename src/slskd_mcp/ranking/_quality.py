@@ -41,10 +41,15 @@ def file_quality(f: SharedFile) -> FileQuality:
     return FileQuality(None, ext.upper())
 
 
+def flac_tier(bit_depth: int) -> QualityTier:
+    """FLAC deeper than 16-bit is the `flac-24` tier."""
+    return QualityTier.FLAC_24 if bit_depth > 16 else QualityTier.FLAC
+
+
 def _flac(f: SharedFile) -> FileQuality:
     if f.bit_depth is None:
         return FileQuality(QualityTier.FLAC, "FLAC ?-bit", bit_depth_unknown=True)
-    tier = QualityTier.FLAC_24 if f.bit_depth > 16 else QualityTier.FLAC
+    tier = flac_tier(f.bit_depth)
     label = f"FLAC {f.bit_depth}-bit"
     if f.sample_rate:
         label += f" / {f.sample_rate / 1000:g} kHz"

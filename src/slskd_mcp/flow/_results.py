@@ -84,7 +84,19 @@ class FileFailure:
     reason: str
 
 
-DownloadState = Literal["in_progress", "succeeded", "failed"]
+DownloadState = Literal["in_progress", "succeeded", "filed", "flagged", "failed"]
+"""`succeeded` is reported only when filing itself failed; it is tried again on the next check."""
+
+NoteKind = Literal["quality-mismatch", "path-collision"]
+
+
+@dataclass(frozen=True)
+class FilingNote:
+    """Something about a filed Download worth telling the user; not a Flag."""
+
+    kind: NoteKind
+    message: str
+    paths: tuple[Path, ...]
 
 
 @dataclass(frozen=True)
@@ -97,3 +109,9 @@ class DownloadReport:
     path: Path
     """The Download's folder in Staging, on the MCP host."""
     failures: tuple[FileFailure, ...] = ()
+    library_paths: tuple[Path, ...] = ()
+    """Where a `filed` Download's files now are."""
+    notes: tuple[FilingNote, ...] = ()
+    flag: Literal["weak-match"] | None = None
+    detail: str | None = None
+    """Why it was flagged, or why filing failed."""

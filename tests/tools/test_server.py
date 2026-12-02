@@ -11,6 +11,7 @@ from slskd_mcp.errors import ConfigError, ServiceUnavailable
 from slskd_mcp.flow import Services
 from slskd_mcp.server import App, build_server
 from tests.fakes.clock import FakeClock
+from tests.fakes.filer import FakeFiler
 from tests.fakes.musicbrainz import FakeMusicBrainz
 from tests.fakes.releases import TRACKS, US, ok_computer
 from tests.fakes.slskd import FakeSlskd, folder_of
@@ -26,15 +27,16 @@ class Fakes:
         self.slskd = FakeSlskd(self.downloads, self.clock)
         self.mb = FakeMusicBrainz()
         self.mb.add(ok_computer())
+        self.filer = FakeFiler(tmp_path / "library")
         self.config: Config | ConfigError = Config(
             slskd=SlskdConfig(url="http://slskd", api_key="sekrit-key"),
-            paths=PathsConfig(slskd_downloads=str(self.downloads)),
+            paths=PathsConfig(slskd_downloads=str(self.downloads), library=str(self.filer.library)),
         )
 
     def app(self) -> App:
         return App(
             load_config=lambda: self.config,
-            build_services=lambda c: Services(c, self.slskd, self.mb, self.clock),
+            build_services=lambda c: Services(c, self.slskd, self.mb, self.filer, self.clock),
             health_slskd=lambda c: self.slskd,
         )
 
@@ -47,7 +49,7 @@ async def call(client: Client, tool: str, args: dict[str, Any] | None = None) ->
     return result.structured_content
 
 
-async def test_request_choose_and_watch_a_download_arrive_in_staging(tmp_path: Path):
+async def test_request_choose_and_watch_a_download_get_filed(tmp_path: Path):
     fakes = Fakes(tmp_path)
     fakes.slskd.share(
         "flacfan", folder_of(*TRACKS, folder="@@flacfan\\Radiohead\\OK Computer (1997)")
@@ -79,11 +81,46 @@ async def test_request_choose_and_watch_a_download_arrive_in_staging(tmp_path: P
         fakes.slskd.complete(batch)
         done = await call(client, "check_downloads", {"download_ids": [download_id]})
         [report] = done["downloads"]
-        assert report["state"] == "succeeded"
+        assert report["state"] == "filed"
         assert report["staging_folder"] == str(
             fakes.downloads / "slskd-mcp" / "Radiohead - OK Computer (1997)"
         )
-        assert (fakes.downloads / "slskd-mcp" / "Radiohead - OK Computer (1997)").is_dir()
+        album = fakes.filer.library / "Unsorted" / "Radiohead" / "OK Computer"
+        assert report["library_paths"][0] == str(album / "01 Airbag.flac")
+        assert report["notes"] == []
+        assert report["flag"] is None
+
+
+async def test_filing_notes_and_a_weak_match_flag_are_reported(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    fakes.filer.collide_first = True
+    for user in ("first", "second"):
+        fakes.slskd.share(
+            user, folder_of(*TRACKS, folder=f"@@{user}\\Radiohead\\OK Computer (1997)")
+        )
+
+    async with Client(build_server(fakes.app())) as client:
+        ids = []
+        for _ in range(2):
+            requested = await call(
+                client, "request_release", {"items": [{"mbid": US}], "auto_download": True}
+            )
+            ids.append(requested["results"][0]["download"]["download_id"])
+        first, second = fakes.slskd.queued
+        fakes.slskd.complete(first)
+        progress = await call(client, "check_downloads", {"download_ids": [ids[0]]})
+        [filed] = progress["downloads"]
+        fakes.filer.weak_match("weak match (0.30): 1 Track(s) of the Release missing")
+        fakes.slskd.complete(second)
+        [flagged] = (await call(client, "check_downloads"))["downloads"]
+
+    [note] = filed["notes"]
+    assert note["kind"] == "path-collision"
+    assert len(note["paths"]) == 2
+    assert flagged["state"] == "flagged"
+    assert flagged["flag"] == "weak-match"
+    assert "missing" in flagged["detail"]
+    assert flagged["library_paths"] == []
 
 
 async def test_an_unavailable_release_reports_its_near_miss(tmp_path: Path):

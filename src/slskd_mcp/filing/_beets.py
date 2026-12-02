@@ -1,0 +1,301 @@
+"""The embedded beets import. Everything here touches beets' process-wide state.
+
+beets keeps its config, plugins and event listeners in globals. Each import resets them from
+the generated config, under one lock, so a config reload takes effect on the next filing and
+two filings never share state.
+"""
+
+from __future__ import annotations
+
+import os
+import threading
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import beets
+import beets.metadata_plugins
+import beets.plugins
+from beets.autotag import AlbumInfo, Recommendation, TrackInfo
+from beets.autotag.match import AlbumMatch, TrackMatch
+from beets.importer import Action, ImportSession, ImportTask, SingletonImportTask
+from beets.library import Item, Library
+from beets.metadata_plugins import MetadataSourcePlugin
+from beets.util import FilesystemError
+
+from slskd_mcp.domain import Release
+from slskd_mcp.errors import FilingFailed
+from slskd_mcp.filing._layout import DISC_PREFIX_FIELD, TOP_GENRE_FIELD
+from slskd_mcp.filing._results import Filed, FiledFile, PathCollision, WeakMatch
+
+BEETS_VERSION: str = beets.__version__
+PLUGINS = ("fetchart", "embedart")
+"""All genre plugins (`lastgenre`, MusicBrainz `genres`) stay off: genres come from us."""
+DATA_SOURCE = "MusicBrainz"
+
+_lock = threading.Lock()
+
+
+def generated_config(
+    *,
+    data_dir: Path,
+    library: Path,
+    paths: Mapping[str, str],
+    passthrough: Mapping[str, Any],
+) -> dict[str, Any]:
+    """The private beets config: ours first, then the `[beets]` passthrough merged over it."""
+    ours: dict[str, Any] = {
+        "library": str(data_dir / "beets.db"),
+        "directory": str(library),
+        "statefile": str(data_dir / "beets-state.pickle"),
+        # Backups on a beets upgrade are ours: see the version marker.
+        "create_backup_before_migrations": False,
+        "threaded": False,
+        "per_disc_numbering": True,
+        "plugins": list(PLUGINS),
+        "import": {
+            "move": True,
+            "copy": False,
+            "write": True,
+            "quiet": True,
+            "quiet_fallback": "skip",
+            "resume": False,
+            "incremental": False,
+            # Another edition of the same album is kept beside it (`%aunique{}`); the
+            # duplicate check before filing decides what may be filed at all.
+            "duplicate_action": "keep",
+            "log": None,
+        },
+        "fetchart": {
+            "sources": ["coverart", "filesystem", "itunes", "amazon", "albumart"],
+        },
+        "paths": dict(paths),
+    }
+    return _merged(ours, passthrough)
+
+
+def _merged(base: Mapping[str, Any], over: Mapping[str, Any]) -> dict[str, Any]:
+    merged = dict(base)
+    for key, value in over.items():
+        if isinstance(value, Mapping) and isinstance(merged.get(key), Mapping):
+            merged[key] = _merged(merged[key], value)  # pyright: ignore[reportUnknownArgumentType]
+        else:
+            merged[key] = value
+    return merged
+
+
+def file_release(
+    config: Mapping[str, Any],
+    release: Release,
+    folder: Path,
+    *,
+    top_genre: str,
+    genres: Sequence[str],
+) -> Filed | WeakMatch:
+    """Import `folder` pinned to `release`. Blocking: run it in a worker thread."""
+    with _lock:
+        run = _Run(release, top_genre, tuple(genres))
+        _reset_beets(config, run)
+        lib = Library(str(config["library"]), str(config["directory"]))
+        try:
+            session = _Session(lib, run, [str(folder).encode()])
+            session.run()
+        except FilesystemError as e:
+            raise FilingFailed(f"beets could not move or write a file: {e}") from e
+        finally:
+            lib._close()  # pyright: ignore[reportPrivateUsage]
+    return run.outcome(folder)
+
+
+# --- One import ------------------------------------------------------------------------
+
+
+@dataclass
+class _Run:
+    """What one import is about, and what it found."""
+
+    release: Release
+    top_genre: str
+    genres: tuple[str, ...]
+    files: list[FiledFile] = field(default_factory=lambda: list[FiledFile]())
+    collisions: list[PathCollision] = field(default_factory=lambda: list[PathCollision]())
+    weak_reason: str | None = None
+
+    def outcome(self, folder: Path) -> Filed | WeakMatch:
+        if self.weak_reason is not None or not self.files:
+            return WeakMatch(folder, self.weak_reason or "beets imported nothing from the folder")
+        return Filed(tuple(self.files), tuple(self.collisions))
+
+    # beets event listeners
+
+    def on_apply(self, session: ImportSession, task: ImportTask) -> None:
+        for item in task.items:
+            item.genres = list(self.genres)
+            item[TOP_GENRE_FIELD] = self.top_genre
+
+    def on_before_move(self, item: Item, source: bytes, destination: bytes) -> None:
+        intended = item.destination()
+        if intended != destination:
+            self.collisions.append(PathCollision(_path(intended), _path(destination)))
+
+    def on_files(self, session: ImportSession, task: ImportTask) -> None:
+        for item in task.imported_items():
+            self.files.append(
+                FiledFile(
+                    path=_path(item.path),
+                    format=str(item.format),
+                    bit_depth=int(item.bitdepth) or None,
+                    sample_rate=int(item.samplerate) or None,
+                )
+            )
+
+
+class _Session(ImportSession):
+    """A quiet import that applies only a strong match, and records why it skipped."""
+
+    def __init__(self, lib: Library, run: _Run, paths: list[bytes]) -> None:
+        super().__init__(lib, None, paths)
+        self._run = run
+
+    def should_resume(self, path: bytes) -> bool:
+        return False
+
+    def choose_match(self, task: ImportTask) -> AlbumMatch | Action:
+        candidates: Sequence[AlbumMatch] = task.candidates  # type: ignore[assignment]
+        if task.rec == Recommendation.strong and candidates:
+            return candidates[0]
+        self._run.weak_reason = _weak_reason(candidates)
+        return Action.SKIP
+
+    def choose_item(self, task: SingletonImportTask) -> TrackMatch | Action:
+        return Action.SKIP
+
+
+def _weak_reason(candidates: Sequence[AlbumMatch]) -> str:
+    if not candidates:
+        return "beets found nothing to match against the Release"
+    best = candidates[0]
+    parts: list[str] = []
+    if best.extra_tracks:
+        parts.append(f"{len(best.extra_tracks)} Track(s) of the Release missing")
+    if best.extra_items:
+        parts.append(f"{len(best.extra_items)} file(s) matching no Track")
+    if not parts:
+        parts.append("the files' tags and lengths differ from the Release")
+    return f"weak match ({best.distance.distance:.2f}): {', '.join(parts)}"
+
+
+# --- The Release as beets' metadata source -----------------------------------------------
+
+
+class _ReleaseSource(MetadataSourcePlugin):
+    """Serves the Download's Release, already looked up through our MusicBrainz client.
+
+    So beets never calls MusicBrainz itself: all MusicBrainz traffic shares our 1 req/s queue.
+    """
+
+    data_source = DATA_SOURCE  # pyright: ignore[reportAssignmentType, reportIncompatibleVariableOverride]
+
+    def __init__(self, release: Release) -> None:
+        super().__init__("slskd_mcp")  # pyright: ignore[reportUnknownMemberType]
+        self._info = _album_info(release)
+
+    def album_for_id(self, album_id: str) -> AlbumInfo | None:
+        return self._info if album_id == self._info.album_id else None
+
+    def track_for_id(self, track_id: str) -> TrackInfo | None:
+        return None
+
+    def candidates(
+        self, items: Sequence[Item], artist: str, album: str, va_likely: bool
+    ) -> list[AlbumInfo]:
+        return []
+
+    def item_candidates(self, item: Item, artist: str, title: str) -> list[TrackInfo]:
+        return []
+
+
+def _album_info(release: Release) -> AlbumInfo:
+    per_medium: dict[int, int] = {}
+    for t in release.tracks:
+        per_medium[t.medium] = per_medium.get(t.medium, 0) + 1
+    tracks = [
+        TrackInfo(
+            title=t.title,
+            track_id=t.recording_id or None,
+            length=t.length_ms / 1000 if t.length_ms else None,
+            index=i + 1,
+            medium=t.medium,
+            medium_index=t.position,
+            medium_total=per_medium[t.medium],
+            artist=release.artist,
+            data_source=DATA_SOURCE,
+        )
+        for i, t in enumerate(release.tracks)
+    ]
+    year, month, day = _date_parts(release.date)
+    original_year, original_month, original_day = _date_parts(release.original_date)
+    return AlbumInfo(
+        tracks,
+        album=release.title,
+        album_id=release.id,
+        artist=release.artist,
+        releasegroup_id=release.release_group_id or None,
+        country=release.country,
+        mediums=release.medium_count,
+        year=year,
+        month=month,
+        day=day,
+        original_year=original_year,
+        original_month=original_month,
+        original_day=original_day,
+        va=release.artist.casefold() == "various artists",
+        data_source=DATA_SOURCE,
+    )
+
+
+def _date_parts(date: str | None) -> tuple[int | None, int | None, int | None]:
+    parts = [int(p) if p.isdigit() else None for p in (date or "").split("-")]
+    parts += [None] * (3 - len(parts))
+    return parts[0], parts[1], parts[2]
+
+
+# --- beets' globals ----------------------------------------------------------------------
+
+
+def _reset_beets(config: Mapping[str, Any], run: _Run) -> None:
+    """Load the generated config and a fresh set of plugins, plus our own."""
+    beets.config.clear()
+    beets.config.read(user=False, defaults=True)  # never the user's own beets config
+    beets.config.set(dict(config))
+    beets.config["import"]["search_ids"] = [run.release.id]
+
+    beets.plugins.BeetsPlugin.listeners.clear()
+    beets.plugins.BeetsPlugin._raw_listeners.clear()  # pyright: ignore[reportPrivateUsage]
+    beets.plugins._instances.clear()  # pyright: ignore[reportPrivateUsage]
+    beets.metadata_plugins.find_metadata_source_plugins.cache_clear()
+    beets.metadata_plugins.get_metadata_source.cache_clear()
+    beets.metadata_plugins.get_penalty.cache_clear()
+    beets.plugins.load_plugins()
+
+    source = _ReleaseSource(run.release)
+    source.template_fields[DISC_PREFIX_FIELD] = _disc_prefix
+    _listen(source, "import_task_apply", run.on_apply)
+    _listen(source, "before_item_moved", run.on_before_move)
+    _listen(source, "import_task_files", run.on_files)
+    beets.plugins._instances.append(source)  # pyright: ignore[reportPrivateUsage]
+
+
+def _listen(plugin: beets.plugins.BeetsPlugin, event: str, func: Callable[..., None]) -> None:
+    """beets calls listeners with keyword arguments; its overloads don't type them."""
+    plugin.register_listener(event, func)  # pyright: ignore[reportUnknownMemberType, reportCallIssue, reportArgumentType]
+
+
+def _disc_prefix(item: Item) -> str:
+    """`1-` on a Release with more than one disc, else nothing."""
+    return f"{item.disc}-" if int(item.disctotal or 0) > 1 else ""
+
+
+def _path(raw: bytes | str) -> Path:
+    return Path(os.fsdecode(raw))
