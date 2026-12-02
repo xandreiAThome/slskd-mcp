@@ -8,13 +8,14 @@ From [Tagging and filing engine: beets vs. direct API vs. Picard](https://github
 - Pinned to one minor version (`beets==2.14.*`). **Every beets import lives in the `filing` module.** A beets upgrade is a deliberate, tested change.
 - **Private instance:** slskd-mcp generates its own beets config into the data folder on every config load. It never reads or changes a beets setup the user already has.
 - `beets.db` lives in the data folder, never in the Library (SQLite over NFS/SMB is unreliable). It only knows Releases slskd-mcp filed, so it is not the duplicate index.
-- **beets version marker:** a `beets.version` file next to `beets.db` records the beets version that last opened it. When the running beets version differs, `beets.db` is first copied to `beets.db.bak-<old version>` (beets migrates its own schema, which can't be undone), then the marker is updated. Only the latest backup is kept. A release that moves the beets pin says so under its Upgrade notes ([`releases.md`](releases.md)).
+- **beets version marker:** a `beets.version` file next to `beets.db` records the beets version that last opened it. When the running beets version differs, `beets.db` is first copied to `beets.db.bak-<old version>` (beets migrates its own schema, which can't be undone), then the marker is updated. A `beets.db` with no marker counts as a version change, backed up to `beets.db.bak-unknown`. The new backup is written before older ones are deleted, and if the copy fails the marker is left as it was, so the next config load tries again. Only the latest backup is kept, and beets' own per-migration backups are off. A release that moves the beets pin says so under its Upgrade notes ([`releases.md`](releases.md)).
+- **Release metadata:** beets' `musicbrainz` plugin is not loaded. The Download's Release, already looked up through slskd-mcp's MusicBrainz client, is handed to beets by an in-process metadata source, so all MusicBrainz traffic shares one 1 req/s queue ([ADR 0003](../adr/0003-release-metadata-from-our-own-musicbrainz-client.md)). The tags carry what the domain Release holds; richer tags are [a separate ticket](https://github.com/xandreiAThome/slskd-mcp/issues/38).
 
 ### Generated config
 
 - `library`: `<data_dir>/beets.db`; `directory`: `paths.library`.
-- Import: **move** (files leave Staging), quiet, `quiet_fallback: skip`.
-- `paths`: compiled from the Layout (below).
+- Import: **copy**, quiet, `quiet_fallback: skip`, **flat** (the whole staging subfolder, subfolders included, is one import, so a Release is filed or held as a whole). `flat` is forced after the passthrough. Staging keeps every file until the whole Release is in the Library (see Filing a succeeded Download).
+- `paths`: compiled from the Layout (below). `per_disc_numbering` on.
 - Plugins: `fetchart` (Cover Art Archive first) and `embedart` on. **All genre plugins off** (`lastgenre`, MusicBrainz `genres`).
 - beets' default `replace` rules on; Unicode kept (no asciify) unless overridden through `[beets]`.
 - Then the `[beets]` passthrough, minus the denylist ([`config.md`](config.md)).
@@ -23,11 +24,13 @@ From [Tagging and filing engine: beets vs. direct API vs. Picard](https://github
 
 1. Re-run the duplicate check ([`duplicates.md`](duplicates.md)). A same-Release hit ends the Download as `duplicate`, held in Staging.
 2. Import the staging subfolder pinned to the Download's Release (`search_id = <MBID>`), with `genre` set to the top 3 specific genres (multi-valued) and `top_genre` set to the Top-level genre, both from the Download record.
-3. **Weak or partial match:** beets skips it; the files stay in Staging and a blocking `weak-match` Flag is raised with the staged folder as subject.
-4. **Filed:** the report lists the new paths, plus notes:
+3. **Weak or partial match:** anything below beets' strong recommendation (missing Tracks, or audio files matching no Track, anywhere in the staging subfolder, cap it at medium); beets skips it; the files stay in Staging and a blocking `weak-match` Flag is raised with the staged folder as subject.
+4. **Failure:** any error during the import (a copy, a tag write, beets.db) undoes it, including a tag write that beets itself only logs: the files copied so far, a half-written one and the cover art are removed from the Library, emptied folders are pruned, and the Release's rows leave beets.db. Staging is untouched, so a partial Release is never filed. The Download is reported `filing_failed` and filed again on the next check. If the undo itself can't remove something, the report lists it, and the Download is not tried again: the user removes the leftovers and re-requests.
+5. **Filed:** the files beets imported are deleted from Staging, and the staging subfolder too once empty. Files beets didn't import (`.cue`, `.log`, scans) stay. This is best effort: the Release is filed either way, and is not filed again. The report lists the new paths, plus notes:
    - `quality-mismatch`: the real bit depth read from the files falls in a tier the user rejected (a note, not a Flag);
-   - `path-collision`: an existing file sat at the target path; beets' unique suffix applied, and both paths are listed.
-5. Clear blocking Flags for this Release, delete the Download record, and attach the Library path(s) to any thin-genre Flag.
+   - `path-collision`: an existing file sat at the target path; beets' unique suffix applied, and both paths are listed;
+   - `staging-leftover`: imported files that could not be deleted from Staging (e.g. slskd owns it), listed for the user to remove.
+6. Clear blocking Flags for this Release, delete the Download record, and attach the Library path(s) to any thin-genre Flag.
 
 **Filing never overwrites or changes an existing file in the Library.**
 

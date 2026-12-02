@@ -1,0 +1,504 @@
+"""The Filer against real beets, on generated audio in temporary folders."""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import shutil
+import sqlite3
+from collections.abc import Callable
+from pathlib import Path
+
+import beets.util
+import mediafile
+import mutagen.flac
+import pytest
+from beets.util import FilesystemError
+
+from slskd_mcp.config import load
+from slskd_mcp.domain import Layout, Release, Track
+from slskd_mcp.errors import ConfigError, FilingFailed
+from slskd_mcp.filing import Filed, Filer, WeakMatch
+from tests.fakes.audio import TRACK_LENGTH_MS, stage_release
+
+pytestmark = pytest.mark.anyio
+
+MBID = "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29"
+TITLES = ("Airbag", "Paranoid Android", "Subterranean Homesick Alien")
+LOCAL_ART_ONLY = {"fetchart": {"sources": ["filesystem"]}}
+"""Tests never reach the network: fetchart looks only beside the files."""
+
+
+def noop(_: Path) -> None:
+    pass
+
+
+def ok_computer(*, original_date: str | None = "1997-05-21", discs: int = 1) -> Release:
+    per_disc = -(-len(TITLES) // discs)
+    return Release(
+        id=MBID,
+        title="OK Computer",
+        artist="Radiohead",
+        date="1997-07-01",
+        country="US",
+        release_group_id="b1392450-e666-3926-a536-22c65f834433",
+        medium_count=discs,
+        tracks=tuple(
+            Track(i // per_disc + 1, i % per_disc + 1, title, TRACK_LENGTH_MS, f"rec-{i}")
+            for i, title in enumerate(TITLES)
+        ),
+        original_date=original_date,
+    )
+
+
+class Folders:
+    def __init__(self, tmp_path: Path) -> None:
+        self.data = tmp_path / "data"
+        self.library = tmp_path / "library"
+        self.staged = tmp_path / "downloads" / "slskd-mcp" / "Radiohead - OK Computer (1997)"
+
+    def filer(self, layout: Layout = Layout.GENRE_ARTIST_ALBUM_YEAR) -> Filer:
+        return Filer.create(
+            data_dir=self.data, library=self.library, layout=layout, passthrough=LOCAL_ART_ONLY
+        )
+
+    def library_files(self) -> list[str]:
+        return sorted(
+            p.relative_to(self.library).as_posix() for p in self.library.rglob("*") if p.is_file()
+        )
+
+
+async def file(filer: Filer, release: Release, folder: Path) -> Filed | WeakMatch:
+    return await filer.file(release, folder, top_genre="Rock", genres=("art rock",))
+
+
+async def test_a_full_release_files_to_the_default_preset_path(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    stage_release(f.staged, release)
+
+    outcome = await file(f.filer(), release, f.staged)
+
+    assert isinstance(outcome, Filed)
+    release_folder = "Rock/Radiohead/OK Computer (1997)"
+    assert f.library_files() == [
+        f"{release_folder}/01 Airbag.flac",
+        f"{release_folder}/02 Paranoid Android.flac",
+        f"{release_folder}/03 Subterranean Homesick Alien.flac",
+    ]
+    assert [p.relative_to(f.library).as_posix() for p in outcome.paths] == f.library_files()
+    assert outcome.collisions == ()
+    assert not list(f.staged.glob("*.flac")), "files leave Staging"
+
+
+async def test_a_release_with_a_missing_track_is_held_in_staging_as_a_weak_match(
+    tmp_path: Path,
+):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    staged = stage_release(f.staged, release, skip=[1])
+
+    outcome = await file(f.filer(), release, f.staged)
+
+    assert isinstance(outcome, WeakMatch)
+    assert outcome.folder == f.staged
+    assert "1 Track(s) of the Release missing" in outcome.reason
+    assert all(p.exists() for p in staged), "the files stay in Staging"
+    assert f.library_files() == []
+
+
+async def test_an_unknown_original_year_is_dropped_cleanly(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer(original_date=None)
+    stage_release(f.staged, release)
+
+    await file(f.filer(), release, f.staged)
+
+    assert f.library_files()[0] == "Rock/Radiohead/OK Computer/01 Airbag.flac"
+
+
+async def test_a_multi_disc_release_numbers_tracks_per_disc_with_a_disc_prefix(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer(discs=2)
+    stage_release(f.staged, release)
+
+    await file(f.filer(), release, f.staged)
+
+    release_folder = "Rock/Radiohead/OK Computer (1997)"
+    assert f.library_files() == [
+        f"{release_folder}/1-01 Airbag.flac",
+        f"{release_folder}/1-02 Paranoid Android.flac",
+        f"{release_folder}/2-01 Subterranean Homesick Alien.flac",
+    ]
+
+
+async def test_a_clash_at_the_target_path_gets_a_unique_suffix_and_is_reported(tmp_path: Path):
+    f = Folders(tmp_path)
+    existing = f.library / "Rock/Radiohead/OK Computer (1997)/01 Airbag.flac"
+    existing.parent.mkdir(parents=True)
+    existing.write_bytes(b"someone else's file")
+    release = ok_computer()
+    stage_release(f.staged, release)
+
+    outcome = await file(f.filer(), release, f.staged)
+
+    assert isinstance(outcome, Filed)
+    assert existing.read_bytes() == b"someone else's file", "the existing file is untouched"
+    [collision] = outcome.collisions
+    assert collision.existing == existing
+    assert collision.filed == existing.with_name("01 Airbag.1.flac")
+    assert collision.filed in outcome.paths
+    assert collision.filed.stat().st_size > len(b"someone else's file")
+
+
+async def test_filed_files_carry_the_releases_tags_and_our_genres(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    stage_release(f.staged, release)
+
+    outcome = await file(f.filer(), release, f.staged)
+
+    assert isinstance(outcome, Filed)
+    tags = mutagen.flac.FLAC(outcome.paths[0])
+    assert tags["musicbrainz_albumid"] == [MBID]
+    assert tags["genre"] == ["art rock"], "the uploader's genre is replaced"
+    assert outcome.files[0].format == "FLAC"
+    assert outcome.files[0].bit_depth == 16
+
+
+@pytest.mark.parametrize(
+    ("layout", "release_folder"),
+    [
+        (Layout.GENRE_ARTIST_ALBUM, "Rock/Radiohead/OK Computer"),
+        (Layout.ARTIST_ALBUM_YEAR, "Radiohead/OK Computer (1997)"),
+        (Layout.ARTIST_ALBUM, "Radiohead/OK Computer"),
+    ],
+)
+async def test_each_preset_lays_out_the_library(
+    tmp_path: Path, layout: Layout, release_folder: str
+):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    stage_release(f.staged, release)
+
+    await file(f.filer(layout), release, f.staged)
+
+    assert f.library_files()[0] == f"{release_folder}/01 Airbag.flac"
+
+
+async def test_a_custom_layout_uses_the_raw_beets_format(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    stage_release(f.staged, release)
+    filer = Filer.create(
+        data_dir=f.data,
+        library=f.library,
+        layout=Layout.CUSTOM,
+        custom_format="$albumartist - $album/$track",
+        passthrough=LOCAL_ART_ONLY,
+    )
+
+    await file(filer, release, f.staged)
+
+    assert f.library_files()[0] == "Radiohead - OK Computer/01.flac"
+
+
+def test_a_changed_beets_version_backs_up_beets_db_once_and_updates_the_marker(
+    tmp_path: Path,
+):
+    f = Folders(tmp_path)
+    f.data.mkdir()
+    (f.data / "beets.db").write_bytes(b"library of 2.13")
+    (f.data / "beets.version").write_text("2.13.1\n")
+    (f.data / "beets.db.bak-2.12.0").write_bytes(b"an older backup")
+
+    f.filer()
+    f.filer()
+
+    assert (f.data / "beets.db.bak-2.13.1").read_bytes() == b"library of 2.13"
+    assert not (f.data / "beets.db.bak-2.12.0").exists(), "only the latest backup is kept"
+    assert (f.data / "beets.version").read_text().strip() == beets_version()
+    assert sorted(p.name for p in f.data.glob("beets.db.bak-*")) == ["beets.db.bak-2.13.1"]
+
+
+def test_a_failed_backup_keeps_the_previous_one_and_the_old_marker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    f = Folders(tmp_path)
+    f.data.mkdir()
+    (f.data / "beets.db").write_bytes(b"library of 2.13")
+    (f.data / "beets.version").write_text("2.13.1\n")
+    (f.data / "beets.db.bak-2.12.0").write_bytes(b"an older backup")
+
+    def full_disk(src: Path, dst: Path) -> None:
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(shutil, "copy2", full_disk)
+    with pytest.raises(ConfigError, match="No space left") as raised:
+        f.filer()
+
+    assert raised.value.key == "data_dir"
+
+    assert (f.data / "beets.db.bak-2.12.0").read_bytes() == b"an older backup"
+    assert (f.data / "beets.version").read_text().strip() == "2.13.1", "tried again next load"
+
+
+def test_a_data_folder_that_cannot_be_created_is_a_config_error(tmp_path: Path):
+    f = Folders(tmp_path)
+    f.data.parent.mkdir(exist_ok=True)
+    f.data.write_text("a file where the data folder should be")
+
+    with pytest.raises(ConfigError) as raised:
+        f.filer()
+
+    assert raised.value.key == "data_dir"
+    assert str(f.data) in raised.value.problem
+
+
+def test_a_beets_db_without_a_marker_is_backed_up_as_unknown(tmp_path: Path):
+    f = Folders(tmp_path)
+    f.data.mkdir()
+    (f.data / "beets.db").write_bytes(b"library of some beets")
+
+    f.filer()
+
+    assert (f.data / "beets.db.bak-unknown").read_bytes() == b"library of some beets"
+    assert (f.data / "beets.version").read_text().strip() == beets_version()
+
+
+def test_a_first_run_writes_the_marker_without_a_backup(tmp_path: Path):
+    f = Folders(tmp_path)
+
+    f.filer()
+
+    assert (f.data / "beets.version").read_text().strip() == beets_version()
+    assert not list(f.data.glob("beets.db.bak-*"))
+
+
+def beets_version() -> str:
+    from importlib.metadata import version
+
+    return version("beets")
+
+
+# --- A failure midway leaves nothing behind ------------------------------------------------
+
+
+def fail_on_copy(monkeypatch: pytest.MonkeyPatch, n: int, *, then: Callable[[Path], None] = noop):
+    """Make beets' `n`th file copy into the Library fail as a full disk would: part of the file
+    written, then beets' own error. `then` runs on the target first."""
+    real_copy = beets.util.copy
+    copies = 0
+
+    def copy(path: bytes, dest: bytes, replace: bool = False) -> None:
+        nonlocal copies
+        copies += 1
+        if copies == n:
+            target = Path(os.fsdecode(dest))
+            then(target)
+            with contextlib.suppress(OSError):
+                target.write_bytes(b"half a FLAC")
+            raise FilesystemError(OSError("No space left on device"), "copy", (path, dest))
+        real_copy(path, dest, replace)
+
+    monkeypatch.setattr(beets.util, "copy", copy)
+
+
+def library_items(f: Folders) -> list[object]:
+    with sqlite3.connect(f.data / "beets.db") as db:
+        return (
+            db.execute("SELECT id FROM items").fetchall()
+            + db.execute("SELECT id FROM albums").fetchall()
+        )
+
+
+async def test_a_failure_midway_undoes_the_import_and_a_retry_starts_clean(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    staged = stage_release(f.staged, release)
+    fail_on_copy(monkeypatch, 2)
+
+    with pytest.raises(FilingFailed, match="No space left on device") as failed:
+        await file(f.filer(), release, f.staged)
+
+    assert failed.value.leftovers == ()
+    assert f.library_files() == [], "the copied file and the half-written one are removed"
+    assert not list(f.library.rglob("*/")), "and so are the folders made for it"
+    assert library_items(f) == [], "beets.db no longer lists the Release"
+    assert all(p.exists() for p in staged), "Staging is untouched"
+
+    monkeypatch.undo()
+    outcome = await file(f.filer(), release, f.staged)
+
+    assert isinstance(outcome, Filed)
+    assert len(f.library_files()) == 3
+    assert outcome.collisions == ()
+
+
+async def test_an_undo_that_cannot_remove_a_file_lists_it_as_a_leftover(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    staged = stage_release(f.staged, release)
+    locked: list[Path] = []
+
+    def lock(dest: Path) -> None:
+        dest.parent.chmod(0o555)
+        locked.append(dest.parent)
+
+    fail_on_copy(monkeypatch, 2, then=lock)
+    try:
+        with pytest.raises(FilingFailed) as failed:
+            await file(f.filer(), release, f.staged)
+    finally:
+        for folder in locked:
+            folder.chmod(0o755)
+
+    release_folder = f.library / "Rock/Radiohead/OK Computer (1997)"
+    assert failed.value.leftovers == (release_folder / "01 Airbag.flac",)
+    assert all(p.exists() for p in staged)
+
+
+async def test_staging_keeps_files_beets_did_not_import(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    stage_release(f.staged, release)
+    (f.staged / "rip.log").write_text("EAC log")
+
+    await file(f.filer(), release, f.staged)
+
+    assert sorted(p.name for p in f.staged.iterdir()) == ["rip.log"]
+
+
+async def test_an_emptied_staging_folder_is_removed(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    stage_release(f.staged, release)
+
+    await file(f.filer(), release, f.staged)
+
+    assert not f.staged.exists()
+
+
+async def test_a_staging_file_that_cannot_be_removed_is_listed_and_the_release_is_filed(
+    tmp_path: Path,
+):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    staged = stage_release(f.staged, release)
+    f.staged.chmod(0o555)  # slskd owns Staging
+    try:
+        outcome = await file(f.filer(), release, f.staged)
+    finally:
+        f.staged.chmod(0o755)
+
+    assert isinstance(outcome, Filed)
+    assert len(f.library_files()) == 3
+    assert sorted(outcome.left_in_staging) == sorted(staged)
+
+
+async def test_a_tag_write_failure_undoes_the_import(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    staged = stage_release(f.staged, release)
+
+    def read_only(self: mediafile.MediaFile) -> None:
+        raise mediafile.UnreadableFileError(self.filename, "read-only file system")
+
+    monkeypatch.setattr(mediafile.MediaFile, "save", read_only)
+
+    with pytest.raises(FilingFailed, match="tags") as failed:
+        await file(f.filer(), release, f.staged)
+
+    assert failed.value.leftovers == ()
+    assert f.library_files() == []
+    assert library_items(f) == []
+    assert all(p.exists() for p in staged), "Staging is untouched"
+
+
+def stray_audio(f: Folders) -> Path:
+    """An uploader's bonus track in a subfolder of the staged Release."""
+    extra = f.staged / "Extras" / "Lift (demo).flac"
+    extra.parent.mkdir(parents=True)
+    shutil.copy(next(f.staged.glob("*.flac")), extra)
+    tags = mutagen.flac.FLAC(extra)
+    tags["title"] = "Lift (demo)"
+    tags["tracknumber"] = "1"
+    tags.save()
+    return extra
+
+
+async def test_stray_audio_in_a_subfolder_is_matched_with_the_release_as_one_import(
+    tmp_path: Path,
+):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    staged = stage_release(f.staged, release)
+    extra = stray_audio(f)
+
+    outcome = await file(f.filer(), release, f.staged)
+
+    assert isinstance(outcome, WeakMatch), "never the top folder filed and the subfolder held"
+    assert "1 file(s) matching no Track" in outcome.reason
+    assert f.library_files() == []
+    assert all(p.exists() for p in [*staged, extra])
+
+
+async def test_a_weak_match_with_a_subfolder_leaves_everything_in_staging(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    staged = stage_release(f.staged, release, skip=[1])
+    extra = stray_audio(f)
+
+    outcome = await file(f.filer(), release, f.staged)
+
+    assert isinstance(outcome, WeakMatch)
+    assert f.library_files() == []
+    assert all(p.exists() for p in [*staged, extra])
+
+
+# Keys the generated config sets that a user may still change through [beets]: fetchart's
+# sources are a documented passthrough, and an import log is harmless.
+_OVERRIDABLE = {"fetchart", "import.log"}
+
+_CONFIG = """
+[slskd]
+url = 'http://slskd.lan:5030'
+api_key = 'k'
+
+[paths]
+slskd_downloads = '/music/unsorted'
+library = '/music/library'
+
+"""
+
+
+def _generated_keys(tmp_path: Path) -> list[str]:
+    Filer.create(data_dir=tmp_path / "data", library=tmp_path / "lib", layout=Layout.ARTIST_ALBUM)
+    text = (tmp_path / "data" / "beets.yaml").read_text(encoding="utf-8")
+    generated = json.loads("".join(line for line in text.splitlines() if not line.startswith("#")))
+    return [
+        *(k for k in generated if k != "import"),
+        *(f"import.{k}" for k in generated["import"]),
+    ]
+
+
+def test_every_key_the_generated_config_owns_is_refused_in_the_beets_passthrough(tmp_path: Path):
+    config_file = tmp_path / "config.toml"
+    accepted: list[str] = []
+    for key in _generated_keys(tmp_path):
+        if key in _OVERRIDABLE:
+            continue
+        table, _, name = key.rpartition(".")
+        config_file.write_text(_CONFIG + f"[beets{'.' + table if table else ''}]\n{name} = 'x'\n")
+        error = load(config_file)
+        if not (isinstance(error, ConfigError) and error.key == f"beets.{key}"):
+            accepted.append(key)
+
+    assert accepted == []

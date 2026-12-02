@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+import anyio
 import pytest
 
 from slskd_mcp.config import Config, DownloadConfig, PathsConfig, SlskdConfig
@@ -10,6 +11,7 @@ from slskd_mcp.domain import QualityTier, Release, SharedFile, Track, TransferPh
 from slskd_mcp.errors import NotFound
 from slskd_mcp.flow import (
     ChoiceExpired,
+    DownloadReport,
     Flow,
     NeedsChoice,
     NotFoundItem,
@@ -20,6 +22,7 @@ from slskd_mcp.flow import (
     Unavailable,
 )
 from tests.fakes.clock import FakeClock
+from tests.fakes.filer import FakeFiler
 from tests.fakes.musicbrainz import FakeMusicBrainz
 from tests.fakes.releases import JP, TRACKS, US, ok_computer
 from tests.fakes.slskd import FakeSlskd, folder_of
@@ -34,29 +37,35 @@ class World:
     mb: FakeMusicBrainz
     clock: FakeClock
     downloads: Path
+    filer: FakeFiler
 
     @property
     def staging(self) -> Path:
         return self.downloads / "slskd-mcp"
 
 
-def world(tmp_path: Path, *, auto_download: bool = False, shortlist_size: int = 5) -> World:
+def world(
+    tmp_path: Path,
+    *,
+    auto_download: bool = False,
+    shortlist_size: int = 5,
+    quality: tuple[QualityTier, ...] = (QualityTier.FLAC, QualityTier.MP3_320),
+) -> World:
     clock = FakeClock()
     downloads = tmp_path / "downloads"
     downloads.mkdir(parents=True)
     slskd = FakeSlskd(downloads, clock)
     mb = FakeMusicBrainz()
     mb.add(ok_computer())
+    filer = FakeFiler(tmp_path / "library")
     config = Config(
         auto_download=auto_download,
         slskd=SlskdConfig(url="http://slskd", api_key="k"),
-        paths=PathsConfig(slskd_downloads=str(downloads)),
-        download=DownloadConfig(
-            quality=(QualityTier.FLAC, QualityTier.MP3_320), shortlist_size=shortlist_size
-        ),
+        paths=PathsConfig(slskd_downloads=str(downloads), library=str(filer.library)),
+        download=DownloadConfig(quality=quality, shortlist_size=shortlist_size),
     )
-    services = Services(config=config, slskd=slskd, musicbrainz=mb, clock=clock)
-    return World(Flow(lambda: services), slskd, mb, clock, downloads)
+    services = Services(config=config, slskd=slskd, musicbrainz=mb, filer=filer, clock=clock)
+    return World(Flow(lambda: services), slskd, mb, clock, downloads, filer)
 
 
 def share_flac(
@@ -302,17 +311,172 @@ async def test_a_download_in_progress_reports_percent_and_speed(tmp_path: Path):
     assert report.speed == 1_500_000
 
 
-async def test_a_settled_download_with_its_files_in_staging_succeeded(tmp_path: Path):
-    w = world(tmp_path)
-    await queued(w)
+async def settled(w: World) -> str:
+    dl = await queued(w)
     [batch] = w.slskd.queued
     w.slskd.complete(batch)
+    return dl
+
+
+async def test_a_succeeded_download_is_filed_in_the_same_call(tmp_path: Path):
+    w = world(tmp_path)
+    await settled(w)
 
     [report] = await w.flow.check_downloads()
 
-    assert report.state == "succeeded"
+    assert report.state == "filed"
     assert report.percent == 100.0
+    [call] = w.filer.calls
+    assert call.folder == w.staging / "Radiohead - OK Computer (1997)"
+    assert call.release.id == US
+    assert call.top_genre, "a placeholder Top-level genre until genres land"
+    assert report.library_paths == tuple(
+        w.filer.library / call.top_genre / "Radiohead" / "OK Computer" / name
+        for name in (
+            "01 Airbag.flac",
+            "02 Paranoid Android.flac",
+            "03 Subterranean Homesick Alien.flac",
+        )
+    )
+    assert report.notes == ()
+
+
+async def test_a_filed_download_is_no_longer_followed(tmp_path: Path):
+    w = world(tmp_path)
+    dl = await settled(w)
+    await w.flow.check_downloads()
+
+    assert await w.flow.check_downloads() == []
+    with pytest.raises(NotFound):
+        await w.flow.check_downloads(download_ids=[dl])
+
+
+async def test_overlapping_checks_file_a_download_once_and_both_see_it_filed(tmp_path: Path):
+    w = world(tmp_path)
+    await settled(w)
+    w.filer.hold = anyio.Event()
+    reports: list[DownloadReport] = []
+
+    async def check() -> None:
+        reports.extend(await w.flow.check_downloads())
+
+    async with anyio.create_task_group() as tg:
+        tg.start_soon(check)
+        tg.start_soon(check)
+        await anyio.wait_all_tasks_blocked()
+        w.filer.hold.set()
+
+    assert len(w.filer.calls) == 1
+    first, second = reports
+    assert first.state == second.state == "filed"
+    assert first.library_paths == second.library_paths
+    assert await w.flow.check_downloads() == []
+
+
+async def test_a_weak_match_is_flagged_and_held_in_staging(tmp_path: Path):
+    w = world(tmp_path)
+    await settled(w)
+    w.filer.weak_match("weak match (0.30): 1 Track(s) of the Release missing")
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "flagged"
+    assert report.flag == "weak-match"
+    assert report.detail == "weak match (0.30): 1 Track(s) of the Release missing"
     assert report.path == w.staging / "Radiohead - OK Computer (1997)"
+    assert report.library_paths == ()
+    assert await w.flow.check_downloads() == [], "reported once, not re-filed on every check"
+
+
+async def test_files_in_a_tier_the_user_rejected_get_a_quality_mismatch_note(tmp_path: Path):
+    w = world(tmp_path, quality=(QualityTier.FLAC,))
+    await settled(w)
+    w.filer.bit_depth = 24
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "filed"
+    [note] = report.notes
+    assert note.kind == "quality-mismatch"
+    assert "flac-24" in note.message
+    assert note.paths == report.library_paths
+
+
+async def test_files_in_an_accepted_tier_get_no_quality_note(tmp_path: Path):
+    w = world(tmp_path, quality=(QualityTier.FLAC, QualityTier.FLAC_24))
+    await settled(w)
+    w.filer.bit_depth = 24
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.notes == ()
+
+
+async def test_a_clash_in_the_library_gets_a_path_collision_note_with_both_paths(
+    tmp_path: Path,
+):
+    w = world(tmp_path)
+    await settled(w)
+    w.filer.collide_first = True
+
+    [report] = await w.flow.check_downloads()
+
+    [note] = report.notes
+    assert note.kind == "path-collision"
+    existing, filed = note.paths
+    assert filed == report.library_paths[0]
+    assert existing.name == "01 Airbag.flac"
+    assert filed.name == "01 Airbag.1.flac"
+
+
+async def test_files_that_would_not_leave_staging_get_a_note_and_are_not_filed_again(
+    tmp_path: Path,
+):
+    w = world(tmp_path)
+    dl = await settled(w)
+    w.filer.stuck_in_staging = True
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "filed"
+    [note] = report.notes
+    assert note.kind == "staging-leftover"
+    assert note.paths
+    assert all(p.parent == report.path for p in note.paths)
+    with pytest.raises(NotFound):
+        await w.flow.check_downloads(download_ids=[dl])
+    assert len(w.filer.calls) == 1
+
+
+async def test_a_filing_failure_keeps_the_download_to_try_again(tmp_path: Path):
+    w = world(tmp_path)
+    dl = await settled(w)
+    w.filer.fail("beets could not file the Release: disk full")
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "filing_failed"
+    assert report.detail is not None
+    assert "disk full" in report.detail
+    w.filer.fail("")
+    [retried] = await w.flow.check_downloads(download_ids=[dl])
+    assert retried.state == "filed"
+
+
+async def test_a_filing_failure_that_left_files_in_the_library_is_not_retried(tmp_path: Path):
+    w = world(tmp_path)
+    dl = await settled(w)
+    leftover = w.filer.library / "Rock/Radiohead/OK Computer/01 Airbag.flac"
+    w.filer.fail("beets could not file the Release: disk full", leftovers=(leftover,))
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "filing_failed"
+    assert report.detail is not None
+    assert str(leftover) in report.detail
+    assert "re-request" in report.detail
+    with pytest.raises(NotFound):
+        await w.flow.check_downloads(download_ids=[dl])
 
 
 async def test_succeeded_waits_for_the_files_to_reach_staging(tmp_path: Path):
@@ -380,7 +544,7 @@ async def test_wait_seconds_polls_until_something_settles(tmp_path: Path):
 
     [report] = await w.flow.check_downloads(wait_seconds=20)
 
-    assert report.state == "succeeded"
+    assert report.state == "filed"
     assert 7 <= w.clock.monotonic() - start < 20
 
 
@@ -470,7 +634,7 @@ async def test_a_multi_disc_download_with_clashing_names_succeeds(tmp_path: Path
 
     [report] = await w.flow.check_downloads()
 
-    assert report.state == "succeeded", report.failures
+    assert report.state == "filed", report.failures
 
 
 async def test_a_missing_file_with_a_clashing_name_is_noticed(tmp_path: Path):

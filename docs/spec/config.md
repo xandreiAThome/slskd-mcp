@@ -14,7 +14,7 @@ From [Config shape and loading](https://github.com/xandreiAThome/slskd-mcp/issue
   | Windows | `%APPDATA%\slskd-mcp\config.toml` | `%LOCALAPPDATA%\slskd-mcp\` |
 
 - Another config: `--config <path>` or `SLSKD_MCP_CONFIG`; the flag wins. Another data folder: the `data_dir` key.
-- The data folder holds `state.db`, `beets.db`, the generated beets config and the learned genre mappings. It must be on the MCP host, never in the Library.
+- The data folder holds `state.db`, `beets.db` (with its `beets.version` marker and upgrade backup), the generated beets config (`beets.yaml`) and the learned genre mappings. It must be on the MCP host, never in the Library.
 - **The server writes the config in one case only:** `preview_layout` with `apply: true` writes `layout` (and `[layout_custom]`) through `tomlkit`, keeping comments. `slskd-mcp setup` is the other writer. Nothing else touches the file.
 
 ## Keys
@@ -77,13 +77,16 @@ Electronic = ['techno', 'house', 'ambient', 'idm']
 
 - `paths.slskd_downloads` is slskd's downloads directory **as seen from the MCP host**. No slskd-side path is ever configured.
 - The Staging folder is `slskd_downloads/staging_subdir`. Each Download is queued with `destination = "<staging_subdir>/<release folder>"`, which slskd resolves relative to its own downloads directory.
-- `paths.library` and `paths.slskd_downloads` **must not overlap**: if either is inside the other, it's a validation error. The OpenSubsonic server's music folder should be the Library. Same filesystem (so filing is a rename) is recommended, not required.
+- `paths.library` and `paths.slskd_downloads` **must not overlap**: if either is inside the other, it's a validation error. The OpenSubsonic server's music folder should be the Library. Filing copies, then deletes from Staging, so the two may sit on different filesystems; the Library needs room for a whole Release before its Staging copy is deleted and that space freed.
 
 ## beets passthrough
 
 - The private beets config is generated into the data folder on every load; see [`filing.md`](filing.md).
 - `[beets]` is merged last, for keys such as `fetchart.sources`, `embedart.maxwidth`, `replace`, `asciify_paths` and `art_filename`.
-- **Denylist** (validation error): `library`, `directory`, import move/quiet/search behaviour, `paths` (use `layout = 'custom'`), `plugins`, and anything genre-related.
+- **Denylist** (validation error), all owned by the generated config:
+  - top level: `library`, `directory`, `statefile`, `paths` (use `layout = 'custom'`), `plugins`, `pluginpath`, `per_disc_numbering`, `threaded`, `create_backup_before_migrations` (upgrade backups are ours), and `match` (it moves the weak-match threshold);
+  - `import.`: `move`, `copy`, `link`, `hardlink`, `reflink`, `delete`, `write`, `quiet`, `quiet_fallback`, `none_rec_action`, `default_action`, `timid`, `autotag`, `search_ids`, `singletons`, `group_albums`, `set_fields`, `duplicate_action`, `resume`, `incremental`, `pretend`, `from_scratch`, `flat`;
+  - anything genre-related (any key containing `genre`), at any depth.
 
 ## Loading and validation
 

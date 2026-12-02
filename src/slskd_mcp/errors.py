@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 
 class SlskdMcpError(Exception):
     """Base for every error slskd-mcp raises on purpose."""
@@ -35,3 +37,15 @@ class AuthRejected(SlskdMcpError):
 
 class NotFound(SlskdMcpError):
     """Something the caller can't continue without doesn't exist."""
+
+
+class FilingFailed(SlskdMcpError):
+    """beets could not copy or tag a Download's files into the Library.
+
+    The import is undone, so the Staging folder can be filed again. `leftovers` lists what the
+    undo itself could not remove; while any are left, filing again would collide with them.
+    """
+
+    def __init__(self, message: str, *, leftovers: tuple[Path, ...] = ()) -> None:
+        super().__init__(message)
+        self.leftovers = leftovers

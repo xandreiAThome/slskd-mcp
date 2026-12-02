@@ -23,7 +23,7 @@ src/slskd_mcp/
   ranking/             Candidates, quality tiers, completeness, order (pure)
   genres/              mapping, source chain, thin-genre rule (pure core)
   duplicates/          the Library index check over subsonic + state
-  filing/              embedded beets: tag, file, Layouts, preview (only beets importer)
+  filing/              embedded beets: tag, file, Layouts, version backup (only beets importer)
   state/               state.db: SQLAlchemy models, Store, Alembic migrations
   flow/                the request, choice, download and pending workflows
   health.py            check_setup
@@ -69,10 +69,10 @@ Each package presents one small interface from its `__init__.py`. Everything els
 | `clients.slskd` | `Slskd.search(text) -> list[UserResponse]`, `.list_folder`, `.queue_batch`, `.batch_status`, `.cancel`, `.check_access() -> Access`, `.probe_file_visible` | start/poll/fetch, state-flag parsing, base64 paths |
 | `clients.discogs` | `Discogs.find(artist, title, track?) -> DiscogsHit \| None` | master → release → track order, unofficial filter, rate limit |
 | `clients.subsonic` | `Subsonic.probe() -> Capabilities`, `.search(...)`, `.album(...)` | auth tokens, `f=json`, response envelope |
-| `ranking` | `rank(release_group, release_id, responses, prefs, list_folder) -> Ranking` | grouping into Candidates, disc merging, tiers, completeness, edition switch, near-miss |
+| `ranking` | `rank(release_group, release_id, responses, prefs, list_folder) -> Ranking`, `unaccepted_tier(format, bit_depth, accepted) -> QualityTier \| None` | grouping into Candidates, disc merging, tiers, completeness, edition switch, near-miss |
 | `genres` | `decide(release_group, sources, mapping) -> GenreDecision`, `is_thin(...)` | normalisation, vote summing, source order, learned mappings |
 | `duplicates` | `check(release, release_group, track?) -> list[Duplicate]` | fast / portable / name-only paths, `downloading` and `held` from state |
-| `filing` | `Filer.file(job) -> Filed \| WeakMatch \| Duplicate`, `.retag_genre`, `.preview`, `.paths_config` | beets config generation, `ImportSession` subclass, Layout compilation |
+| `filing` | `Filer.create(data_dir, library, layout, …)`, `Filer.file(release, folder, top_genre, genres) -> Filed \| WeakMatch` (`Filed` lists `FiledFile`s and `PathCollision`s), `paths_config(layout, custom_format=None)`; later `.retag_genre`, `.preview` | beets config generation and its process-wide state, `ImportSession` subclass, the in-process metadata source, Layout compilation, the `beets.version` backup |
 | `state` | `Store` with methods per record (Download, Flag, Unavailable, GenreOverride) | SQLAlchemy models and sessions, Alembic, relative staging paths |
 | `flow` | `Flow.request`, `.choose`, `.check_downloads`, `.manage_download`, `.list_pending`, `.manage_pending` | step order, the choice store, retry/fallback/stall rules, clearing rules |
 
@@ -97,6 +97,8 @@ Rules on top of the order:
 
 CI enforces the order with `import-linter` contracts in `pyproject.toml`. The "only X imports Y" rules are about direct imports (`allow_indirect_imports`); the layer contract is transitive. Fix a broken contract by moving code, not by editing the contract.
 
+A new package joins the contracts in the same change: add it to the layer contract, and to the `source_modules` of every "only X imports Y" contract except its own. Those contracts list packages by name, so one left out may import anything.
+
 ## Seams and adapters
 
 A seam exists only where something actually varies:
@@ -110,7 +112,7 @@ A seam exists only where something actually varies:
 
 `state.Store` has one adapter: tests use a real SQLite file in a temporary folder. The filesystem is real too, in temporary folders.
 
-**Wiring:** `server.py` builds a `Services` object (config, clients, store, filer, clock) and hands `Flow` a function that returns the current one. `Services`, and the Protocols its clients satisfy (`SlskdPort`, `MusicBrainzPort`), are defined in `flow`, so the real clients and the fakes both fit without `flow` naming either. `health` defines its own Protocol (`SlskdHealthPort`) the same way, and `server.py` passes it the slskd client for the current config. Nothing creates its own dependencies or reads a module-level global. When the config reloads, `Services` is rebuilt; the in-memory choice store lives on `Flow` and survives the rebuild.
+**Wiring:** `server.py` builds a `Services` object (config, clients, store, filer, clock) and hands `Flow` a function that returns the current one. `Services`, and the Protocols its dependencies satisfy (`SlskdPort`, `MusicBrainzPort`, `FilerPort`), are defined in `flow`, so the real clients and the fakes both fit without `flow` naming either. `health` defines its own Protocol (`SlskdHealthPort`) the same way, and `server.py` passes it the slskd client for the current config. Nothing creates its own dependencies or reads a module-level global. When the config reloads, `Services` is rebuilt; the in-memory choice store lives on `Flow` and survives the rebuild.
 
 ## Types
 
@@ -130,7 +132,7 @@ A seam exists only where something actually varies:
 
 ## Errors
 
-- `errors.py` holds one base `SlskdMcpError` and a subclass per case callers handle differently: `ConfigError`, `ServiceUnavailable` (with service name), `AuthRejected`, `NotFound`.
+- `errors.py` holds one base `SlskdMcpError` and a subclass per case callers handle differently: `ConfigError`, `ServiceUnavailable` (with service name), `AuthRejected`, `NotFound`, `FilingFailed` (beets could not file the Release; the import was undone, with any `leftovers` the undo could not remove).
 - "Not found" in a lookup is a return value (`None`, or an empty list) when it's a normal outcome; it's an exception only when the caller can't continue. A MusicBrainz 503 is always `ServiceUnavailable`, never "not found".
 - `server.py` is the only place errors become the shared tool error shape, and the only place that removes secrets from messages.
 
@@ -140,7 +142,7 @@ A seam exists only where something actually varies:
 - **Fixtures:** recorded from a real service once, trimmed to what the test needs, with secrets and usernames replaced. Name each file after the case (`release-ok-computer.json`, `batch-partial-failure.json`). A state that can't be recorded yet, such as a failure nobody has seen, may be hand-written from the researched shape; record it when it comes up. While both kinds exist for a service, recordings carry a `recorded-` prefix.
 - **Fakes** implement the same interface as the real adapter and are shared from `tests/fakes/`; each test builds its scenario through the fake's setup methods.
 - `flow` tests: fake clients, fake filer, fake clock, real `Store`.
-- `filing` tests: real beets on small generated audio files in a temporary folder.
+- `filing` tests: real beets on small generated audio files in a temporary folder. `tests/fakes/audio.py` copies the silent FLACs in `tests/fixtures/audio/` and tags them; fetchart is limited to the `filesystem` source so no test reaches the network.
 - No test reaches the network. A test that needs a live service belongs on the smoke-test checklist instead.
 
 ## Adding code

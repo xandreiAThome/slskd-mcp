@@ -130,6 +130,7 @@ class _WireMedium(_Wire):
 
 class _WireReleaseGroup(_Wire):
     id: str
+    first_release_date: str | None = Field(default=None, alias="first-release-date")
 
 
 class _WireRelease(_Wire):
@@ -165,6 +166,9 @@ class _WireRelease(_Wire):
             release_group_id=group_id,
             medium_count=len(self.media),
             tracks=tracks,
+            original_date=(self.release_group.first_release_date or None)
+            if self.release_group
+            else None,
         )
 
 

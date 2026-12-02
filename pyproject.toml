@@ -8,6 +8,7 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "anyio>=4.16.0",
+    "beets==2.14.*",
     "httpx>=0.29.0",
     "mcp>=2.3.0",
     "platformdirs>=4.14.9",
@@ -61,7 +62,7 @@ layers = [
     "slskd_mcp.__main__ : slskd_mcp.server : (slskd_mcp.setup) : slskd_mcp.health",
     "slskd_mcp.flow",
     "(slskd_mcp.duplicates)",
-    "slskd_mcp.ranking | (slskd_mcp.genres) | (slskd_mcp.filing) | (slskd_mcp.state) | slskd_mcp.clients | slskd_mcp.config",
+    "slskd_mcp.ranking | (slskd_mcp.genres) | slskd_mcp.filing | (slskd_mcp.state) | slskd_mcp.clients | slskd_mcp.config",
     "slskd_mcp.domain | slskd_mcp.errors | slskd_mcp.ids",
 ]
 
@@ -74,6 +75,7 @@ source_modules = [
     "slskd_mcp.health",
     "slskd_mcp.flow",
     "slskd_mcp.ranking",
+    "slskd_mcp.filing",
     "slskd_mcp.config",
     "slskd_mcp.domain",
     "slskd_mcp.errors",
@@ -90,6 +92,7 @@ source_modules = [
     "slskd_mcp.health",
     "slskd_mcp.flow",
     "slskd_mcp.ranking",
+    "slskd_mcp.filing",
     "slskd_mcp.clients",
     "slskd_mcp.config",
     "slskd_mcp.domain",
@@ -97,6 +100,24 @@ source_modules = [
     "slskd_mcp.ids",
 ]
 forbidden_modules = ["mcp", "mcp_types"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Only filing imports beets"
+type = "forbidden"
+source_modules = [
+    "slskd_mcp.__main__",
+    "slskd_mcp.server",
+    "slskd_mcp.health",
+    "slskd_mcp.flow",
+    "slskd_mcp.ranking",
+    "slskd_mcp.clients",
+    "slskd_mcp.config",
+    "slskd_mcp.domain",
+    "slskd_mcp.errors",
+    "slskd_mcp.ids",
+]
+forbidden_modules = ["beets", "beetsplug", "mediafile", "confuse"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]

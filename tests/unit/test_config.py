@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from slskd_mcp.config import Config, default_config_path, load
-from slskd_mcp.domain import QualityTier
+from slskd_mcp.domain import Layout, QualityTier
 from slskd_mcp.errors import ConfigError
 
 MINIMAL = """
@@ -15,6 +15,7 @@ api_key = 'from-file'
 
 [paths]
 slskd_downloads = '/music/unsorted'
+library = '/music/library'
 """
 
 
@@ -48,6 +49,9 @@ def test_minimal_config_gets_the_documented_defaults(tmp_path: Path):
     assert config.download.duration_tolerance == 5
     assert config.download.shortlist_size == 5
     assert config.musicbrainz.contact == ""
+    assert config.layout is Layout.GENRE_ARTIST_ALBUM_YEAR
+    assert config.library == Path("/music/library")
+    assert config.data_folder.name == "slskd-mcp"
 
 
 def test_env_secret_wins_over_the_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -113,14 +117,11 @@ url = 'http://navidrome.lan:4533'
 [discogs]
 token = ''
 
-[layout_custom]
-format = '$albumartist/$album'
-
 [genres]
 Rock = ['rock']
 
 [beets]
-threaded = true
+asciify_paths = true
 """
     config = load(write(tmp_path, MINIMAL + later))
 
@@ -156,3 +157,140 @@ def test_config_path_defaults_to_the_platform_config_folder():
 
     assert path.name == "config.toml"
     assert path.parent.name == "slskd-mcp"
+
+
+def test_data_dir_moves_the_data_folder(tmp_path: Path):
+    config = load(write(tmp_path, "data_dir = '/srv/slskd-mcp'\n" + MINIMAL))
+
+    assert isinstance(config, Config)
+    assert config.data_folder == Path("/srv/slskd-mcp")
+
+
+def test_the_library_is_required(tmp_path: Path):
+    error = load(write(tmp_path, MINIMAL.replace("library = '/music/library'\n", "")))
+
+    assert isinstance(error, ConfigError)
+    assert error.key == "paths.library"
+
+
+@pytest.mark.parametrize(
+    ("downloads", "library"),
+    [("/music", "/music/library"), ("/music/library/incoming", "/music/library")],
+)
+def test_the_library_and_slskd_downloads_must_not_overlap(
+    tmp_path: Path, downloads: str, library: str
+):
+    text = MINIMAL.replace("/music/unsorted", downloads).replace("/music/library", library)
+
+    error = load(write(tmp_path, text))
+
+    assert isinstance(error, ConfigError)
+    assert error.key == "paths"
+    assert "overlap" in error.problem
+
+
+def test_a_symlink_into_slskd_downloads_still_overlaps(tmp_path: Path):
+    downloads = tmp_path / "downloads"
+    (downloads / "library").mkdir(parents=True)
+    (tmp_path / "library").symlink_to(downloads / "library")
+    text = MINIMAL.replace("/music/unsorted", str(downloads)).replace(
+        "/music/library", str(tmp_path / "library")
+    )
+
+    error = load(write(tmp_path, text))
+
+    assert isinstance(error, ConfigError)
+    assert error.key == "paths"
+
+
+def test_paths_are_absolute_with_home_expanded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    text = MINIMAL.replace("/music/unsorted", "~/downloads").replace("/music/library", "library")
+
+    config = load(write(tmp_path, "data_dir = '~/data'\n" + text))
+
+    assert isinstance(config, Config)
+    assert config.slskd_downloads == tmp_path.resolve() / "downloads"
+    assert config.library == tmp_path.resolve() / "library"
+    assert config.data_folder == tmp_path.resolve() / "data"
+
+
+def test_home_under_the_library_overlaps(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "music"))
+    text = MINIMAL.replace("/music/unsorted", "~/unsorted").replace(
+        "/music/library", str(tmp_path / "music")
+    )
+
+    error = load(write(tmp_path, text))
+
+    assert isinstance(error, ConfigError)
+    assert error.key == "paths"
+
+
+def test_an_unknown_layout_is_an_error(tmp_path: Path):
+    error = load(write(tmp_path, "layout = 'genre-album'\n" + MINIMAL))
+
+    assert isinstance(error, ConfigError)
+    assert error.key == "layout"
+
+
+def test_the_custom_layout_takes_its_format_from_layout_custom(tmp_path: Path):
+    text = "layout = 'custom'\n" + MINIMAL + "\n[layout_custom]\nformat = '$album/$title'\n"
+
+    config = load(write(tmp_path, text))
+
+    assert isinstance(config, Config)
+    assert config.layout is Layout.CUSTOM
+    assert config.layout_custom is not None
+    assert config.layout_custom.format == "$album/$title"
+
+
+def test_the_custom_layout_without_a_format_is_an_error(tmp_path: Path):
+    error = load(write(tmp_path, "layout = 'custom'\n" + MINIMAL))
+
+    assert isinstance(error, ConfigError)
+    assert error.key == "layout_custom.format"
+
+
+def test_beets_passthrough_takes_keys_slskd_mcp_does_not_own(tmp_path: Path):
+    allowed = """
+[beets]
+replace = { '[\\\\/]' = '_' }
+asciify_paths = true
+art_filename = 'folder'
+
+[beets.fetchart]
+sources = ['filesystem', 'coverart']
+
+[beets.embedart]
+maxwidth = 1000
+"""
+    config = load(write(tmp_path, MINIMAL + allowed))
+
+    assert isinstance(config, Config)
+    assert config.beets["asciify_paths"] is True
+
+
+@pytest.mark.parametrize(
+    ("table", "key"),
+    [
+        ("[beets]\nlibrary = '/x.db'", "beets.library"),
+        ("[beets]\ndirectory = '/x'", "beets.directory"),
+        ("[beets]\nplugins = ['lastgenre']", "beets.plugins"),
+        ("[beets.paths]\ndefault = '$album'", "beets.paths"),
+        ("[beets.import]\nmove = false", "beets.import.move"),
+        ("[beets.import]\nquiet_fallback = 'asis'", "beets.import.quiet_fallback"),
+        ("[beets.import]\nsearch_ids = ['x']", "beets.import.search_ids"),
+        ("[beets.import]\nflat = false", "beets.import.flat"),
+        ("[beets.lastgenre]\nsource = 'album'", "beets.lastgenre"),
+        ("[beets.musicbrainz]\ngenres = true", "beets.musicbrainz.genres"),
+        ("[beets.match]\nstrong_rec_thresh = 0.5", "beets.match"),
+        ("[beets]\nmatch = { max_rec = { missing_tracks = 'strong' } }", "beets.match"),
+    ],
+)
+def test_beets_keys_slskd_mcp_owns_are_refused(tmp_path: Path, table: str, key: str):
+    error = load(write(tmp_path, MINIMAL + "\n" + table + "\n"))
+
+    assert isinstance(error, ConfigError)
+    assert error.key == key

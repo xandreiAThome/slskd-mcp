@@ -14,7 +14,7 @@ from slskd_mcp.domain import (
     UploaderStatus,
     UserResponse,
 )
-from slskd_mcp.ranking import rank
+from slskd_mcp.ranking import rank, unaccepted_tier
 
 pytestmark = pytest.mark.anyio
 
@@ -432,3 +432,25 @@ async def test_lower_tiers_are_not_listed_once_a_better_tier_has_a_complete_cand
 
     assert listing.calls == [("flac", "a\\Album")]  # type: ignore[attr-defined]
     assert [c.username for c in ranking.candidates] == ["flac", "mp3"]
+
+
+FLAC_ONLY = (QualityTier.FLAC,)
+
+
+@pytest.mark.parametrize(
+    ("fmt", "bit_depth", "accepted", "expected"),
+    [
+        ("FLAC", 24, FLAC_ONLY, QualityTier.FLAC_24),
+        ("FLAC", 16, (QualityTier.FLAC_24,), QualityTier.FLAC),
+        ("flac", 24, FLAC_ONLY, QualityTier.FLAC_24),
+        ("FLAC", 24, (QualityTier.FLAC, QualityTier.FLAC_24), None),
+        ("FLAC", 16, FLAC_ONLY, None),
+        ("FLAC", None, (QualityTier.MP3_320,), None),
+        ("FLAC", 0, (QualityTier.MP3_320,), None),
+        ("MP3", 24, FLAC_ONLY, None),
+    ],
+)
+def test_unaccepted_tier_names_the_real_flac_tier_only_when_not_accepted(
+    fmt: str, bit_depth: int | None, accepted: tuple[QualityTier, ...], expected: QualityTier | None
+):
+    assert unaccepted_tier(fmt, bit_depth, accepted) == expected

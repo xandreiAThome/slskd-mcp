@@ -7,22 +7,29 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+import anyio
+
 from slskd_mcp.domain import (
     Candidate,
     Download,
+    QualityTier,
     RankingPrefs,
     Release,
     ReleaseGroup,
     TransferStatus,
     remote_basename,
 )
-from slskd_mcp.errors import AuthRejected, NotFound, ServiceUnavailable
+from slskd_mcp.errors import AuthRejected, FilingFailed, NotFound, ServiceUnavailable
+from slskd_mcp.filing import Filed, WeakMatch
 from slskd_mcp.flow._results import (
     CandidateChoice,
     ChoiceExpired,
     ChooseOutcome,
     DownloadReport,
+    DownloadState,
     FileFailure,
+    FilingNote,
+    FlagKind,
     ItemError,
     ItemResult,
     NeedsChoice,
@@ -34,8 +41,10 @@ from slskd_mcp.flow._results import (
 )
 from slskd_mcp.flow._services import Services
 from slskd_mcp.ids import new_id
-from slskd_mcp.ranking import rank
+from slskd_mcp.ranking import rank, unaccepted_tier
 
+PLACEHOLDER_TOP_GENRE = "Unsorted"
+"""Every Download's Top-level genre until genres are decided (the Genres slice)."""
 CHOICE_TTL = 30 * 60.0
 MAX_WAIT = 30.0
 POLL_INTERVAL = 2.0
@@ -65,6 +74,10 @@ class Flow:
         self._services = services
         self._choices: dict[str, _PendingChoice] = {}
         self._downloads: dict[str, Download] = {}
+        self._filing = anyio.Lock()
+        self._settled_reports: dict[str, DownloadReport] = {}
+        """The final report of each Download no longer followed, for a call that overlapped
+        the one that settled it. Until state.db, kept for the life of the process."""
 
     # --- request_release -----------------------------------------------------------
 
@@ -169,6 +182,7 @@ class Flow:
             staging_subfolder=subfolder,
             enqueue_failures=batch.failures,
             queued_at=s.clock.now(),
+            top_genre=PLACEHOLDER_TOP_GENRE,
         )
         self._downloads[download.id] = download
         return Queued(download)
@@ -210,14 +224,16 @@ class Flow:
         transfers = await s.slskd.batch_status(d.batch_id)
         if transfers is None:
             failure = FileFailure("*", "slskd no longer knows this batch")
-            return DownloadReport(d, "failed", 0.0, 0.0, folder, (failure,))
+            return DownloadReport(
+                d, "failed", percent=0.0, speed=0.0, path=folder, failures=(failure,)
+            )
 
         total = sum(t.size for t in transfers) or 1
         done = sum(t.bytes_transferred for t in transfers)
         percent = round(100 * done / total, 1)
         speed = sum(t.average_speed for t in transfers if t.is_in_progress)
         if not all(t.is_completed for t in transfers):
-            return DownloadReport(d, "in_progress", percent, speed, folder)
+            return DownloadReport(d, "in_progress", percent=percent, speed=speed, path=folder)
 
         failures = [
             FileFailure(remote_basename(f.filename), f"not queued: {f.message}")
@@ -226,8 +242,71 @@ class Flow:
         failures += [_transfer_failure(t) for t in transfers if not t.is_succeeded]
         if not failures:
             failures = await self._missing_from_staging(s, folder, transfers)
-        state = "failed" if failures else "succeeded"
-        return DownloadReport(d, state, percent, 0.0, folder, tuple(failures))
+        if failures:
+            return DownloadReport(
+                d, "failed", percent=percent, speed=0.0, path=folder, failures=tuple(failures)
+            )
+        return await self._file(s, d, folder)
+
+    # --- Tag and file --------------------------------------------------------------
+
+    async def _file(self, s: Services, d: Download, folder: Path) -> DownloadReport:
+        """File `d` once, even when overlapping `check_downloads` calls both find it settled.
+
+        beets files one Release at a time anyway; holding the lock across the whole step means
+        a second caller sees the first one's outcome instead of an emptied Staging folder.
+        """
+        async with self._filing:
+            if (done := self._settled_reports.get(d.id)) is not None:
+                return done
+            report = await self._file_unlocked(s, d, folder)
+            if d.id not in self._downloads:
+                self._settled_reports[d.id] = report
+            return report
+
+    async def _file_unlocked(self, s: Services, d: Download, folder: Path) -> DownloadReport:
+        try:
+            outcome = await s.filer.file(d.release, folder, top_genre=d.top_genre, genres=d.genres)
+        except FilingFailed as e:
+            if not e.leftovers:
+                return _settled(d, folder, "filing_failed", detail=str(e))
+            # Filing again would collide with the leftovers. Until state.db, the Download is
+            # reported once, like a weak match; its files are still in Staging.
+            del self._downloads[d.id]
+            stuck = ", ".join(str(p) for p in e.leftovers)
+            return _settled(
+                d,
+                folder,
+                "filing_failed",
+                detail=f"{e}. Not tried again: the undo left {stuck} in the Library; "
+                "remove them by hand, then re-request the Release",
+            )
+        # Saving a weak match as a Flag comes with state.db; until then it is reported once.
+        del self._downloads[d.id]
+        match outcome:
+            case WeakMatch():
+                return _settled(d, folder, "flagged", flag="weak-match", detail=outcome.reason)
+            case Filed():
+                notes = _quality_mismatch(outcome, s.config.download.quality)
+                notes += [
+                    FilingNote(
+                        "path-collision",
+                        f"{c.existing.name} was already in the Library; "
+                        f"this one was filed as {c.filed.name}",
+                        (c.existing, c.filed),
+                    )
+                    for c in outcome.collisions
+                ]
+                if outcome.left_in_staging:
+                    notes.append(
+                        FilingNote(
+                            "staging-leftover",
+                            f"{len(outcome.left_in_staging)} filed file(s) could not be "
+                            "deleted from the Staging folder; remove them by hand",
+                            outcome.left_in_staging,
+                        )
+                    )
+                return _settled(d, folder, "filed", library_paths=outcome.paths, notes=tuple(notes))
 
     async def _missing_from_staging(
         self, s: Services, folder: Path, transfers: Sequence[TransferStatus]
@@ -245,6 +324,30 @@ class Flow:
         ]
 
 
+def _settled(
+    d: Download,
+    folder: Path,
+    state: DownloadState,
+    *,
+    library_paths: tuple[Path, ...] = (),
+    notes: tuple[FilingNote, ...] = (),
+    flag: FlagKind | None = None,
+    detail: str | None = None,
+) -> DownloadReport:
+    """A report for a Download whose transfers are all done."""
+    return DownloadReport(
+        d,
+        state,
+        percent=100.0,
+        speed=0.0,
+        path=folder,
+        library_paths=library_paths,
+        notes=notes,
+        flag=flag,
+        detail=detail,
+    )
+
+
 def _missing(folder: Path, names: Sequence[str]) -> list[str]:
     """Expected basenames not in `folder`. When two discs share a basename, slskd renames the
     later one (appending a number), so a name expected twice needs that many lookalikes."""
@@ -258,6 +361,21 @@ def _missing(folder: Path, names: Sequence[str]) -> list[str]:
         if name not in present or len(lookalikes) < names.count(name):
             missing.append(name)
     return missing
+
+
+def _quality_mismatch(filed: Filed, accepted: Sequence[QualityTier]) -> list[FilingNote]:
+    """The real bit depth beets read falls in a tier the user didn't accept."""
+    rejected = [
+        (f, tier) for f in filed.files if (tier := unaccepted_tier(f.format, f.bit_depth, accepted))
+    ]
+    if not rejected:
+        return []
+    depths = sorted({f"{f.bit_depth}-bit ({tier})" for f, tier in rejected})
+    message = (
+        f"The files are FLAC {', '.join(depths)}, a quality tier not in download.quality. "
+        "They were filed anyway."
+    )
+    return [FilingNote("quality-mismatch", message, tuple(f.path for f, _ in rejected))]
 
 
 def _parse_release_id(text: str) -> str | None:

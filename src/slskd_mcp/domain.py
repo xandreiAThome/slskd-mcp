@@ -35,6 +35,8 @@ class Release:
     release_group_id: str
     medium_count: int
     tracks: tuple[Track, ...]
+    original_date: str | None = None
+    """The Release group's first release date: what a Layout's year shows."""
 
     @property
     def track_count(self) -> int:
@@ -260,6 +262,23 @@ class Download:
     """Relative to the Staging root."""
     enqueue_failures: tuple[EnqueueFailure, ...]
     queued_at: datetime
+    top_genre: str
+    """The Top-level genre: the first folder level when the Layout includes genre."""
+    genres: tuple[str, ...] = ()
+    """Up to three specific genres, written to the files' genre tag."""
+
+
+# --- Library -------------------------------------------------------------------
+
+
+class Layout(StrEnum):
+    """How the Library's folders and filenames are arranged."""
+
+    GENRE_ARTIST_ALBUM_YEAR = "genre-artist-album-year"
+    GENRE_ARTIST_ALBUM = "genre-artist-album"
+    ARTIST_ALBUM_YEAR = "artist-album-year"
+    ARTIST_ALBUM = "artist-album"
+    CUSTOM = "custom"
 
 
 # --- Clock seam ----------------------------------------------------------------

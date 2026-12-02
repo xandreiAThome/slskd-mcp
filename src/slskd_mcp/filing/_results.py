@@ -1,0 +1,45 @@
+"""What filing returns."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class FiledFile:
+    """One file as it landed in the Library, with what beets read from the audio itself."""
+
+    path: Path
+    format: str
+    """As beets names it: `FLAC`, `MP3`, `AAC`…"""
+    bit_depth: int | None
+    sample_rate: int | None
+
+
+@dataclass(frozen=True)
+class PathCollision:
+    """A file already sat where one of ours was going; ours got beets' unique suffix."""
+
+    existing: Path
+    filed: Path
+
+
+@dataclass(frozen=True)
+class Filed:
+    files: tuple[FiledFile, ...]
+    collisions: tuple[PathCollision, ...] = ()
+    left_in_staging: tuple[Path, ...] = ()
+    """Imported files that could not be deleted from Staging. The Release is filed anyway."""
+
+    @property
+    def paths(self) -> tuple[Path, ...]:
+        return tuple(f.path for f in self.files)
+
+
+@dataclass(frozen=True)
+class WeakMatch:
+    """beets skipped the import: the files stay in Staging."""
+
+    folder: Path
+    reason: str
