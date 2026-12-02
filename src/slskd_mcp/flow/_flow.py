@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import anyio
@@ -13,15 +13,18 @@ from slskd_mcp.domain import (
     Candidate,
     Download,
     QualityTier,
+    QueuedBatch,
     RankingPrefs,
     Release,
     ReleaseGroup,
+    SharedFile,
     TransferStatus,
     remote_basename,
 )
 from slskd_mcp.errors import AuthRejected, FilingFailed, NotFound, ServiceUnavailable
 from slskd_mcp.filing import Filed, ToFile, WeakMatch
 from slskd_mcp.flow._results import (
+    UNDERWAY,
     CandidateChoice,
     ChoiceExpired,
     ChooseOutcome,
@@ -60,6 +63,18 @@ _UNSAFE_PATH_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 
 @dataclass(frozen=True)
+class _Requeued:
+    """The failed files are queued again; `download` now follows the new batch."""
+
+    download: Download
+
+
+@dataclass(frozen=True)
+class _UploaderUnreachable:
+    """The failed files couldn't be queued again; the retry is used up."""
+
+
+@dataclass(frozen=True)
 class _PendingChoice:
     offer_id: str
     """Choices offered together; choosing one withdraws the rest."""
@@ -75,6 +90,7 @@ class Flow:
         self._choices: dict[str, _PendingChoice] = {}
         self._downloads: dict[str, Download] = {}
         self._filing = anyio.Lock()
+        self._retrying = anyio.Lock()
         self._settled_reports: dict[str, DownloadReport] = {}
         """The final report of each Download no longer followed, for a call that overlapped
         the one that settled it. Until state.db, kept for the life of the process."""
@@ -165,15 +181,9 @@ class Flow:
     async def _queue(self, s: Services, candidate: Candidate) -> Queued | QueueFailed:
         release = candidate.release
         subfolder = self._staging_subfolder(s, release)
-        try:
-            batch = await s.slskd.queue_batch(
-                candidate.username,
-                candidate.files,
-                destination=f"{s.config.paths.staging_subdir}/{subfolder}",
-                external_id=release.id,
-            )
-        except NotFound as e:
-            return QueueFailed(str(e))
+        batch = await _queue_files(s, candidate, candidate.files, subfolder)
+        if isinstance(batch, QueueFailed):
+            return batch
         download = Download(
             id=new_id("dl"),
             batch_id=batch.batch_id,
@@ -212,8 +222,10 @@ class Flow:
 
         deadline = s.clock.monotonic() + min(max(wait_seconds, 0), MAX_WAIT)
         while True:
+            # A retry replaces a Download with one following the new batch.
+            downloads = [self._downloads.get(d.id, d) for d in downloads]
             reports = [await self._report(s, d) for d in downloads]
-            settled = any(r.state != "in_progress" for r in reports)
+            settled = any(r.state not in UNDERWAY for r in reports)
             remaining = deadline - s.clock.monotonic()
             if settled or remaining <= 0 or not downloads:
                 return reports
@@ -221,32 +233,90 @@ class Flow:
 
     async def _report(self, s: Services, d: Download) -> DownloadReport:
         folder = s.config.staging / d.staging_subfolder
-        transfers = await s.slskd.batch_status(d.batch_id)
-        if transfers is None:
+        latest = await s.slskd.batch_status(d.batch_id)
+        if latest is None:
             failure = FileFailure("*", "slskd no longer knows this batch")
             return DownloadReport(
                 d, "failed", percent=0.0, speed=0.0, path=folder, failures=(failure,)
             )
 
-        total = sum(t.size for t in transfers) or 1
-        done = sum(t.bytes_transferred for t in transfers)
+        every_file = [*d.arrived, *latest]
+        total = sum(t.size for t in every_file) or 1
+        done = sum(t.bytes_transferred for t in every_file)
         percent = round(100 * done / total, 1)
-        speed = sum(t.average_speed for t in transfers if t.is_in_progress)
-        if not all(t.is_completed for t in transfers):
-            return DownloadReport(d, "in_progress", percent=percent, speed=speed, path=folder)
+        speed = sum(t.average_speed for t in every_file if t.is_in_progress)
+        if not all(t.is_completed for t in latest):
+            underway: DownloadState = "retrying" if d.retries else "in_progress"
+            return DownloadReport(d, underway, percent=percent, speed=speed, path=folder)
 
+        failed = [t for t in latest if not t.is_succeeded]
         failures = [
             FileFailure(remote_basename(f.filename), f"not queued: {f.message}")
             for f in d.enqueue_failures
         ]
-        failures += [_transfer_failure(t) for t in transfers if not t.is_succeeded]
+        failures += [_transfer_failure(t) for t in failed]
+        if (
+            failed
+            and not d.enqueue_failures
+            and all(t.is_retryable for t in failed)
+            and d.retries < s.config.download.retry_failed_files
+        ):
+            retry = await self._retry(s, d, latest)
+            if isinstance(retry, _Requeued):
+                return DownloadReport(
+                    retry.download,
+                    "retrying",
+                    percent=percent,
+                    speed=0.0,
+                    path=folder,
+                    failures=tuple(failures),
+                )
         if not failures:
-            failures = await self._missing_from_staging(s, folder, transfers)
+            failures = await self._missing_from_staging(s, folder, every_file)
         if failures:
             return DownloadReport(
                 d, "failed", percent=percent, speed=0.0, path=folder, failures=tuple(failures)
             )
         return await self._file(s, d, folder)
+
+    # --- Failures, step 1: retry from the same Candidate -------------------------
+
+    async def _retry(
+        self, s: Services, d: Download, latest: Sequence[TransferStatus]
+    ) -> _Requeued | _UploaderUnreachable:
+        """Re-queue the failed files of `d`'s latest batch, keeping the ones that arrived.
+
+        The retry is used up either way. Overlapping checks retry it once: the later one
+        shares the outcome of the first.
+        """
+        async with self._retrying:
+            followed = self._downloads.get(d.id)
+            if followed is d:
+                return await self._requeue_failed(s, d, latest)
+            if followed is not None and followed.batch_id != d.batch_id:
+                return _Requeued(followed)
+            return _UploaderUnreachable()
+
+    async def _requeue_failed(
+        self, s: Services, d: Download, latest: Sequence[TransferStatus]
+    ) -> _Requeued | _UploaderUnreachable:
+        """slskd has no retry endpoint, so the same filenames and sizes are posted again as a
+        new batch into the same folder."""
+        failed = {t.filename for t in latest if not t.is_succeeded}
+        files = [f for f in d.candidate.files if f.filename in failed]
+        batch = await _queue_files(s, d.candidate, files, d.staging_subfolder)
+        if isinstance(batch, QueueFailed):
+            self._downloads[d.id] = replace(d, retries=d.retries + 1)
+            return _UploaderUnreachable()
+        requeued = replace(
+            d,
+            batch_id=batch.batch_id,
+            enqueue_failures=batch.failures,
+            retries=d.retries + 1,
+            arrived=(*d.arrived, *(t for t in latest if t.is_succeeded)),
+        )
+        self._downloads[d.id] = requeued
+        return _Requeued(requeued)
 
     # --- Tag and file --------------------------------------------------------------
 
@@ -306,6 +376,21 @@ class Flow:
             FileFailure(n, "slskd reports it done, but it's not in the Staging folder")
             for n in missing
         ]
+
+
+async def _queue_files(
+    s: Services, candidate: Candidate, files: Sequence[SharedFile], subfolder: str
+) -> QueuedBatch | QueueFailed:
+    """Queue `files` from `candidate`'s uploader into the Staging subfolder `subfolder`."""
+    try:
+        return await s.slskd.queue_batch(
+            candidate.username,
+            files,
+            destination=f"{s.config.paths.staging_subdir}/{subfolder}",
+            external_id=candidate.release.id,
+        )
+    except NotFound as e:
+        return QueueFailed(str(e))
 
 
 def _settled(

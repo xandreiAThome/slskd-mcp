@@ -251,7 +251,7 @@ class QueuedBatch:
 
 
 class TransferPhase(StrEnum):
-    """Where one file's transfer stands. The last six are final."""
+    """Where one file's transfer stands. The last eight are final."""
 
     REQUESTED = "requested"
     QUEUED = "queued"
@@ -266,7 +266,12 @@ class TransferPhase(StrEnum):
     TIMED_OUT = "timed_out"
     ERRORED = "errored"
     REJECTED = "rejected"
+    REJECTED_QUEUE_FULL = "rejected_queue_full"
+    """Rejected only because the uploader's queue was full; worth asking again."""
     ABORTED = "aborted"
+    UNKNOWN_FAILURE = "unknown_failure"
+    """A final slskd state this client doesn't know; never retried, since only listed
+    failures are."""
 
 
 FINAL_PHASES = frozenset(
@@ -276,9 +281,15 @@ FINAL_PHASES = frozenset(
         TransferPhase.TIMED_OUT,
         TransferPhase.ERRORED,
         TransferPhase.REJECTED,
+        TransferPhase.REJECTED_QUEUE_FULL,
         TransferPhase.ABORTED,
+        TransferPhase.UNKNOWN_FAILURE,
     }
 )
+RETRYABLE_PHASES = frozenset(
+    {TransferPhase.ERRORED, TransferPhase.TIMED_OUT, TransferPhase.REJECTED_QUEUE_FULL}
+)
+"""Failures worth queueing again from the same Candidate (docs/spec/downloads.md, Failures)."""
 
 
 @dataclass(frozen=True)
@@ -297,6 +308,10 @@ class TransferStatus:
     @property
     def is_succeeded(self) -> bool:
         return self.phase is TransferPhase.SUCCEEDED
+
+    @property
+    def is_retryable(self) -> bool:
+        return self.phase in RETRYABLE_PHASES
 
     @property
     def is_in_progress(self) -> bool:
@@ -319,6 +334,11 @@ class Download:
     """The Top-level genre: the first folder level when the Layout includes genre."""
     genres: tuple[str, ...] = ()
     """Up to three specific genres, written to the files' genre tag."""
+    retries: int = 0
+    """How many times the failed files have been re-queued from the same Candidate."""
+    arrived: tuple[TransferStatus, ...] = ()
+    """Files that succeeded in an earlier batch of this Download; `batch_id` is the latest,
+    holding only the files that were retried."""
 
 
 # --- Library -------------------------------------------------------------------

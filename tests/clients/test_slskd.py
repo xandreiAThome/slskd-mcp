@@ -214,7 +214,37 @@ async def test_errored_transfers_carry_their_reason():
         TransferPhase.ERRORED,
         TransferPhase.REJECTED,
     ]
-    assert transfers[2].exception == "File not shared."
+    assert transfers[2].exception == "Transfer rejected: File not shared."
+
+
+@pytest.mark.parametrize(
+    ("basename", "phase"),
+    [
+        ("01 - Airbag.flac", TransferPhase.ERRORED),
+        ("02 - Paranoid Android.flac", TransferPhase.TIMED_OUT),
+        ("03 - Subterranean Homesick Alien.flac", TransferPhase.REJECTED_QUEUE_FULL),
+        ("04 - Exit Music (For a Film).flac", TransferPhase.REJECTED_QUEUE_FULL),
+        ("05 - Let Down.flac", TransferPhase.REJECTED_QUEUE_FULL),
+        ("06 - Karma Police.flac", TransferPhase.REJECTED),
+        ("07 - Fitter Happier.flac", TransferPhase.REJECTED),
+        ("08 - Electioneering.flac", TransferPhase.ABORTED),
+        ("09 - Climbing Up the Walls.flac", TransferPhase.CANCELLED),
+        ("10 - No Surprises.flac", TransferPhase.UNKNOWN_FAILURE),
+    ],
+)
+async def test_a_rejection_for_a_full_queue_is_told_apart(basename: str, phase: TransferPhase):
+    server = Server(
+        {
+            "GET /api/v0/transfers/downloads/batches/*": [
+                (200, fixture("slskd", "batch-status-every-failure"))
+            ]
+        }
+    )
+
+    transfers = await slskd(server).batch_status(BATCH) or []
+
+    [transfer] = [t for t in transfers if t.filename.endswith("\\" + basename)]
+    assert transfer.phase is phase
 
 
 async def test_a_rejected_key_is_auth_rejected():
@@ -297,7 +327,7 @@ async def test_probe_of_a_missing_folder_is_not_visible():
         ("Completed, Rejected", TransferPhase.REJECTED),
         ("Completed, Aborted", TransferPhase.ABORTED),
         ("Succeeded, Completed", TransferPhase.SUCCEEDED),
-        ("Completed, SomethingNew", TransferPhase.ERRORED),
+        ("Completed, SomethingNew", TransferPhase.UNKNOWN_FAILURE),
         ("SomethingNew", TransferPhase.QUEUED),
     ],
 )
@@ -393,3 +423,97 @@ async def test_recorded_staging_listing_without_the_probe_is_not_visible():
         "HOYO\u2010MiX - Genshin Impact_ Forest of Jnana and Vidya "
         "(Original Game Soundtrack) (2022)",
     )
+
+
+# --- Recorded from slskd 0.26.2 (verify.md #6); usernames, share roots and IPs scrubbed ---
+
+
+def _recorded_failures_as_a_batch() -> dict[str, Any]:
+    """Past failed downloads, read from `GET /transfers/downloads?includeRemoved=true`.
+
+    None of them belonged to a batch, so they are served as one: slskd returns the same
+    transfer record from both endpoints.
+    """
+    users = fixture("slskd", "recorded-downloads-failed")
+    return {
+        "transfers": [f for u in users for d in u["directories"] for f in d["files"]],
+    }
+
+
+@pytest.mark.parametrize(
+    ("exception", "phase"),
+    [
+        ("Transfer failed: Read error: Remote connection closed", TransferPhase.ERRORED),
+        (
+            "Failed to establish a direct or indirect transfer connection to "
+            "uploader-2 (192.0.2.1:50300)",
+            TransferPhase.ERRORED,
+        ),
+        ("Download reported as failed by remote client", TransferPhase.ERRORED),
+        ("Application shut down", TransferPhase.ERRORED),
+        ("The wait timed out after 15000 milliseconds", TransferPhase.TIMED_OUT),
+        ("Transfer rejected: Too many files", TransferPhase.REJECTED_QUEUE_FULL),
+        ("Transfer rejected: File not shared.", TransferPhase.REJECTED),
+        ("Transfer rejected: File not found.", TransferPhase.REJECTED),
+        (
+            "Transfer aborted: the remote size of 45616109 does not match expected size 45611612",
+            TransferPhase.ABORTED,
+        ),
+        ("A task was canceled.", TransferPhase.CANCELLED),
+    ],
+)
+async def test_recorded_failure_becomes_its_phase(exception: str, phase: TransferPhase):
+    server = Server(
+        {"GET /api/v0/transfers/downloads/batches/*": [(200, _recorded_failures_as_a_batch())]}
+    )
+
+    transfers = await slskd(server).batch_status(BATCH) or []
+
+    [transfer] = [t for t in transfers if t.exception == exception]
+    assert transfer.phase is phase
+    assert transfer.is_completed
+
+
+async def test_recorded_inactivity_timeout_can_end_errored_or_timed_out():
+    """The same reason text ends either state, so the state, not the text, decides."""
+    server = Server(
+        {"GET /api/v0/transfers/downloads/batches/*": [(200, _recorded_failures_as_a_batch())]}
+    )
+
+    transfers = await slskd(server).batch_status(BATCH) or []
+
+    timeouts = [t for t in transfers if (t.exception or "").startswith("Inactivity timeout")]
+    assert {t.phase for t in timeouts} == {TransferPhase.TIMED_OUT, TransferPhase.ERRORED}
+    assert all(t.is_retryable for t in timeouts)
+
+
+async def test_recorded_re_enqueued_file_starts_again_as_requested():
+    """Re-posting a finished file makes a new transfer in a new batch, not yet final."""
+    server = Server(
+        {
+            "GET /api/v0/transfers/downloads/batches/*": [
+                (200, fixture("slskd", "recorded-batch-status-retry-requested"))
+            ]
+        }
+    )
+
+    [transfer] = await slskd(server).batch_status(BATCH) or []
+
+    assert transfer.phase is TransferPhase.REQUESTED
+    assert not transfer.is_completed
+
+
+async def test_recorded_rejected_batch_carries_slskds_reason():
+    server = Server(
+        {
+            "GET /api/v0/transfers/downloads/batches/*": [
+                (200, fixture("slskd", "recorded-batch-status-rejected"))
+            ]
+        }
+    )
+
+    [transfer] = await slskd(server).batch_status(BATCH) or []
+
+    assert transfer.phase is TransferPhase.REJECTED
+    assert transfer.exception == "Transfer rejected: File not shared."
+    assert not transfer.is_retryable

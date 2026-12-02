@@ -273,14 +273,31 @@ class _WireTransfer(_Wire):
     exception: str | None = None
 
     def to_domain(self) -> TransferStatus:
+        phase = _phase(self.state)
+        if phase is TransferPhase.REJECTED and _is_queue_full(self.exception):
+            phase = TransferPhase.REJECTED_QUEUE_FULL
         return TransferStatus(
             filename=self.filename,
             size=self.size,
-            phase=_phase(self.state),
+            phase=phase,
             bytes_transferred=self.bytes_transferred,
             average_speed=self.average_speed,
             exception=self.exception,
         )
+
+
+_QUEUE_FULL_REASONS = ("too many files", "too many megabytes", "queue full", "queue is full")
+"""Rejection reasons Soulseek clients give when the uploader's queue limit is reached.
+
+slskd reports them as `"Transfer rejected: Too many files"` (recorded from 0.26.2,
+verify.md #6), so they are matched anywhere in the text. "Too many files" and "Too many
+megabytes" are what slskd and Nicotine+ send; "Queue full" and "Queue is full" are kept
+for other clients and have not been seen."""
+
+
+def _is_queue_full(exception: str | None) -> bool:
+    text = (exception or "").lower()
+    return any(reason in text for reason in _QUEUE_FULL_REASONS)
 
 
 _FINAL = {
@@ -303,8 +320,9 @@ def _phase(state: str) -> TransferPhase:
     flags = {part.strip() for part in state.split(",")}
     if "Completed" in flags:
         reasons = [_FINAL[f] for f in flags if f in _FINAL]
-        # A final state we don't know is still final; never leave a Download waiting on it.
-        return reasons[0] if reasons else TransferPhase.ERRORED
+        # A final state we don't know is still final; never leave a Download waiting on it,
+        # and never retry it.
+        return reasons[0] if reasons else TransferPhase.UNKNOWN_FAILURE
     for flag, phase in _UNDERWAY.items():
         if flag in flags:
             return phase

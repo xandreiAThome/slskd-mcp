@@ -7,6 +7,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+import anyio
+
 from slskd_mcp.clients.slskd import Access
 from slskd_mcp.domain import (
     EnqueueFailure,
@@ -52,6 +54,7 @@ class FakeSlskd:
         self.sees_downloads_dir: Path = downloads_dir
         """The folder slskd really downloads into; differs from `downloads_dir` on a bad mount."""
         self.probed: list[tuple[str, str]] = []
+        self._hold: anyio.Event | None = None
 
     # --- Scenario setup -------------------------------------------------------------
 
@@ -69,6 +72,11 @@ class FakeSlskd:
 
     def go_offline(self, username: str) -> None:
         self.users[username].online = False
+
+    def hold_queueing(self) -> anyio.Event:
+        """Queueing a batch waits, as a slow slskd would, until the returned event is set."""
+        self._hold = anyio.Event()
+        return self._hold
 
     def fail_enqueue(self, basename: str) -> None:
         self.enqueue_fails.add(basename)
@@ -103,11 +111,13 @@ class FakeSlskd:
         self._scheduled.append((monotonic, batch_id))
 
     def fail(self, batch_id: str, basename: str, phase: TransferPhase, exception: str) -> None:
+        """The transfer ends in `phase`; slskd never moves a failed file into the destination."""
         self.progress(batch_id, basename, phase, 0)
         self.transfers[batch_id] = [
             replace(t, exception=exception) if t.filename.endswith("\\" + basename) else t
             for t in self.transfers[batch_id]
         ]
+        (self.downloads_dir / self.queued[batch_id].destination / basename).unlink(missing_ok=True)
 
     # --- The Slskd interface ----------------------------------------------------
 
@@ -152,6 +162,8 @@ class FakeSlskd:
         destination: str,
         external_id: str,
     ) -> QueuedBatch:
+        if self._hold:
+            await self._hold.wait()
         user = self.users.get(username)
         if user is None or not user.online:
             raise NotFound(f"Soulseek user {username!r} is offline or unknown")

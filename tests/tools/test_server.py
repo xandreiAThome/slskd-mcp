@@ -7,6 +7,7 @@ import pytest
 from mcp import Client
 
 from slskd_mcp.config import Config, PathsConfig, SlskdConfig
+from slskd_mcp.domain import TransferPhase
 from slskd_mcp.errors import ConfigError, ServiceUnavailable
 from slskd_mcp.flow import Services
 from slskd_mcp.server import App, build_server, create_app
@@ -89,6 +90,31 @@ async def test_request_choose_and_watch_a_download_get_filed(tmp_path: Path):
         assert report["library_paths"][0] == str(album / "01 Airbag.flac")
         assert report["notes"] == []
         assert report["flag"] is None
+
+
+async def test_a_failed_file_being_retried_is_reported_as_retrying(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    fakes.slskd.share(
+        "flacfan", folder_of(*TRACKS, folder="@@flacfan\\Radiohead\\OK Computer (1997)")
+    )
+
+    async with Client(build_server(fakes.app())) as client:
+        await call(client, "request_release", {"items": [{"mbid": US}], "auto_download": True})
+        [batch] = fakes.slskd.queued
+        fakes.slskd.complete(batch)
+        fakes.slskd.fail(
+            batch, "02 - Paranoid Android.flac", TransferPhase.TIMED_OUT, "Inactivity timeout"
+        )
+
+        result = await client.call_tool("check_downloads", {})
+
+    assert isinstance(result.structured_content, dict)
+    [report] = result.structured_content["downloads"]
+    assert report["state"] == "retrying"
+    assert report["failures"] == [
+        {"filename": "02 - Paranoid Android.flac", "reason": "timed out: Inactivity timeout"}
+    ]
+    assert "retrying" in str(result.content)
 
 
 async def test_filing_notes_and_a_weak_match_flag_are_reported(tmp_path: Path):

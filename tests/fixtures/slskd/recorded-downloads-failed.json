@@ -1,0 +1,353 @@
+[
+  {
+    "username": "uploader-1",
+    "directories": [
+      {
+        "directory": "@@share\\[1982] Thriller",
+        "fileCount": 2,
+        "files": [
+          {
+            "id": "3e6b9f12-c38d-42b9-9ae4-c5ad0e078911",
+            "username": "uploader-1",
+            "direction": "Download",
+            "filename": "@@share\\[1982] Thriller\\02 Baby Be Mine.flac",
+            "size": 30382545,
+            "state": "Completed, Errored",
+            "requestedAt": "2026-08-16T13:17:03.5848041",
+            "enqueuedAt": "2026-08-16T13:17:05.4909959",
+            "startedAt": "2026-08-16T13:17:06.2322385Z",
+            "endedAt": "2026-08-16T13:17:15.1595656Z",
+            "bytesTransferred": 0,
+            "averageSpeed": 0,
+            "exception": "Transfer failed: Read error: Remote connection closed",
+            "attempts": 3,
+            "removed": true,
+            "bytesRemaining": 30382545,
+            "elapsedTime": "00:00:08.9273271",
+            "percentComplete": 0
+          },
+          {
+            "id": "8227e644-f2b1-4dfa-acda-c7e67f09947f",
+            "username": "uploader-1",
+            "direction": "Download",
+            "filename": "@@share\\[1982] Thriller\\08 P.Y.T. (Pretty Young Thing).flac",
+            "size": 27493049,
+            "state": "Completed, Errored",
+            "requestedAt": "2026-08-16T13:17:03.5978342",
+            "enqueuedAt": "2026-08-16T13:17:05.8101448",
+            "startedAt": "2026-08-16T13:18:02.734575Z",
+            "endedAt": "2026-08-16T13:18:45.1941103Z",
+            "bytesTransferred": 11062959,
+            "averageSpeed": 260552.99291040518,
+            "exception": "Inactivity timeout of 30000 milliseconds was reached",
+            "attempts": 3,
+            "removed": true,
+            "bytesRemaining": 16430090,
+            "elapsedTime": "00:00:42.4595353",
+            "percentComplete": 40.239112802657864,
+            "remainingTime": "00:01:03.0585349"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "username": "uploader-2",
+    "directories": [
+      {
+        "directory": "@@share\\ASIAN KUNG-FU GENERATION\\Magic Disk",
+        "fileCount": 1,
+        "files": [
+          {
+            "id": "8d9c067e-0262-4005-8f5e-037d60e80989",
+            "username": "uploader-2",
+            "direction": "Download",
+            "filename": "@@share\\ASIAN KUNG-FU GENERATION\\Magic Disk\\05 - A Lost Dog and Beats of the Rain.flac",
+            "size": 38518205,
+            "state": "Completed, Errored",
+            "requestedAt": "2026-06-30T14:24:49.0926768",
+            "enqueuedAt": "2026-06-30T14:24:50.6285821",
+            "startedAt": "2026-06-30T14:26:20.5931308Z",
+            "endedAt": "2026-06-30T14:26:20.5931308Z",
+            "bytesTransferred": 0,
+            "averageSpeed": 0,
+            "exception": "Failed to establish a direct or indirect transfer connection to uploader-2 (192.0.2.1:50300)",
+            "attempts": 0,
+            "removed": true,
+            "bytesRemaining": 38518205,
+            "elapsedTime": "00:00:00",
+            "percentComplete": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "username": "uploader-3",
+    "directories": [
+      {
+        "directory": "@@share\\Lidroot\\Yorushika\\Plagiarism",
+        "fileCount": 1,
+        "files": [
+          {
+            "id": "89f9398f-bbdf-413f-b334-207f45de58c9",
+            "username": "uploader-3",
+            "direction": "Download",
+            "filename": "@@share\\Lidroot\\Yorushika\\Plagiarism\\2. Burglar.flac",
+            "size": 20603965,
+            "state": "Completed, Errored",
+            "requestedAt": "2026-06-26T06:34:42.7538536",
+            "enqueuedAt": "2026-06-26T06:34:44.494364",
+            "startedAt": "2026-06-26T06:35:59.2974564Z",
+            "endedAt": "2026-06-26T06:35:59.2974564Z",
+            "bytesTransferred": 0,
+            "averageSpeed": 0,
+            "exception": "Download reported as failed by remote client",
+            "attempts": 0,
+            "removed": true,
+            "bytesRemaining": 20603965,
+            "elapsedTime": "00:00:00",
+            "percentComplete": 0
+          }
+        ]
+      },
+      {
+        "directory": "@@share\\Lidroot\\kessoku band\\Kessoku Band",
+        "fileCount": 1,
+        "files": [
+          {
+            "id": "aca9e359-4e82-4e87-989c-8db3ce16f7c2",
+            "username": "uploader-3",
+            "direction": "Download",
+            "filename": "@@share\\Lidroot\\kessoku band\\Kessoku Band\\2. hitoribocchi tokyo.flac",
+            "size": 31733673,
+            "state": "Completed, Errored",
+            "requestedAt": "2026-06-25T14:31:41.6506535",
+            "enqueuedAt": "2026-06-25T14:31:51.4423915",
+            "endedAt": "2026-06-25T14:41:37.3771156Z",
+            "bytesTransferred": 0,
+            "averageSpeed": 0,
+            "exception": "Application shut down",
+            "attempts": 0,
+            "removed": true,
+            "bytesRemaining": 31733673,
+            "percentComplete": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "username": "uploader-4",
+    "directories": [
+      {
+        "directory": "@@share\\music\\92914 - Sunset",
+        "fileCount": 1,
+        "files": [
+          {
+            "id": "9cd1680e-20df-4753-bf90-a874207a6117",
+            "username": "uploader-4",
+            "direction": "Download",
+            "filename": "@@share\\music\\92914 - Sunset\\92914 - Sunset - 01-01 Colors Of You.flac",
+            "size": 11722156,
+            "state": "Completed, TimedOut",
+            "requestedAt": "2026-07-10T04:38:16.2838948",
+            "startedAt": "2026-07-10T04:38:31.4704314Z",
+            "endedAt": "2026-07-10T04:38:31.4704314Z",
+            "bytesTransferred": 0,
+            "averageSpeed": 0,
+            "exception": "The wait timed out after 15000 milliseconds",
+            "attempts": 0,
+            "removed": true,
+            "bytesRemaining": 11722156,
+            "elapsedTime": "00:00:00",
+            "percentComplete": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "username": "uploader-5",
+    "directories": [
+      {
+        "directory": "@@share\\sd_Unsorted\\A\\AGM Lossless\\[AGM22] Lossless AGM Part 8\\_Games OST\\H\\Honkai Impact 3\\2018.09.10 - Houkai 3rd Original Soundtrack (MHY-001)",
+        "fileCount": 1,
+        "files": [
+          {
+            "id": "ecbb4b86-6d97-477e-8e79-1e52b7da3e75",
+            "username": "uploader-5",
+            "direction": "Download",
+            "filename": "@@share\\sd_Unsorted\\A\\AGM Lossless\\[AGM22] Lossless AGM Part 8\\_Games OST\\H\\Honkai Impact 3\\2018.09.10 - Houkai 3rd Original Soundtrack (MHY-001)\\2-02 - Y.flac",
+            "size": 1306722,
+            "state": "Completed, TimedOut",
+            "requestedAt": "2026-07-15T01:58:30.822173",
+            "enqueuedAt": "2026-07-15T01:58:31.3434035",
+            "startedAt": "2026-07-15T01:59:24.1274444Z",
+            "endedAt": "2026-07-15T01:59:54.1317121Z",
+            "bytesTransferred": 0,
+            "averageSpeed": 0,
+            "exception": "Inactivity timeout of 30000 milliseconds was reached",
+            "attempts": 0,
+            "removed": true,
+            "bytesRemaining": 1306722,
+            "elapsedTime": "00:00:30.0042677",
+            "percentComplete": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "username": "uploader-6",
+    "directories": [
+      {
+        "directory": "@@share\\UNDERTALE Soundtrack",
+        "fileCount": 1,
+        "files": [
+          {
+            "id": "a9ae8488-5458-4e03-a192-636ea3eb9335",
+            "username": "uploader-6",
+            "direction": "Download",
+            "filename": "@@share\\UNDERTALE Soundtrack\\030. Undyne.flac",
+            "size": 4258230,
+            "state": "Completed, Rejected",
+            "requestedAt": "2026-07-15T01:36:12.6595448",
+            "startedAt": "2026-07-15T01:36:15.425986Z",
+            "endedAt": "2026-07-15T01:36:15.425986Z",
+            "bytesTransferred": 0,
+            "averageSpeed": 0,
+            "exception": "Transfer rejected: Too many files",
+            "attempts": 0,
+            "removed": true,
+            "bytesRemaining": 4258230,
+            "elapsedTime": "00:00:00",
+            "percentComplete": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "username": "uploader-7",
+    "directories": [
+      {
+        "directory": "@@share\\supercell (j-pop) {mbid-9b15ff5e-5bd1-43c2-821d-e31240aad334}\\My Dearest (2011)",
+        "fileCount": 1,
+        "files": [
+          {
+            "id": "0ebc438a-54eb-4ce2-9fd0-0b461f6f2848",
+            "username": "uploader-7",
+            "direction": "Download",
+            "filename": "@@share\\supercell (j-pop) {mbid-9b15ff5e-5bd1-43c2-821d-e31240aad334}\\My Dearest (2011)\\01 - My Dearest.flac",
+            "size": 42693517,
+            "state": "Completed, Rejected",
+            "requestedAt": "2026-07-10T05:37:30.7002297",
+            "startedAt": "2026-07-10T05:37:31.461533Z",
+            "endedAt": "2026-07-10T05:37:31.461533Z",
+            "bytesTransferred": 0,
+            "averageSpeed": 0,
+            "exception": "Transfer rejected: File not shared.",
+            "attempts": 0,
+            "removed": true,
+            "bytesRemaining": 42693517,
+            "elapsedTime": "00:00:00",
+            "percentComplete": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "username": "uploader-8",
+    "directories": [
+      {
+        "directory": "@@share\\NieR\\2010-04-21 - NieR Gestalt & Replicant Original Soundtrack [SQEX-10189~90]",
+        "fileCount": 1,
+        "files": [
+          {
+            "id": "9ee13f83-06b1-43ef-a35d-9652a85c8145",
+            "username": "uploader-8",
+            "direction": "Download",
+            "filename": "@@share\\NieR\\2010-04-21 - NieR Gestalt & Replicant Original Soundtrack [SQEX-10189~90]\\1.01 - Keiichi Okabe - Snow in Summer.flac",
+            "size": 29738030,
+            "state": "Completed, Rejected",
+            "requestedAt": "2026-11-14T15:32:50.6321693",
+            "startedAt": "2026-11-14T15:32:51.3901665Z",
+            "endedAt": "2026-11-14T15:32:51.3901665Z",
+            "bytesTransferred": 0,
+            "averageSpeed": 0,
+            "exception": "Transfer rejected: File not found.",
+            "attempts": 1,
+            "removed": true,
+            "bytesRemaining": 29738030,
+            "elapsedTime": "00:00:00",
+            "percentComplete": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "username": "uploader-9",
+    "directories": [
+      {
+        "directory": "@@share\\Electronic\\Paniyolo & Yutaka Hirasaka\\(2020.05.07) (ep) Silver Lining [FLAC]",
+        "fileCount": 1,
+        "files": [
+          {
+            "id": "588dd627-ce62-4853-8298-6a2bd2e10833",
+            "username": "uploader-9",
+            "direction": "Download",
+            "filename": "@@share\\Electronic\\Paniyolo & Yutaka Hirasaka\\(2020.05.07) (ep) Silver Lining [FLAC]\\01 Glass.flac",
+            "size": 45611612,
+            "state": "Completed, Aborted",
+            "requestedAt": "2026-07-30T06:57:16.671941",
+            "enqueuedAt": "2026-07-30T06:57:17.1843074",
+            "startedAt": "2026-07-30T06:59:35.3589049Z",
+            "endedAt": "2026-07-30T06:59:35.3589049Z",
+            "bytesTransferred": 0,
+            "averageSpeed": 0,
+            "exception": "Transfer aborted: the remote size of 45616109 does not match expected size 45611612",
+            "attempts": 1,
+            "removed": true,
+            "bytesRemaining": 45611612,
+            "elapsedTime": "00:00:00",
+            "percentComplete": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "username": "uploader-10",
+    "directories": [
+      {
+        "directory": "@@share\\Laufey\\Everything I Know About Love",
+        "fileCount": 1,
+        "files": [
+          {
+            "id": "98789a93-62e7-4e83-8bcc-952a33d0dcaa",
+            "username": "uploader-10",
+            "direction": "Download",
+            "filename": "@@share\\Laufey\\Everything I Know About Love\\1-03 Valentine.flac",
+            "size": 15962532,
+            "state": "Completed, Cancelled",
+            "requestedAt": "2026-06-26T11:02:36.5402853",
+            "enqueuedAt": "2026-06-26T11:02:40.7313079",
+            "startedAt": "2026-06-26T12:21:07.5045214Z",
+            "endedAt": "2026-06-26T12:21:07.5045214Z",
+            "bytesTransferred": 0,
+            "averageSpeed": 0,
+            "exception": "A task was canceled.",
+            "attempts": 0,
+            "removed": true,
+            "bytesRemaining": 15962532,
+            "elapsedTime": "00:00:00",
+            "percentComplete": 0
+          }
+        ]
+      }
+    ]
+  }
+]
