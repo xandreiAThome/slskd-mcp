@@ -61,6 +61,11 @@ class Config(BaseModel):
     beets: dict[str, object] | None = None
 
     @property
+    def slskd_downloads(self) -> Path:
+        """slskd's downloads directory, as seen from the MCP host."""
+        return Path(self.paths.slskd_downloads)
+
+    @property
     def staging(self) -> Path:
         """The Staging folder on the MCP host."""
-        return Path(self.paths.slskd_downloads) / self.paths.staging_subdir
+        return self.slskd_downloads / self.paths.staging_subdir

@@ -74,14 +74,14 @@ async def _check_slskd(config: Config, slskd: SlskdHealthPort) -> list[Check]:
 
 async def _probe(config: Config, slskd: SlskdHealthPort) -> Check:
     """Write a file into Staging here and ask slskd whether it sees it in its downloads."""
-    downloads = config.staging.parent
+    downloads = config.slskd_downloads
     fix = "set paths.slskd_downloads to slskd's downloads directory as mounted on this machine"
     if not downloads.is_dir():
         return Check("slskd.probe_file", "fail", f"{downloads} doesn't exist on this machine", fix)
     name = f".slskd-mcp-probe-{secrets.token_hex(6)}"
     probe = config.staging / name
     try:
-        config.staging.mkdir(exist_ok=True)
+        config.staging.mkdir(parents=True, exist_ok=True)
         probe.write_text("slskd-mcp probe\n")
     except OSError as e:
         return Check("slskd.probe_file", "fail", f"can't write to {config.staging}: {e.strerror}")

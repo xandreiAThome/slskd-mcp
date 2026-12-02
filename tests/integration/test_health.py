@@ -53,6 +53,20 @@ async def test_the_probe_file_is_deleted_afterwards(tmp_path: Path):
     assert not (config.staging / name).exists()
 
 
+async def test_a_nested_staging_subdir_is_probed_under_slskds_downloads(tmp_path: Path):
+    config, slskd = setup(tmp_path)
+    config = config.model_copy(
+        update={"paths": config.paths.model_copy(update={"staging_subdir": "incoming/slskd-mcp"})}
+    )
+
+    checks = by_name(await check_setup(config, lambda _: slskd))
+
+    assert checks["slskd.probe_file"].status == "ok"
+    [(subdir, name)] = slskd.probed
+    assert subdir == "incoming/slskd-mcp"
+    assert not (config.staging / name).exists()
+
+
 async def test_a_downloads_path_that_isnt_slskds_fails_the_probe(tmp_path: Path):
     config, slskd = setup(tmp_path)
     slskd.sees_downloads_dir = tmp_path / "elsewhere"
