@@ -85,8 +85,10 @@ class App:
         load_config: Callable[[], Config | ConfigError],
         build_services: Callable[[Config], Services],
         health_slskd: Callable[[Config], health.SlskdHealthPort],
+        close: Callable[[], None] = lambda: None,
     ) -> None:
         self._load_config = load_config
+        self._close = close
         self._build_services = build_services
         self.health_slskd = health_slskd
         self._services: Services | None = None
@@ -112,6 +114,10 @@ class App:
         """
         with contextlib.suppress(ConfigError):
             self.refresh()
+
+    def close(self) -> None:
+        """Release what start and the tool calls opened (the Stores), at shutdown."""
+        self._close()
 
     def services(self) -> Services:
         if self._services is None:
@@ -146,6 +152,9 @@ def create_app(config_path: Path) -> App:
         return stores[config.state_db]
 
     def build_services(config: Config) -> Services:
+        # state.db first: a newer one must stop the server before anything writes to the data
+        # folder.
+        store = store_for(config)
         # A new Filer on every config load regenerates the private beets config.
         filer = Filer.create(
             data_dir=config.data_folder,
@@ -160,10 +169,15 @@ def create_app(config_path: Path) -> App:
             musicbrainz=musicbrainz_for(config),
             filer=filer,
             clock=clock,
-            store=store_for(config),
+            store=store,
         )
 
-    return App(lambda: config_module.load(config_path), build_services, slskd_for)
+    def close() -> None:
+        for store in stores.values():
+            store.close()
+        stores.clear()
+
+    return App(lambda: config_module.load(config_path), build_services, slskd_for, close)
 
 
 # --- Output models ---------------------------------------------------------------

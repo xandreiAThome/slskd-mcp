@@ -35,7 +35,10 @@ def main(argv: list[str] | None = None) -> int:
     except StateTooNew as e:
         print(f"slskd-mcp: {e}", file=sys.stderr)
         return 1
-    build_server(app).run("stdio")
+    try:
+        build_server(app).run("stdio")
+    finally:
+        app.close()
     return 0
 
 

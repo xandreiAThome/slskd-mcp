@@ -318,6 +318,16 @@ def test_a_state_db_from_a_newer_build_stops_the_server_starting(
     ) in capsys.readouterr().err
 
 
+def test_a_refused_state_db_stops_the_server_before_it_writes_to_the_data_folder(
+    tmp_path: Path,
+):
+    newer_state_db(tmp_path)
+
+    main(["--config", str(write_config(tmp_path))])
+
+    assert sorted(p.name for p in (tmp_path / "data").iterdir()) == ["state.db"]
+
+
 async def test_check_setup_fails_a_state_db_from_a_newer_build(tmp_path: Path):
     fakes = Fakes(tmp_path)
     newer_state_db(tmp_path)
