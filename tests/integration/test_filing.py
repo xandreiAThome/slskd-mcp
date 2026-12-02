@@ -112,6 +112,42 @@ async def test_a_release_with_a_missing_track_is_held_in_staging_as_a_weak_match
     assert f.library_files() == []
 
 
+async def test_a_single_track_files_into_its_release_folder(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    stage_release(f.staged, release, skip=[0, 2])
+    track = release.tracks[1]
+
+    outcome = await f.filer().file(
+        ToFile(release=release, folder=f.staged, top_genre="Rock", track=track)
+    )
+
+    assert isinstance(outcome, Filed)
+    assert f.library_files() == [f"{RELEASE_FOLDER}/02 Paranoid Android.flac"]
+    tags = mutagen.flac.FLAC(outcome.paths[0])
+    assert tags["musicbrainz_albumid"] == [MBID]
+    assert tags["album"] == ["OK Computer"]
+    assert tags["albumartist"] == ["Radiohead"]
+    assert tags["musicbrainz_trackid"] == ["rec-1"]
+    assert not f.staged.exists(), "the file leaves Staging"
+
+
+async def test_a_single_track_that_does_not_match_is_held_as_a_weak_match(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    stage_release(f.staged, release, skip=[0, 2])
+    other = replace(release.tracks[1], title="Something Else Entirely", length_ms=600_000)
+    wanted = replace(release, tracks=(release.tracks[0], other, release.tracks[2]))
+
+    outcome = await f.filer().file(
+        ToFile(release=wanted, folder=f.staged, top_genre="Rock", track=other)
+    )
+
+    assert isinstance(outcome, WeakMatch)
+    assert f.library_files() == []
+    assert list(f.staged.glob("*.flac")), "the file stays in Staging"
+
+
 async def test_an_unknown_original_year_is_dropped_cleanly(tmp_path: Path):
     f = Folders(tmp_path)
     release = ok_computer(original_date=None)

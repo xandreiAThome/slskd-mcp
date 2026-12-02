@@ -26,7 +26,7 @@ from beets.metadata_plugins import MetadataSourcePlugin
 from beets.util import FilesystemError, prune_dirs, samefile, unique_path
 from beetsplug.fetchart import IMAGE_EXTENSIONS
 
-from slskd_mcp.domain import ArtistCredit, Release
+from slskd_mcp.domain import ArtistCredit, Release, Track
 from slskd_mcp.errors import FilingFailed
 from slskd_mcp.filing._layout import DISC_PREFIX_FIELD, TOP_GENRE_FIELD
 from slskd_mcp.filing._results import Filed, FiledFile, PathCollision, ToFile, WeakMatch
@@ -136,6 +136,7 @@ class _Run:
     art: Path | None = None
     """The cover art this import wrote into the Library."""
     task: ImportTask | None = None
+    source: _ReleaseSource | None = None
 
     def outcome(self, folder: Path, left_in_staging: tuple[Path, ...]) -> Filed | WeakMatch:
         if self.weak_reason is not None or not self.files:
@@ -160,6 +161,9 @@ class _Run:
             # whose path it re-imports, and beets.db is not the duplicate index.
             with contextlib.suppress(Exception):
                 album.remove(delete=False, with_items=True)
+        elif isinstance(self.task, SingletonImportTask) and self.task.item.id is not None:
+            with contextlib.suppress(Exception):
+                self.task.item.remove(delete=False)
         return tuple(leftovers)
 
     def empty_staging(self, folder: Path) -> tuple[Path, ...]:
@@ -179,6 +183,11 @@ class _Run:
 
     def on_apply(self, session: ImportSession, task: ImportTask) -> None:
         self.task = task
+        if isinstance(task, SingletonImportTask) and isinstance(task.match, TrackMatch):
+            # beets applies only a singleton's own fields; ours carries the Release's too, so
+            # the Track lands in its Release's folder with the Release's tags.
+            assert self.source is not None
+            task.item.update(self.source.single_track_fields(task.match.info))
         for item in task.items:
             item.genres = list(self.to_file.genres)
             item[TOP_GENRE_FIELD] = self.to_file.top_genre
@@ -266,6 +275,10 @@ class _Session(ImportSession):
         return Action.SKIP
 
     def choose_item(self, task: SingletonImportTask) -> TrackMatch | Action:
+        candidates: Sequence[TrackMatch] = task.candidates  # type: ignore[assignment]
+        if task.rec == Recommendation.strong and candidates:
+            return candidates[0]
+        self._run.weak_reason = _weak_track_reason(candidates)
         return Action.SKIP
 
 
@@ -301,6 +314,16 @@ def _weak_reason(candidates: Sequence[AlbumMatch]) -> str:
     return f"weak match ({best.distance.distance:.2f}): {', '.join(parts)}"
 
 
+def _weak_track_reason(candidates: Sequence[TrackMatch]) -> str:
+    if not candidates:
+        return "beets found nothing to match against the Track"
+    best = candidates[0]
+    return (
+        f"weak match ({best.distance.distance:.2f}): the file's tags and length differ "
+        "from the Track"
+    )
+
+
 # --- The Release as beets' metadata source -----------------------------------------------
 
 
@@ -312,15 +335,28 @@ class _ReleaseSource(MetadataSourcePlugin):
 
     data_source = DATA_SOURCE  # pyright: ignore[reportAssignmentType, reportIncompatibleVariableOverride]
 
-    def __init__(self, release: Release) -> None:
+    def __init__(self, release: Release, track: Track | None) -> None:
         super().__init__("slskd_mcp")  # pyright: ignore[reportUnknownMemberType]
         self._info = _album_info(release)
+        self._track: TrackInfo | None = None
+        self.track_id: str | None = None
+        """The ID beets looks the single Track up by."""
+        if track is not None:
+            index = release.tracks.index(track)
+            self._track = self._info.tracks[index]
+            self.track_id = track.recording_id or f"{release.id}:{index}"
 
     def album_for_id(self, album_id: str) -> AlbumInfo | None:
         return self._info if album_id == self._info.album_id else None
 
     def track_for_id(self, track_id: str) -> TrackInfo | None:
+        if self._track is not None and track_id == self.track_id:
+            return self._track
         return None
+
+    def single_track_fields(self, info: TrackInfo) -> dict[str, Any]:
+        """The single Track's fields with the Release's, as an album import would write."""
+        return info.merge_with_album(self._info)
 
     def candidates(
         self, items: Sequence[Item], artist: str, album: str, va_likely: bool
@@ -416,7 +452,13 @@ def _reset_beets(config: Mapping[str, Any], run: _Run) -> None:
     beets.config.clear()
     beets.config.read(user=False, defaults=True)  # never the user's own beets config
     beets.config.set(dict(config))
-    beets.config["import"]["search_ids"] = [run.to_file.release.id]
+    source = run.source = _ReleaseSource(run.to_file.release, run.to_file.track)
+    if source.track_id is not None:
+        # A single Track is imported on its own, pinned to the Track.
+        beets.config["import"]["singletons"] = True
+        beets.config["import"]["search_ids"] = [source.track_id]
+    else:
+        beets.config["import"]["search_ids"] = [run.to_file.release.id]
     # One task for the whole staged folder, subfolders included, so the Release is filed or
     # held as a whole: never one subfolder filed and another held.
     beets.config["import"]["flat"] = True
@@ -429,7 +471,6 @@ def _reset_beets(config: Mapping[str, Any], run: _Run) -> None:
     beets.metadata_plugins.get_penalty.cache_clear()
     beets.plugins.load_plugins()
 
-    source = _ReleaseSource(run.to_file.release)
     source.template_fields[DISC_PREFIX_FIELD] = _disc_prefix
     _listen(source, "import_task_apply", run.on_apply)
     _listen(source, "item_copied", run.on_copied)
