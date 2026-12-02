@@ -287,26 +287,8 @@ class Flow:
             case WeakMatch():
                 return _settled(d, folder, "flagged", flag="weak-match", detail=outcome.reason)
             case Filed():
-                notes = _quality_mismatch(outcome, s.config.download.quality)
-                notes += [
-                    FilingNote(
-                        "path-collision",
-                        f"{c.existing.name} was already in the Library; "
-                        f"this one was filed as {c.filed.name}",
-                        (c.existing, c.filed),
-                    )
-                    for c in outcome.collisions
-                ]
-                if outcome.left_in_staging:
-                    notes.append(
-                        FilingNote(
-                            "staging-leftover",
-                            f"{len(outcome.left_in_staging)} filed file(s) could not be "
-                            "deleted from the Staging folder; remove them by hand",
-                            outcome.left_in_staging,
-                        )
-                    )
-                return _settled(d, folder, "filed", library_paths=outcome.paths, notes=tuple(notes))
+                notes = _filing_notes(outcome, s.config.download.quality)
+                return _settled(d, folder, "filed", library_paths=outcome.paths, notes=notes)
 
     async def _missing_from_staging(
         self, s: Services, folder: Path, transfers: Sequence[TransferStatus]
@@ -363,19 +345,41 @@ def _missing(folder: Path, names: Sequence[str]) -> list[str]:
     return missing
 
 
-def _quality_mismatch(filed: Filed, accepted: Sequence[QualityTier]) -> list[FilingNote]:
-    """The real bit depth beets read falls in a tier the user didn't accept."""
+def _filing_notes(filed: Filed, accepted: Sequence[QualityTier]) -> tuple[FilingNote, ...]:
+    """Every note the report of a filed Release carries."""
+    notes: list[FilingNote] = []
     rejected = [
         (f, tier) for f in filed.files if (tier := unaccepted_tier(f.format, f.bit_depth, accepted))
     ]
-    if not rejected:
-        return []
-    depths = sorted({f"{f.bit_depth}-bit ({tier})" for f, tier in rejected})
-    message = (
-        f"The files are FLAC {', '.join(depths)}, a quality tier not in download.quality. "
-        "They were filed anyway."
-    )
-    return [FilingNote("quality-mismatch", message, tuple(f.path for f, _ in rejected))]
+    if rejected:
+        # The real bit depth beets read falls in a tier the user didn't accept.
+        depths = sorted({f"{f.bit_depth}-bit ({tier})" for f, tier in rejected})
+        notes.append(
+            FilingNote(
+                "quality-mismatch",
+                f"The files are FLAC {', '.join(depths)}, a quality tier not in "
+                "download.quality. They were filed anyway.",
+                tuple(f.path for f, _ in rejected),
+            )
+        )
+    notes += [
+        FilingNote(
+            "path-collision",
+            f"{c.existing.name} was already in the Library; this one was filed as {c.filed.name}",
+            (c.existing, c.filed),
+        )
+        for c in filed.collisions
+    ]
+    if filed.left_in_staging:
+        notes.append(
+            FilingNote(
+                "staging-leftover",
+                f"{len(filed.left_in_staging)} filed file(s) could not be deleted from the "
+                "Staging folder; remove them by hand",
+                filed.left_in_staging,
+            )
+        )
+    return tuple(notes)
 
 
 def _parse_release_id(text: str) -> str | None:
