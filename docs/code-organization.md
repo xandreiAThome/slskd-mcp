@@ -27,7 +27,7 @@ src/slskd_mcp/
   state/               state.db: SQLAlchemy models, Store, Alembic migrations
   flow/                the request, choice, download and pending workflows
   health.py            check_setup
-  server.py            FastMCP app: tools, schemas, annotations (thin adapter)
+  server.py            MCP app (`MCPServer`): tools, schemas, annotations (thin adapter)
   setup/               the `slskd-mcp setup` CLI and client registration
 
 tests/
@@ -35,8 +35,8 @@ tests/
   clients/             each client against recorded fixtures
   integration/         filing with real beets, state with real SQLite, flow with fakes
   tools/               the MCP server driven in process
-  fakes/               in-memory adapters for the client and filing seams
-  fixtures/<service>/  recorded JSON responses, one folder per service
+  fakes/               in-memory adapters for the seams, and builders for domain test data
+  fixtures/<service>/  recorded JSON responses, one folder per service; `fixtures/load.py` reads them
 ```
 
 Add a new file inside an existing package before adding a package. A new package needs a row in **Packages** below.
@@ -105,11 +105,12 @@ A seam exists only where something actually varies:
 |---|---|---|
 | Each `clients.*` class | httpx against the service | `tests/fakes/` in-memory fake, plus fixture-backed tests of the real one |
 | `filing.Filer` | embedded beets | `tests/fakes/filer.py`, for `flow` tests |
+| `health.SlskdHealthPort` | `clients.slskd.Slskd` | `tests/fakes/slskd.py`, for tool tests of `check_setup` |
 | Clock (`domain.Clock`) | `domain.SystemClock`: `time.monotonic`, UTC now, `asyncio.sleep` | `tests/fakes/clock.py`, a settable clock whose `sleep` advances time, for the MusicBrainz queue, polling, stall thresholds and choice expiry |
 
 `state.Store` has one adapter: tests use a real SQLite file in a temporary folder. The filesystem is real too, in temporary folders.
 
-**Wiring:** `server.py` builds a `Services` object (config, clients, store, filer, clock) and hands it to `Flow`. `Services`, and the Protocols its clients satisfy (`SlskdPort`, `MusicBrainzPort`), are defined in `flow`, so the real clients and the fakes both fit without `flow` naming either. Nothing creates its own dependencies or reads a module-level global. When the config reloads, `Services` is rebuilt; the in-memory choice store lives on `Flow` and survives the rebuild.
+**Wiring:** `server.py` builds a `Services` object (config, clients, store, filer, clock) and hands `Flow` a function that returns the current one. `Services`, and the Protocols its clients satisfy (`SlskdPort`, `MusicBrainzPort`), are defined in `flow`, so the real clients and the fakes both fit without `flow` naming either. `health` defines its own Protocol (`SlskdHealthPort`) the same way, and `server.py` passes it the slskd client for the current config. Nothing creates its own dependencies or reads a module-level global. When the config reloads, `Services` is rebuilt; the in-memory choice store lives on `Flow` and survives the rebuild.
 
 ## Types
 
@@ -122,7 +123,7 @@ A seam exists only where something actually varies:
 
 ## Async
 
-- Tools, `flow` and the clients are `async` (FastMCP and httpx are async).
+- Tools, `flow` and the clients are `async` (the `mcp` SDK and httpx are async).
 - beets is synchronous: `filing` runs it through `anyio.to_thread.run_sync`, and its interface is async.
 - `state` is synchronous: local SQLite calls are short and are made directly.
 - The MusicBrainz queue is process-wide: one `MusicBrainz` instance per `Services`.
@@ -136,7 +137,7 @@ A seam exists only where something actually varies:
 ## Tests
 
 - **Test through the interface.** Each package is tested through what its `__init__.py` exports. A test that needs a private function is a sign the interface is the wrong shape.
-- **Fixtures:** recorded from a real service once, trimmed to what the test needs, with secrets and usernames replaced. Name each file after the case (`release-ok-computer.json`, `batch-partial-failure.json`).
+- **Fixtures:** recorded from a real service once, trimmed to what the test needs, with secrets and usernames replaced. Name each file after the case (`release-ok-computer.json`, `batch-partial-failure.json`). A state that can't be recorded yet, such as a failure nobody has seen, may be hand-written from the researched shape; record it when it comes up. While both kinds exist for a service, recordings carry a `recorded-` prefix.
 - **Fakes** implement the same interface as the real adapter and are shared from `tests/fakes/`; each test builds its scenario through the fake's setup methods.
 - `flow` tests: fake clients, fake filer, fake clock, real `Store`.
 - `filing` tests: real beets on small generated audio files in a temporary folder.

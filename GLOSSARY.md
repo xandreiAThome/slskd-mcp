@@ -30,7 +30,7 @@ _Avoid_: Result, match, source
 
 **Download**:
 One Release (or single Track) queued from one Candidate, followed from the moment it is queued until it is filed or fails.
-_Avoid_: Transfer (one file), job, batch
+_Avoid_: Transfer (one file), job, batch. "Batch" is kept only for slskd's own object, the files queued for one Download (`QueuedBatch`, `batch_id`).
 
 **Staging folder**:
 Where slskd puts completed downloads before they are tagged and filed.
