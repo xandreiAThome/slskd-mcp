@@ -18,6 +18,8 @@ PAGE_SIZE = 100
 
 _LOOKUP_INC = "artist-credits recordings media release-groups genres labels"
 _BROWSE_INC = "artist-credits media recordings"
+_NO_LABEL = "[no label]"
+"""MusicBrainz's special label for a self-release: not a label name for the tags."""
 
 
 class MusicBrainz:
@@ -119,16 +121,17 @@ class _WireArtist(_Wire):
 class _WireCredit(_Wire):
     name: str
     joinphrase: str = ""
-    artist: _WireArtist | None = None
+    artist: _WireArtist
 
 
 def _credit(credits: list[_WireCredit]) -> ArtistCredit | None:
-    artists = tuple(
-        CreditedArtist(c.artist.id, c.name, c.artist.sort_name, c.joinphrase)
-        for c in credits
-        if c.artist is not None
+    if not credits:
+        return None
+    return ArtistCredit(
+        tuple(
+            CreditedArtist(c.artist.id, c.name, c.artist.sort_name, c.joinphrase) for c in credits
+        )
     )
-    return ArtistCredit(artists) if artists and len(artists) == len(credits) else None
 
 
 class _WireTrack(_Wire):
@@ -170,10 +173,6 @@ class _WireTextRepresentation(_Wire):
     language: str | None = None
 
 
-NO_LABEL = "[no label]"
-"""MusicBrainz's special label for a self-release: not a label name for the tags."""
-
-
 class _WireRelease(_Wire):
     id: str
     title: str
@@ -212,25 +211,26 @@ class _WireRelease(_Wire):
         # Like beets' own MusicBrainz plugin: the first label and its catalogue number.
         first_label = self.label_info[0] if self.label_info else None
         label = first_label.label.name if first_label and first_label.label else None
+        credit = _credit(self.artist_credit)
         return Release(
             id=self.id,
             title=self.title,
-            artist="".join(c.name + c.joinphrase for c in self.artist_credit),
+            artist=credit.name if credit else "",
             date=self.date or None,
             country=self.country,
             release_group_id=group_id,
             medium_count=len(self.media),
             tracks=tracks,
             original_date=(group.first_release_date or None) if group else None,
-            credit=_credit(self.artist_credit),
-            label=label if label != NO_LABEL else None,
+            credit=credit,
+            label=label if label != _NO_LABEL else None,
             catalog_number=(first_label.catalog_number or None) if first_label else None,
             primary_type=group.primary_type if group else None,
             secondary_types=tuple(group.secondary_types) if group else (),
             status=self.status or None,
             barcode=self.barcode or None,
-            script=self.text_representation.script,
-            language=self.text_representation.language,
+            script=self.text_representation.script or None,
+            language=self.text_representation.language or None,
         )
 
 

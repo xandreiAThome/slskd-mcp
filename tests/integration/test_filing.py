@@ -215,13 +215,14 @@ GUEST = CreditedArtist("0a8e1e8f-0000-4000-8000-000000000001", "The Guest", "Gue
 
 
 def ok_computer_with_tag_fields() -> Release:
-    """OK Computer as a full lookup returns it, with a guest on the second Track."""
+    """OK Computer as a full lookup returns it, with a guest on the second Track and no
+    credit of its own on the third."""
     release = ok_computer()
     featured = ArtistCredit((replace(RADIOHEAD, joinphrase=" feat. "), GUEST))
     tracks = tuple(
         replace(
             t,
-            credit=featured if i == 1 else ArtistCredit((RADIOHEAD,)),
+            credit=(ArtistCredit((RADIOHEAD,)), featured, None)[i],
             media="CD",
         )
         for i, t in enumerate(release.tracks)
@@ -251,7 +252,7 @@ async def test_filed_files_carry_label_catalogue_number_artist_ids_sort_names_an
     outcome = await file(f.filer(), release, f.staged)
 
     assert isinstance(outcome, Filed)
-    first, second = (mediafile.MediaFile(p) for p in outcome.paths[:2])
+    first, second, third = (mediafile.MediaFile(p) for p in outcome.paths)
     assert (first.label, first.catalognum) == ("Parlophone", "NODATA 02")
     assert first.mb_albumartistid == RADIOHEAD.artist_id
     assert first.mb_artistid == RADIOHEAD.artist_id
@@ -264,6 +265,39 @@ async def test_filed_files_carry_label_catalogue_number_artist_ids_sort_names_an
     assert second.artist_sort == "Radiohead feat. Guest, The"
     assert second.mb_artistids == [RADIOHEAD.artist_id, GUEST.artist_id]
     assert second.albumartist == "Radiohead"
+    assert (third.mb_artistid, third.artist_sort) == (RADIOHEAD.artist_id, "Radiohead, The")
+
+
+async def test_a_release_whose_media_differ_is_tagged_media(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer(discs=2)
+    release = replace(
+        release,
+        tracks=tuple(replace(t, media="CD" if t.medium == 1 else None) for t in release.tracks),
+    )
+    stage_release(f.staged, release)
+
+    outcome = await file(f.filer(), release, f.staged)
+
+    assert isinstance(outcome, Filed)
+    assert mediafile.MediaFile(outcome.paths[0]).media == "Media"
+
+
+async def test_another_editions_label_catalogue_number_and_media_do_not_weaken_the_match(
+    tmp_path: Path,
+):
+    f = Folders(tmp_path)
+    release = ok_computer_with_tag_fields()
+    for path in stage_release(f.staged, release):
+        tags = mutagen.flac.FLAC(path)
+        tags["label"] = "Capitol Records"
+        tags["catalognumber"] = "CDP 7243 8 55229 2 5"
+        tags["media"] = '12" Vinyl'
+        tags.save()
+
+    outcome = await file(f.filer(), release, f.staged)
+
+    assert isinstance(outcome, Filed), "the Release is pinned by MBID; the edition is chosen"
 
 
 @pytest.mark.parametrize(
