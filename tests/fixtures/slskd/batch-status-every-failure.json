@@ -25,7 +25,7 @@
       "enqueuedAt": "2026-12-01T12:01:01Z",
       "startedAt": null,
       "endedAt": "2026-12-01T12:02:00Z",
-      "exception": "Remote connection closed",
+      "exception": "Transfer failed: Read error: Remote connection closed",
       "attempts": 0,
       "nextAttemptAt": null,
       "removed": false
@@ -67,7 +67,7 @@
       "enqueuedAt": "2026-12-01T12:01:01Z",
       "startedAt": null,
       "endedAt": "2026-12-01T12:02:00Z",
-      "exception": "Too many files",
+      "exception": "Transfer rejected: Too many files",
       "attempts": 0,
       "nextAttemptAt": null,
       "removed": false
@@ -88,7 +88,7 @@
       "enqueuedAt": "2026-12-01T12:01:01Z",
       "startedAt": null,
       "endedAt": "2026-12-01T12:02:00Z",
-      "exception": "Too many megabytes",
+      "exception": "Transfer rejected: Too many megabytes",
       "attempts": 0,
       "nextAttemptAt": null,
       "removed": false
@@ -109,7 +109,7 @@
       "enqueuedAt": "2026-12-01T12:01:01Z",
       "startedAt": null,
       "endedAt": "2026-12-01T12:02:00Z",
-      "exception": "Queue full",
+      "exception": "Transfer rejected: Queue full",
       "attempts": 0,
       "nextAttemptAt": null,
       "removed": false
@@ -130,7 +130,7 @@
       "enqueuedAt": "2026-12-01T12:01:01Z",
       "startedAt": null,
       "endedAt": "2026-12-01T12:02:00Z",
-      "exception": "File not shared.",
+      "exception": "Transfer rejected: File not shared.",
       "attempts": 0,
       "nextAttemptAt": null,
       "removed": false
@@ -151,7 +151,7 @@
       "enqueuedAt": "2026-12-01T12:01:01Z",
       "startedAt": null,
       "endedAt": "2026-12-01T12:02:00Z",
-      "exception": "Banned",
+      "exception": "Transfer rejected: Banned",
       "attempts": 0,
       "nextAttemptAt": null,
       "removed": false
@@ -172,7 +172,7 @@
       "enqueuedAt": "2026-12-01T12:01:01Z",
       "startedAt": null,
       "endedAt": "2026-12-01T12:02:00Z",
-      "exception": "Transfer aborted",
+      "exception": "Transfer aborted: the remote size of 30000001 does not match expected size 30000000",
       "attempts": 0,
       "nextAttemptAt": null,
       "removed": false
@@ -193,7 +193,7 @@
       "enqueuedAt": "2026-12-01T12:01:01Z",
       "startedAt": null,
       "endedAt": "2026-12-01T12:02:00Z",
-      "exception": "Operation cancelled",
+      "exception": "A task was canceled.",
       "attempts": 0,
       "nextAttemptAt": null,
       "removed": false

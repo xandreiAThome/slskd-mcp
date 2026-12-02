@@ -46,7 +46,7 @@
       "enqueuedAt": "2026-12-01T12:01:01Z",
       "startedAt": "2026-12-01T12:01:05Z",
       "endedAt": null,
-      "exception": "Remote connection closed",
+      "exception": "Transfer failed: Read error: Remote connection closed",
       "attempts": 0,
       "nextAttemptAt": null,
       "removed": false
@@ -67,7 +67,7 @@
       "enqueuedAt": "2026-12-01T12:01:01Z",
       "startedAt": null,
       "endedAt": null,
-      "exception": "File not shared.",
+      "exception": "Transfer rejected: File not shared.",
       "attempts": 0,
       "nextAttemptAt": null,
       "removed": false

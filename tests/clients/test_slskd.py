@@ -214,7 +214,7 @@ async def test_errored_transfers_carry_their_reason():
         TransferPhase.ERRORED,
         TransferPhase.REJECTED,
     ]
-    assert transfers[2].exception == "File not shared."
+    assert transfers[2].exception == "Transfer rejected: File not shared."
 
 
 @pytest.mark.parametrize(
