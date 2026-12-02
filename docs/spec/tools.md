@@ -18,14 +18,14 @@ Workflow-step tools: the server enforces the order of steps (MusicBrainz → gen
   - `flagged` (`missing-release`, with a Discogs link or a "search the web" hint);
   - `duplicate_stopped` (`same-release`);
   - `not_found` (the input isn't a MusicBrainz Release ID or URL, or MusicBrainz has no such Release; not a Flag);
-  - `queue_failed` (under `auto_download`, the uploader went offline before the batch was queued);
+  - `queue_failed` (under `auto_download`, the uploader went offline before the batch was queued). Interim: only until fallback lands (slice 6), after which the next Candidate is tried as in [downloads.md](downloads.md);
   - `error` (a service failed for this item only, with the service name; the other items still return).
 - A thin genre is an advisory Flag in the result (with the voting link), never a choice.
 - Several items with Candidate choices come back as **one combined table**: the recommended Candidate per Release, with Unavailables and near-misses listed below. The user confirms all at once or swaps rows. A single Release's full shortlist is only expanded on request.
 
 ### `choose(choice_id, value?, remember?)`
 
-Continues the flow wherever it stopped; may return another `needs_choice`. Besides the per-item results above, it can return `expired` (see the choice protocol) or `queue_failed` (the chosen uploader went offline). Choice kinds:
+Continues the flow wherever it stopped; may return another `needs_choice`. Besides the per-item results above, it can return `expired` (see the choice protocol) or `queue_failed` (the chosen uploader went offline; interim until fallback lands in slice 6, after which the flow falls back to a new Candidate as in [downloads.md](downloads.md)). Choice kinds:
 
 | Kind | Raised by |
 |---|---|
