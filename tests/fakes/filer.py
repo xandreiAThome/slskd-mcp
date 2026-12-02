@@ -6,6 +6,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+import anyio
+
 from slskd_mcp.domain import Release
 from slskd_mcp.errors import FilingFailed
 from slskd_mcp.filing import Filed, FiledFile, PathCollision, WeakMatch
@@ -30,6 +32,8 @@ class FakeFiler:
         self.collide_first = False
         self.stuck_in_staging = False
         """The staged files would not leave Staging (slskd owns it)."""
+        self.hold: anyio.Event | None = None
+        """When set, filing waits for this event, as a slow beets import would."""
 
     # --- Scenario setup -------------------------------------------------------------
 
@@ -46,6 +50,8 @@ class FakeFiler:
         self, release: Release, folder: Path, *, top_genre: str, genres: Sequence[str]
     ) -> Filed | WeakMatch:
         self.calls.append(FileCall(release, folder, top_genre, tuple(genres)))
+        if self.hold:
+            await self.hold.wait()
         if self._failure:
             raise FilingFailed(self._failure, leftovers=self._leftovers)
         if self._weak:

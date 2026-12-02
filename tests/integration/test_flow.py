@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+import anyio
 import pytest
 
 from slskd_mcp.config import Config, DownloadConfig, PathsConfig, SlskdConfig
@@ -10,6 +11,7 @@ from slskd_mcp.domain import QualityTier, Release, SharedFile, Track, TransferPh
 from slskd_mcp.errors import NotFound
 from slskd_mcp.flow import (
     ChoiceExpired,
+    DownloadReport,
     Flow,
     NeedsChoice,
     NotFoundItem,
@@ -347,6 +349,28 @@ async def test_a_filed_download_is_no_longer_followed(tmp_path: Path):
     assert await w.flow.check_downloads() == []
     with pytest.raises(NotFound):
         await w.flow.check_downloads(download_ids=[dl])
+
+
+async def test_overlapping_checks_file_a_download_once_and_both_see_it_filed(tmp_path: Path):
+    w = world(tmp_path)
+    await settled(w)
+    w.filer.hold = anyio.Event()
+    reports: list[DownloadReport] = []
+
+    async def check() -> None:
+        reports.extend(await w.flow.check_downloads())
+
+    async with anyio.create_task_group() as tg:
+        tg.start_soon(check)
+        tg.start_soon(check)
+        await anyio.wait_all_tasks_blocked()
+        w.filer.hold.set()
+
+    assert len(w.filer.calls) == 1
+    first, second = reports
+    assert first.state == second.state == "filed"
+    assert first.library_paths == second.library_paths
+    assert await w.flow.check_downloads() == []
 
 
 async def test_a_weak_match_is_flagged_and_held_in_staging(tmp_path: Path):

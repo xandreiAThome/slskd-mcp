@@ -7,6 +7,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+import anyio
+
 from slskd_mcp.domain import (
     Candidate,
     Download,
@@ -72,6 +74,10 @@ class Flow:
         self._services = services
         self._choices: dict[str, _PendingChoice] = {}
         self._downloads: dict[str, Download] = {}
+        self._filing = anyio.Lock()
+        self._settled_reports: dict[str, DownloadReport] = {}
+        """The final report of each Download no longer followed, for a call that overlapped
+        the one that settled it. Until state.db, kept for the life of the process."""
 
     # --- request_release -----------------------------------------------------------
 
@@ -245,6 +251,20 @@ class Flow:
     # --- Tag and file --------------------------------------------------------------
 
     async def _file(self, s: Services, d: Download, folder: Path) -> DownloadReport:
+        """File `d` once, even when overlapping `check_downloads` calls both find it settled.
+
+        beets files one Release at a time anyway; holding the lock across the whole step means
+        a second caller sees the first one's outcome instead of an emptied Staging folder.
+        """
+        async with self._filing:
+            if (done := self._settled_reports.get(d.id)) is not None:
+                return done
+            report = await self._file_unlocked(s, d, folder)
+            if d.id not in self._downloads:
+                self._settled_reports[d.id] = report
+            return report
+
+    async def _file_unlocked(self, s: Services, d: Download, folder: Path) -> DownloadReport:
         try:
             outcome = await s.filer.file(d.release, folder, top_genre=d.top_genre, genres=d.genres)
         except FilingFailed as e:
