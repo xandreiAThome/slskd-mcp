@@ -1,4 +1,5 @@
-"""What Flow needs from outside: config, the clients, the Filer and a clock, built by server.py."""
+"""What Flow needs from outside: config, the clients, the Filer, a clock and the Store, built by
+server.py."""
 
 from __future__ import annotations
 
@@ -9,6 +10,7 @@ from typing import Protocol
 from slskd_mcp.config import Config
 from slskd_mcp.domain import Clock, QueuedBatch, Release, SharedFile, TransferStatus, UserResponse
 from slskd_mcp.filing import Filed, ToFile, WeakMatch
+from slskd_mcp.state import Store
 
 
 class SlskdPort(Protocol):
@@ -35,3 +37,4 @@ class Services:
     musicbrainz: MusicBrainzPort
     filer: FilerPort
     clock: Clock
+    store: Store

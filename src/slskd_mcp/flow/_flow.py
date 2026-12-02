@@ -83,17 +83,20 @@ class _PendingChoice:
 
 
 class Flow:
-    """Holds the in-memory choices and Downloads; they survive a rebuild of Services."""
+    """Holds the in-memory choices, which survive a rebuild of Services. Downloads are saved
+    in state.db, so they survive a restart too."""
 
     def __init__(self, services: Callable[[], Services]) -> None:
         self._services = services
         self._choices: dict[str, _PendingChoice] = {}
-        self._downloads: dict[str, Download] = {}
         self._filing = anyio.Lock()
         self._retrying = anyio.Lock()
+        self._checks_underway = 0
+        """check_downloads calls underway."""
         self._settled_reports: dict[str, DownloadReport] = {}
-        """The final report of each Download no longer followed, for a call that overlapped
-        the one that settled it. Until state.db, kept for the life of the process."""
+        """The final report of each Download no longer followed, for a check that overlapped
+        the one that settled it. Only overlapping checks can need one, so it is emptied when
+        no check is underway."""
         self._unmoved: dict[str, tuple[FileFailure, ...]] = {}
         """By batch ID: the Succeeded files of a settled batch found missing from Staging after
         the brief re-check. A settled batch doesn't change, so the re-check runs once."""
@@ -197,12 +200,12 @@ class Flow:
             queued_at=s.clock.now(),
             top_genre=PLACEHOLDER_TOP_GENRE,
         )
-        self._downloads[download.id] = download
+        s.store.save_download(download)
         return Queued(download)
 
     def _staging_subfolder(self, s: Services, release: Release) -> str:
         base = _safe_folder_name(release.display_name)
-        taken = {d.staging_subfolder for d in self._downloads.values()}
+        taken = s.store.staging_subfolders()
         name, n = base, 1
         while name in taken or (s.config.staging / name).exists():
             n += 1
@@ -215,18 +218,30 @@ class Flow:
         self, wait_seconds: float = 0, download_ids: Sequence[str] | None = None
     ) -> list[DownloadReport]:
         s = self._services()
+        self._checks_underway += 1
+        try:
+            return await self._check_downloads(s, wait_seconds, download_ids)
+        finally:
+            self._checks_underway -= 1
+            if not self._checks_underway:
+                self._settled_reports.clear()
+
+    async def _check_downloads(
+        self, s: Services, wait_seconds: float, download_ids: Sequence[str] | None
+    ) -> list[DownloadReport]:
         if download_ids is None:
-            downloads = list(self._downloads.values())
+            downloads = s.store.downloads()
         else:
-            unknown = [i for i in download_ids if i not in self._downloads]
+            found = {i: s.store.download(i) for i in download_ids}
+            unknown = [i for i, d in found.items() if d is None]
             if unknown:
                 raise NotFound(f"no Download with ID {', '.join(unknown)}")
-            downloads = [self._downloads[i] for i in download_ids]
+            downloads = [d for d in found.values() if d is not None]
 
         deadline = s.clock.monotonic() + min(max(wait_seconds, 0), MAX_WAIT)
         while True:
             # A retry replaces a Download with one following the new batch.
-            downloads = [self._downloads.get(d.id, d) for d in downloads]
+            downloads = [s.store.download(d.id) or d for d in downloads]
             reports = [await self._report(s, d) for d in downloads]
             settled = any(r.state not in UNDERWAY for r in reports)
             remaining = deadline - s.clock.monotonic()
@@ -299,8 +314,13 @@ class Flow:
         shares the outcome of the first.
         """
         async with self._retrying:
-            followed = self._downloads.get(d.id)
-            if followed is d:
+            followed = s.store.download(d.id)
+            # The same batch and retry count: no other check has retried or used it up yet.
+            # Compared field by field, since `followed` was read back from state.db.
+            if followed is not None and (followed.batch_id, followed.retries) == (
+                d.batch_id,
+                d.retries,
+            ):
                 return await self._requeue_failed(s, d, latest)
             if followed is not None and followed.batch_id != d.batch_id:
                 return _Requeued(followed)
@@ -315,7 +335,7 @@ class Flow:
         files = [f for f in d.candidate.files if f.filename in failed]
         batch = await _queue_files(s, d.candidate, files, d.staging_subfolder)
         if isinstance(batch, QueueFailed):
-            self._downloads[d.id] = replace(d, retries=d.retries + 1)
+            s.store.save_download(replace(d, retries=d.retries + 1))
             return _UploaderUnreachable()
         requeued = replace(
             d,
@@ -324,7 +344,7 @@ class Flow:
             retries=d.retries + 1,
             arrived=(*d.arrived, *(t for t in latest if t.is_succeeded)),
         )
-        self._downloads[d.id] = requeued
+        s.store.save_download(requeued)
         return _Requeued(requeued)
 
     # --- Tag and file --------------------------------------------------------------
@@ -339,7 +359,7 @@ class Flow:
             if (done := self._settled_reports.get(d.id)) is not None:
                 return done
             report = await self._file_unlocked(s, d, folder)
-            if d.id not in self._downloads:
+            if s.store.download(d.id) is None:
                 self._settled_reports[d.id] = report
             return report
 
@@ -351,9 +371,9 @@ class Flow:
         except FilingFailed as e:
             if not e.leftovers:
                 return _settled(d, folder, "filing_failed", detail=str(e))
-            # Filing again would collide with the leftovers. Until state.db, the Download is
-            # reported once, like a weak match; its files are still in Staging.
-            del self._downloads[d.id]
+            # Filing again would collide with the leftovers, so the Download is reported once,
+            # like a weak match; its files are still in Staging.
+            s.store.delete_download(d.id)
             stuck = ", ".join(str(p) for p in e.leftovers)
             return _settled(
                 d,
@@ -362,8 +382,9 @@ class Flow:
                 detail=f"{e}. Not tried again: the undo left {stuck} in the Library; "
                 "remove them by hand, then re-request the Release",
             )
-        # Saving a weak match as a Flag comes with state.db; until then it is reported once.
-        del self._downloads[d.id]
+        # Its record is deleted once filed. Saving a weak match as a Flag comes with the Flag
+        # table (#44); until then it is reported once.
+        s.store.delete_download(d.id)
         match outcome:
             case WeakMatch():
                 return _settled(d, folder, "flagged", flag="weak-match", detail=outcome.reason)

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import anyio
@@ -21,6 +21,7 @@ from slskd_mcp.flow import (
     Services,
     Unavailable,
 )
+from slskd_mcp.state import Store
 from tests.fakes.clock import FakeClock
 from tests.fakes.filer import FakeFiler
 from tests.fakes.musicbrainz import FakeMusicBrainz
@@ -38,10 +39,18 @@ class World:
     clock: FakeClock
     downloads: Path
     filer: FakeFiler
+    services: Services
 
     @property
     def staging(self) -> Path:
         return self.downloads / "slskd-mcp"
+
+    def restart(self) -> None:
+        """A new server process: a fresh Flow on the same state.db; slskd keeps running."""
+        self.services.store.close()
+        services = replace(self.services, store=Store.open(self.services.config.state_db))
+        self.services = services
+        self.flow = Flow(lambda: services)
 
 
 def world(
@@ -62,6 +71,7 @@ def world(
     config = Config(
         auto_download=auto_download,
         slskd=SlskdConfig(url="http://slskd", api_key="k"),
+        data_dir=str(tmp_path / "data"),
         paths=PathsConfig(slskd_downloads=str(downloads), library=str(filer.library)),
         download=DownloadConfig(
             quality=quality,
@@ -69,8 +79,15 @@ def world(
             retry_failed_files=retry_failed_files,
         ),
     )
-    services = Services(config=config, slskd=slskd, musicbrainz=mb, filer=filer, clock=clock)
-    return World(Flow(lambda: services), slskd, mb, clock, downloads, filer)
+    services = Services(
+        config=config,
+        slskd=slskd,
+        musicbrainz=mb,
+        filer=filer,
+        clock=clock,
+        store=Store.open(config.state_db),
+    )
+    return World(Flow(lambda: services), slskd, mb, clock, downloads, filer, services)
 
 
 def share_flac(
@@ -354,6 +371,52 @@ async def test_a_filed_download_is_no_longer_followed(tmp_path: Path):
     assert await w.flow.check_downloads() == []
     with pytest.raises(NotFound):
         await w.flow.check_downloads(download_ids=[dl])
+
+
+async def test_a_download_is_followed_after_a_restart(tmp_path: Path):
+    w = world(tmp_path)
+    dl = await queued(w)
+    [batch] = w.slskd.queued
+    w.restart()
+    w.slskd.complete(batch)
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.download.id == dl
+    assert report.state == "filed"
+    assert w.filer.calls[0].release.id == US
+
+
+async def test_a_retried_download_is_followed_after_a_restart(tmp_path: Path):
+    w = world(tmp_path)
+    dl = await failed_once(w, TransferPhase.ERRORED, "Remote connection closed")
+    [retrying] = await w.flow.check_downloads()
+    assert retrying.state == "retrying"
+    w.restart()
+    w.slskd.complete(retrying.download.batch_id)
+
+    [report] = await w.flow.check_downloads(download_ids=[dl])
+
+    assert report.state == "filed"
+    assert len(w.filer.calls) == 1
+
+
+async def test_a_restart_keeps_two_downloads_of_one_release_in_separate_folders(
+    tmp_path: Path,
+):
+    w = world(tmp_path)
+    share_flac(w, "u")
+    share_flac(w, "v")
+    choice = await request_choice(w)
+    first = await w.flow.choose(choice.choices[0].choice_id)
+    w.restart()
+
+    again = await request_choice(w)
+    second = await w.flow.choose(again.choices[0].choice_id)
+
+    assert isinstance(first, Queued)
+    assert isinstance(second, Queued)
+    assert first.download.staging_subfolder != second.download.staging_subfolder
 
 
 async def test_overlapping_checks_file_a_download_once_and_both_see_it_filed(tmp_path: Path):

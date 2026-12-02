@@ -8,7 +8,9 @@ from slskd_mcp.clients.slskd import Access
 from slskd_mcp.config import Config, PathsConfig, SlskdConfig
 from slskd_mcp.errors import AuthRejected, ConfigError, ServiceUnavailable
 from slskd_mcp.health import Check, check_setup
+from slskd_mcp.state import Store
 from tests.fakes.clock import FakeClock
+from tests.fakes.migrations import add_revision, copy_of_migrations
 from tests.fakes.slskd import FakeSlskd
 
 pytestmark = pytest.mark.anyio
@@ -18,6 +20,7 @@ def setup(tmp_path: Path) -> tuple[Config, FakeSlskd]:
     downloads = tmp_path / "downloads"
     downloads.mkdir()
     config = Config(
+        data_dir=str(tmp_path / "data"),
         slskd=SlskdConfig(url="http://slskd", api_key="secret"),
         paths=PathsConfig(slskd_downloads=str(downloads), library=str(tmp_path / "library")),
     )
@@ -35,6 +38,8 @@ async def test_a_working_setup_passes_every_check(tmp_path: Path):
 
     assert {n: c.status for n, c in checks.items()} == {
         "config": "ok",
+        "data.folder": "ok",
+        "data.state_db": "ok",
         "slskd.api_key": "ok",
         "slskd.reachable": "ok",
         "slskd.key_role": "ok",
@@ -145,3 +150,65 @@ async def test_no_check_echoes_the_secret(tmp_path: Path):
     checks = await check_setup(config, lambda _: slskd)
 
     assert all("secret" not in f"{c.reason} {c.fix}" for c in checks)
+
+
+async def test_a_state_db_from_a_newer_build_fails(tmp_path: Path):
+    config, slskd = setup(tmp_path)
+    newer = copy_of_migrations(tmp_path)
+    add_revision(newer, "ffff00000009")
+    Store.open(config.state_db, migrations=newer).close()
+
+    checks = by_name(await check_setup(config, lambda _: slskd))
+
+    state = checks["data.state_db"]
+    assert state.status == "fail"
+    assert state.reason == (
+        "state.db was written by a newer slskd-mcp (revision ffff00000009); "
+        "upgrade, or restore a backup"
+    )
+    assert checks["slskd.probe_file"].status == "ok", "the other checks still run"
+
+
+async def test_no_state_db_yet_is_fine_and_is_not_created(tmp_path: Path):
+    config, slskd = setup(tmp_path)
+
+    checks = by_name(await check_setup(config, lambda _: slskd))
+
+    assert checks["data.state_db"].status == "ok"
+    assert not config.state_db.exists(), "check_setup is read-only"
+
+
+async def test_a_state_db_that_isnt_a_database_fails(tmp_path: Path):
+    config, slskd = setup(tmp_path)
+    config.data_folder.mkdir()
+    config.state_db.write_bytes(b"not a database, just some bytes" * 100)
+
+    checks = by_name(await check_setup(config, lambda _: slskd))
+
+    state = checks["data.state_db"]
+    assert state.status == "fail"
+    assert "can't be opened" in state.reason
+    assert state.fix is not None and "state.db.bak-" in state.fix
+
+
+async def test_a_missing_data_folder_is_created(tmp_path: Path):
+    config, slskd = setup(tmp_path)
+
+    checks = by_name(await check_setup(config, lambda _: slskd))
+
+    assert checks["data.folder"].status == "ok"
+    assert config.data_folder.is_dir()
+    assert list(config.data_folder.iterdir()) == [], "the write test leaves nothing behind"
+
+
+async def test_a_data_folder_that_cant_be_written_fails(tmp_path: Path):
+    config, slskd = setup(tmp_path)
+    config.data_folder.write_text("a file where the data folder should be")
+
+    checks = by_name(await check_setup(config, lambda _: slskd))
+
+    folder = checks["data.folder"]
+    assert folder.status == "fail"
+    assert str(config.data_folder) in folder.reason
+    assert folder.fix is not None and "data_dir" in folder.fix
+    assert checks["slskd.probe_file"].status == "ok", "the other checks still run"

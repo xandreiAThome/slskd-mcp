@@ -53,7 +53,7 @@ The project is managed with **uv**. Run every tool through it, so the locked env
 | Types | `uv run pyright` |
 | Lint and format | `uv run ruff check --fix` and `uv run ruff format` |
 | Dependency direction | `uv run lint-imports` |
-| New migration | `uv run alembic revision --autogenerate -m "<what>"` |
+| New migration | `uv run alembic revision --autogenerate -m "<what>"` (compares the models with a scratch `dev-state.db`: run `uv run alembic upgrade head` first) |
 | Run the server | `uv run slskd-mcp` |
 
 Commit `uv.lock` with every dependency change.
@@ -73,7 +73,7 @@ Each package presents one small interface from its `__init__.py`. Everything els
 | `genres` | `decide(release_group, sources, mapping) -> GenreDecision`, `is_thin(...)` | normalisation, vote summing, source order, learned mappings |
 | `duplicates` | `check(release, release_group, track?) -> list[Duplicate]` | fast / portable / name-only paths, `downloading` and `held` from state |
 | `filing` | `Filer.create(data_dir, library, layout, …)`, `Filer.file(ToFile(release=…, folder=…, top_genre=…, genres=…)) -> Filed \| WeakMatch` (`Filed` lists `FiledFile`s and `PathCollision`s), `paths_config(layout, custom_format=None)`; later `.retag_genre`, `.preview` | beets config generation and its process-wide state, `ImportSession` subclass, `Library`/`Album` subclasses that keep existing cover art, the in-process metadata source, Layout compilation, the `beets.version` backup |
-| `state` | `Store` with methods per record (Download, Flag, Unavailable, GenreOverride) | SQLAlchemy models and sessions, Alembic, relative staging paths |
+| `state` | `Store.open(db, migrations=MIGRATIONS) -> Store` (migrates; raises `StateTooNew`, or `ConfigError` when it can't be opened), `.close()`, methods per record: `.save_download`, `.download`, `.downloads`, `.staging_subfolders`, `.delete_download` (later Flag, Unavailable, GenreOverride); `check_openable(db, migrations=MIGRATIONS)` for `check_setup` (read-only, raises the same); `MIGRATIONS`, the Alembic script folder that tests copy to stand in for another build | SQLAlchemy models and sessions, Alembic and the backup before a migration, JSON columns for nested domain types |
 | `flow` | `Flow.request`, `.choose`, `.check_downloads`, `.manage_download`, `.list_pending`, `.manage_pending` | step order, the choice store, retry/fallback/stall rules, clearing rules |
 
 The interfaces above are a starting point. Change one when a ticket needs it, keeping it small, and update this table in the same commit.
@@ -112,7 +112,7 @@ A seam exists only where something actually varies:
 
 `state.Store` has one adapter: tests use a real SQLite file in a temporary folder. The filesystem is real too, in temporary folders.
 
-**Wiring:** `server.py` builds a `Services` object (config, clients, store, filer, clock) and hands `Flow` a function that returns the current one. `Services`, and the Protocols its dependencies satisfy (`SlskdPort`, `MusicBrainzPort`, `FilerPort`), are defined in `flow`, so the real clients and the fakes both fit without `flow` naming either. `health` defines its own Protocol (`SlskdHealthPort`) the same way, and `server.py` passes it the slskd client for the current config. Nothing creates its own dependencies or reads a module-level global. When the config reloads, `Services` is rebuilt; the in-memory choice store lives on `Flow` and survives the rebuild.
+**Wiring:** `server.py` builds a `Services` object (config, clients, store, filer, clock) and hands `Flow` a function that returns the current one. `Services`, and the Protocols its dependencies satisfy (`SlskdPort`, `MusicBrainzPort`, `FilerPort`), are defined in `flow`, so the real clients and the fakes both fit without `flow` naming either. `health` defines its own Protocol (`SlskdHealthPort`) the same way, and `server.py` passes it the slskd client for the current config. Nothing creates its own dependencies or reads a module-level global. When the config reloads, `Services` is rebuilt; the in-memory choice store lives on `Flow` and survives the rebuild. Downloads live in `state.db`, so they survive a restart too. `server.py` keeps one `Store` per `state.db` path, and `__main__` opens it before serving (`App.start`), so a pending migration runs at start and a newer `state.db` stops the server before anything writes to the data folder. `App.close` closes the Stores at shutdown.
 
 ## Types
 

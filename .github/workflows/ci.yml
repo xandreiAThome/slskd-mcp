@@ -24,3 +24,13 @@ jobs:
         run: uv run lint-imports
       - name: Tests
         run: uv run pytest
+      - name: Alembic check
+        # Upgrade from empty, then from the previous revision; the models must match the
+        # migrations after each. tests/integration/test_state_migrations.py walks every revision.
+        run: |
+          url="sqlite:///$RUNNER_TEMP/state.db"
+          uv run alembic -x url="$url" upgrade head
+          uv run alembic -x url="$url" check
+          uv run alembic -x url="$url" downgrade -1
+          uv run alembic -x url="$url" upgrade head
+          uv run alembic -x url="$url" check

@@ -5,6 +5,7 @@ The only module that imports `mcp`, and the only place errors become the shared 
 
 from __future__ import annotations
 
+import contextlib
 import json
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -47,6 +48,7 @@ from slskd_mcp.flow import (
     Services,
     Unavailable,
 )
+from slskd_mcp.state import Store
 
 INSTRUCTIONS = """\
 slskd-mcp finds Releases on Soulseek (through slskd), downloads them into a Staging folder, then \
@@ -75,7 +77,7 @@ check_setup diagnoses the setup and works even when the config is broken.
 class App:
     """Loads config on each call and rebuilds Services only when it changed.
 
-    The Flow (with its choices and Downloads) outlives any rebuild.
+    The Flow (with its choices) outlives any rebuild; Downloads live in state.db.
     """
 
     def __init__(
@@ -83,8 +85,10 @@ class App:
         load_config: Callable[[], Config | ConfigError],
         build_services: Callable[[Config], Services],
         health_slskd: Callable[[Config], health.SlskdHealthPort],
+        close: Callable[[], None] = lambda: None,
     ) -> None:
         self._load_config = load_config
+        self._close = close
         self._build_services = build_services
         self.health_slskd = health_slskd
         self._services: Services | None = None
@@ -102,6 +106,19 @@ class App:
             self._services = self._build_services(loaded)
         return loaded
 
+    def start(self) -> None:
+        """Open state.db at server start, applying any pending migration.
+
+        Raises StateTooNew when a newer slskd-mcp wrote it. A broken config doesn't stop the
+        server: check_setup reports it, and each other tool returns it as an error.
+        """
+        with contextlib.suppress(ConfigError):
+            self.refresh()
+
+    def close(self) -> None:
+        """Release what start and the tool calls opened (the Stores), at shutdown."""
+        self._close()
+
     def services(self) -> Services:
         if self._services is None:
             self.refresh()
@@ -115,6 +132,7 @@ def create_app(config_path: Path) -> App:
     # MusicBrainz queue stays process-wide.
     slskd_clients: dict[tuple[str, str], Slskd] = {}
     musicbrainz_clients: dict[str, MusicBrainz] = {}
+    stores: dict[Path, Store] = {}
 
     def slskd_for(config: Config) -> Slskd:
         key = (config.slskd.url, config.slskd.api_key)
@@ -128,7 +146,15 @@ def create_app(config_path: Path) -> App:
             musicbrainz_clients[contact] = MusicBrainz.create(contact=contact, clock=clock)
         return musicbrainz_clients[contact]
 
+    def store_for(config: Config) -> Store:
+        if config.state_db not in stores:
+            stores[config.state_db] = Store.open(config.state_db)
+        return stores[config.state_db]
+
     def build_services(config: Config) -> Services:
+        # state.db first: a newer one must stop the server before anything writes to the data
+        # folder.
+        store = store_for(config)
         # A new Filer on every config load regenerates the private beets config.
         filer = Filer.create(
             data_dir=config.data_folder,
@@ -143,9 +169,15 @@ def create_app(config_path: Path) -> App:
             musicbrainz=musicbrainz_for(config),
             filer=filer,
             clock=clock,
+            store=store,
         )
 
-    return App(lambda: config_module.load(config_path), build_services, slskd_for)
+    def close() -> None:
+        for store in stores.values():
+            store.close()
+        stores.clear()
+
+    return App(lambda: config_module.load(config_path), build_services, slskd_for, close)
 
 
 # --- Output models ---------------------------------------------------------------

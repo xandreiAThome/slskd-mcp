@@ -7,12 +7,14 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "alembic>=1.20.1",
     "anyio>=4.16.0",
     "beets==2.14.*",
     "httpx>=0.29.0",
     "mcp>=2.3.0",
     "platformdirs>=4.14.9",
     "pydantic>=2.14.4",
+    "sqlalchemy>=2.1.9",
 ]
 
 [project.scripts]
@@ -62,7 +64,7 @@ layers = [
     "slskd_mcp.__main__ : slskd_mcp.server : (slskd_mcp.setup) : slskd_mcp.health",
     "slskd_mcp.flow",
     "(slskd_mcp.duplicates)",
-    "slskd_mcp.ranking | (slskd_mcp.genres) | slskd_mcp.filing | (slskd_mcp.state) | slskd_mcp.clients | slskd_mcp.config",
+    "slskd_mcp.ranking | (slskd_mcp.genres) | slskd_mcp.filing | slskd_mcp.state | slskd_mcp.clients | slskd_mcp.config",
     "slskd_mcp.domain | slskd_mcp.errors | slskd_mcp.ids",
 ]
 
@@ -76,6 +78,7 @@ source_modules = [
     "slskd_mcp.flow",
     "slskd_mcp.ranking",
     "slskd_mcp.filing",
+    "slskd_mcp.state",
     "slskd_mcp.config",
     "slskd_mcp.domain",
     "slskd_mcp.errors",
@@ -93,6 +96,7 @@ source_modules = [
     "slskd_mcp.flow",
     "slskd_mcp.ranking",
     "slskd_mcp.filing",
+    "slskd_mcp.state",
     "slskd_mcp.clients",
     "slskd_mcp.config",
     "slskd_mcp.domain",
@@ -111,6 +115,7 @@ source_modules = [
     "slskd_mcp.health",
     "slskd_mcp.flow",
     "slskd_mcp.ranking",
+    "slskd_mcp.state",
     "slskd_mcp.clients",
     "slskd_mcp.config",
     "slskd_mcp.domain",
@@ -121,13 +126,50 @@ forbidden_modules = ["beets", "beetsplug", "mediafile", "confuse"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
+name = "Only state imports sqlalchemy or alembic"
+type = "forbidden"
+source_modules = [
+    "slskd_mcp.__main__",
+    "slskd_mcp.server",
+    "slskd_mcp.health",
+    "slskd_mcp.flow",
+    "slskd_mcp.ranking",
+    "slskd_mcp.filing",
+    "slskd_mcp.clients",
+    "slskd_mcp.config",
+    "slskd_mcp.domain",
+    "slskd_mcp.errors",
+    "slskd_mcp.ids",
+]
+forbidden_modules = ["sqlalchemy", "alembic"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
 name = "ranking is pure: no config, clients or third-party packages"
 type = "forbidden"
 source_modules = ["slskd_mcp.ranking"]
-forbidden_modules = ["httpx", "mcp", "mcp_types", "pydantic", "anyio", "platformdirs"]
+forbidden_modules = [
+    "httpx",
+    "mcp",
+    "mcp_types",
+    "pydantic",
+    "anyio",
+    "platformdirs",
+    "sqlalchemy",
+    "alembic",
+]
 
 [[tool.importlinter.contracts]]
 name = "domain, errors and ids import only the standard library"
 type = "forbidden"
 source_modules = ["slskd_mcp.domain", "slskd_mcp.errors", "slskd_mcp.ids"]
-forbidden_modules = ["httpx", "mcp", "mcp_types", "pydantic", "anyio", "platformdirs"]
+forbidden_modules = [
+    "httpx",
+    "mcp",
+    "mcp_types",
+    "pydantic",
+    "anyio",
+    "platformdirs",
+    "sqlalchemy",
+    "alembic",
+]

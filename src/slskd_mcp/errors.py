@@ -49,3 +49,14 @@ class FilingFailed(SlskdMcpError):
     def __init__(self, message: str, *, leftovers: tuple[Path, ...] = ()) -> None:
         super().__init__(message)
         self.leftovers = leftovers
+
+
+class StateTooNew(SlskdMcpError):
+    """state.db is at an Alembic revision this build doesn't know: a newer slskd-mcp wrote it."""
+
+    def __init__(self, revision: str) -> None:
+        super().__init__(
+            f"state.db was written by a newer slskd-mcp (revision {revision}); "
+            "upgrade, or restore a backup"
+        )
+        self.revision = revision

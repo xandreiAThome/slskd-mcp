@@ -1,4 +1,6 @@
-"""`check_setup`: read-only checks that work even with a broken config. slskd only, for now."""
+"""`check_setup`: checks that work even with a broken config. The data folder and slskd, for now.
+
+They change nothing but the data folder, created if missing, and probe files they delete."""
 
 from __future__ import annotations
 
@@ -9,7 +11,8 @@ from typing import Literal, Protocol
 
 from slskd_mcp.clients.slskd import Access
 from slskd_mcp.config import Config
-from slskd_mcp.errors import AuthRejected, ConfigError, ServiceUnavailable
+from slskd_mcp.errors import AuthRejected, ConfigError, ServiceUnavailable, StateTooNew
+from slskd_mcp.state import check_openable
 
 Status = Literal["ok", "warn", "fail"]
 
@@ -40,10 +43,50 @@ async def check_setup(
                 "fix the config file, or run `slskd-mcp setup`",
             )
         ]
-    checks = [Check("config", "ok", "loaded")]
+    checks = [Check("config", "ok", "loaded"), _check_data_folder(config), _check_state_db(config)]
     checks.append(Check("slskd.api_key", "ok", "set"))
     checks.extend(await _check_slskd(config, slskd(config)))
     return checks
+
+
+def _check_data_folder(config: Config) -> Check:
+    """Create the data folder if missing, and write and delete a file in it."""
+    folder = config.data_folder
+    probe = folder / f".slskd-mcp-write-test-{secrets.token_hex(6)}"
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        probe.write_text("slskd-mcp write test\n")
+        probe.unlink()
+    except OSError as e:
+        return Check(
+            "data.folder",
+            "fail",
+            f"can't write to the data folder {folder}: {e.strerror or e}",
+            "set data_dir to a writable folder",
+        )
+    return Check("data.folder", "ok", f"{folder} is writable")
+
+
+def _check_state_db(config: Config) -> Check:
+    try:
+        check_openable(config.state_db)
+    except StateTooNew as e:
+        return Check(
+            "data.state_db",
+            "fail",
+            str(e),
+            f"upgrade slskd-mcp, or restore a state.db.bak-* backup in {config.data_folder}",
+        )
+    except ConfigError as e:
+        return Check(
+            "data.state_db",
+            "fail",
+            e.problem,
+            f"restore a state.db.bak-* backup in {config.data_folder}, or move state.db aside",
+        )
+    if not config.state_db.exists():
+        return Check("data.state_db", "ok", f"{config.state_db}: created when the server starts")
+    return Check("data.state_db", "ok", f"{config.state_db}: at a revision this build knows")
 
 
 async def _check_slskd(config: Config, slskd: SlskdHealthPort) -> list[Check]:
