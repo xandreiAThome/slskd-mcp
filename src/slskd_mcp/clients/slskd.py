@@ -273,14 +273,26 @@ class _WireTransfer(_Wire):
     exception: str | None = None
 
     def to_domain(self) -> TransferStatus:
+        phase = _phase(self.state)
         return TransferStatus(
             filename=self.filename,
             size=self.size,
-            phase=_phase(self.state),
+            phase=phase,
             bytes_transferred=self.bytes_transferred,
             average_speed=self.average_speed,
             exception=self.exception,
+            queue_full=phase is TransferPhase.REJECTED and _is_queue_full(self.exception),
         )
+
+
+_QUEUE_FULL_REASONS = ("too many files", "too many megabytes", "queue full", "queue is full")
+"""Rejection reasons Soulseek clients give when the uploader's queue limit is reached
+(hand-written from the protocol's conventions; verify.md #6 asks for a real capture)."""
+
+
+def _is_queue_full(exception: str | None) -> bool:
+    text = (exception or "").lower()
+    return any(reason in text for reason in _QUEUE_FULL_REASONS)
 
 
 _FINAL = {

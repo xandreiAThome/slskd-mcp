@@ -289,6 +289,8 @@ class TransferStatus:
     bytes_transferred: int
     average_speed: float
     exception: str | None
+    queue_full: bool = False
+    """A `REJECTED` transfer the uploader turned down only because their queue was full."""
 
     @property
     def is_completed(self) -> bool:

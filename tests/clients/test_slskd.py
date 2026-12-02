@@ -217,6 +217,38 @@ async def test_errored_transfers_carry_their_reason():
     assert transfers[2].exception == "File not shared."
 
 
+@pytest.mark.parametrize(
+    ("basename", "phase", "queue_full"),
+    [
+        ("01 - Airbag.flac", TransferPhase.ERRORED, False),
+        ("02 - Paranoid Android.flac", TransferPhase.TIMED_OUT, False),
+        ("03 - Subterranean Homesick Alien.flac", TransferPhase.REJECTED, True),
+        ("04 - Exit Music (For a Film).flac", TransferPhase.REJECTED, True),
+        ("05 - Let Down.flac", TransferPhase.REJECTED, True),
+        ("06 - Karma Police.flac", TransferPhase.REJECTED, False),
+        ("07 - Fitter Happier.flac", TransferPhase.REJECTED, False),
+        ("08 - Electioneering.flac", TransferPhase.ABORTED, False),
+        ("09 - Climbing Up the Walls.flac", TransferPhase.CANCELLED, False),
+    ],
+)
+async def test_a_rejection_for_a_full_queue_is_told_apart(
+    basename: str, phase: TransferPhase, queue_full: bool
+):
+    server = Server(
+        {
+            "GET /api/v0/transfers/downloads/batches/*": [
+                (200, fixture("slskd", "batch-status-every-failure"))
+            ]
+        }
+    )
+
+    transfers = await slskd(server).batch_status(BATCH) or []
+
+    [transfer] = [t for t in transfers if t.filename.endswith("\\" + basename)]
+    assert transfer.phase is phase
+    assert transfer.queue_full is queue_full
+
+
 async def test_a_rejected_key_is_auth_rejected():
     server = Server({"POST /api/v0/searches": [(401, {})]})
 
