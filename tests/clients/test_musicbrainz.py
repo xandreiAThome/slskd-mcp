@@ -217,7 +217,8 @@ async def test_each_browsed_edition_carries_its_label_and_its_release_groups_fir
     assert {r.status for r in releases} == {"Official"}
 
 
-async def test_never_more_than_one_request_per_second():
+async def test_requests_are_spaced_a_little_over_a_second_apart():
+    # Live, a 1.0 s spacing drew a 503 on over a third of requests.
     clock = FakeClock()
     body = fixture("musicbrainz", "release-ok-computer-us")
     server = Server(clock, {f"/ws/2/release/{US}": [(200, body)] * 4})
@@ -228,7 +229,7 @@ async def test_never_more_than_one_request_per_second():
 
     gaps = [b - a for a, b in zip(server.times, server.times[1:], strict=False)]
     assert len(gaps) == 3
-    assert all(gap >= 1.0 for gap in gaps)
+    assert all(gap >= 1.1 for gap in gaps)
 
 
 async def test_a_503_backs_off_and_retries():
@@ -243,6 +244,18 @@ async def test_a_503_backs_off_and_retries():
     first_gap, second_gap = (b - a for a, b in zip(server.times, server.times[1:], strict=False))
     assert first_gap > 1.0
     assert second_gap > first_gap
+
+
+async def test_six_503s_in_a_row_are_still_retried():
+    # Live, a request once drew a 503 on all of six attempts.
+    clock = FakeClock()
+    busy = fixture("musicbrainz", "busy")
+    body = fixture("musicbrainz", "release-ok-computer-us")
+    server = Server(clock, {f"/ws/2/release/{US}": [*[(503, busy)] * 6, (200, body)]})
+
+    release = await client(server, clock).lookup_release(US)
+
+    assert release is not None
 
 
 async def test_a_503_that_never_clears_is_service_unavailable_not_not_found():

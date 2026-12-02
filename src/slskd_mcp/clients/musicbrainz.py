@@ -1,4 +1,4 @@
-"""MusicBrainz web service client: one serialized queue at ≥ 1 s spacing, backoff on a 503
+"""MusicBrainz web service client: one serialized queue at 1.1 s spacing, backoff on a 503
 or a failed connection."""
 
 from __future__ import annotations
@@ -26,8 +26,9 @@ from slskd_mcp.domain import (
 from slskd_mcp.errors import ServiceUnavailable
 
 BASE_URL = "https://musicbrainz.org/ws/2"
-MIN_INTERVAL = 1.0
-RETRY_DELAYS = backoff_delays(2.0, 5)  # 2, 4, 8, 16, 32 s
+MIN_INTERVAL = 1.1
+"""Seconds between requests: live, exactly 1.0 s drew a 503 on over a third of them."""
+RETRY_DELAYS = backoff_delays(2.0, 6)  # 2, 4, 8, 16, 32, 64 s
 PAGE_SIZE = 100
 
 _LOOKUP_INC = "artist-credits recordings media release-groups genres labels"
