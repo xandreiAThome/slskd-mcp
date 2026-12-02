@@ -24,8 +24,10 @@ from slskd_mcp.flow._results import (
     ChoiceExpired,
     ChooseOutcome,
     DownloadReport,
+    DownloadState,
     FileFailure,
     FilingNote,
+    FlagKind,
     ItemError,
     ItemResult,
     NeedsChoice,
@@ -216,14 +218,16 @@ class Flow:
         transfers = await s.slskd.batch_status(d.batch_id)
         if transfers is None:
             failure = FileFailure("*", "slskd no longer knows this batch")
-            return DownloadReport(d, "failed", 0.0, 0.0, folder, (failure,))
+            return DownloadReport(
+                d, "failed", percent=0.0, speed=0.0, path=folder, failures=(failure,)
+            )
 
         total = sum(t.size for t in transfers) or 1
         done = sum(t.bytes_transferred for t in transfers)
         percent = round(100 * done / total, 1)
         speed = sum(t.average_speed for t in transfers if t.is_in_progress)
         if not all(t.is_completed for t in transfers):
-            return DownloadReport(d, "in_progress", percent, speed, folder)
+            return DownloadReport(d, "in_progress", percent=percent, speed=speed, path=folder)
 
         failures = [
             FileFailure(remote_basename(f.filename), f"not queued: {f.message}")
@@ -233,7 +237,9 @@ class Flow:
         if not failures:
             failures = await self._missing_from_staging(s, folder, transfers)
         if failures:
-            return DownloadReport(d, "failed", percent, 0.0, folder, tuple(failures))
+            return DownloadReport(
+                d, "failed", percent=percent, speed=0.0, path=folder, failures=tuple(failures)
+            )
         return await self._file(s, d, folder)
 
     # --- Tag and file --------------------------------------------------------------
@@ -242,14 +248,24 @@ class Flow:
         try:
             outcome = await s.filer.file(d.release, folder, top_genre=d.top_genre, genres=d.genres)
         except FilingFailed as e:
-            return DownloadReport(d, "succeeded", 100.0, 0.0, folder, detail=str(e))
+            if not e.leftovers:
+                return _settled(d, folder, "filing_failed", detail=str(e))
+            # Filing again would collide with the leftovers. Until state.db, the Download is
+            # reported once, like a weak match; its files are still in Staging.
+            del self._downloads[d.id]
+            stuck = ", ".join(str(p) for p in e.leftovers)
+            return _settled(
+                d,
+                folder,
+                "filing_failed",
+                detail=f"{e}. Not tried again: the undo left {stuck} in the Library; "
+                "remove them by hand, then re-request the Release",
+            )
         # Saving a weak match as a Flag comes with state.db; until then it is reported once.
         del self._downloads[d.id]
         match outcome:
             case WeakMatch():
-                return DownloadReport(
-                    d, "flagged", 100.0, 0.0, folder, flag="weak-match", detail=outcome.reason
-                )
+                return _settled(d, folder, "flagged", flag="weak-match", detail=outcome.reason)
             case Filed():
                 notes = _quality_mismatch(outcome, s.config.download.quality)
                 notes += [
@@ -261,9 +277,7 @@ class Flow:
                     )
                     for c in outcome.collisions
                 ]
-                return DownloadReport(
-                    d, "filed", 100.0, 0.0, folder, library_paths=outcome.paths, notes=tuple(notes)
-                )
+                return _settled(d, folder, "filed", library_paths=outcome.paths, notes=tuple(notes))
 
     async def _missing_from_staging(
         self, s: Services, folder: Path, transfers: Sequence[TransferStatus]
@@ -279,6 +293,30 @@ class Flow:
             FileFailure(n, "slskd reports it done, but it's not in the Staging folder")
             for n in missing
         ]
+
+
+def _settled(
+    d: Download,
+    folder: Path,
+    state: DownloadState,
+    *,
+    library_paths: tuple[Path, ...] = (),
+    notes: tuple[FilingNote, ...] = (),
+    flag: FlagKind | None = None,
+    detail: str | None = None,
+) -> DownloadReport:
+    """A report for a Download whose transfers are all done."""
+    return DownloadReport(
+        d,
+        state,
+        percent=100.0,
+        speed=0.0,
+        path=folder,
+        library_paths=library_paths,
+        notes=notes,
+        flag=flag,
+        detail=detail,
+    )
 
 
 def _missing(folder: Path, names: Sequence[str]) -> list[str]:

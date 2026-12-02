@@ -25,6 +25,7 @@ class FakeFiler:
         self.calls: list[FileCall] = []
         self._weak: str | None = None
         self._failure: str | None = None
+        self._leftovers: tuple[Path, ...] = ()
         self.bit_depth = 16
         self.collide_first = False
 
@@ -33,8 +34,9 @@ class FakeFiler:
     def weak_match(self, reason: str = "weak match (0.30): 1 Track(s) of the Release missing"):
         self._weak = reason
 
-    def fail(self, message: str) -> None:
+    def fail(self, message: str, *, leftovers: tuple[Path, ...] = ()) -> None:
         self._failure = message
+        self._leftovers = leftovers
 
     # --- Filer ----------------------------------------------------------------------
 
@@ -43,7 +45,7 @@ class FakeFiler:
     ) -> Filed | WeakMatch:
         self.calls.append(FileCall(release, folder, top_genre, tuple(genres)))
         if self._failure:
-            raise FilingFailed(self._failure)
+            raise FilingFailed(self._failure, leftovers=self._leftovers)
         if self._weak:
             return WeakMatch(folder, self._weak)
         album = self.library / top_genre / release.artist / release.title

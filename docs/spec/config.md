@@ -77,13 +77,16 @@ Electronic = ['techno', 'house', 'ambient', 'idm']
 
 - `paths.slskd_downloads` is slskd's downloads directory **as seen from the MCP host**. No slskd-side path is ever configured.
 - The Staging folder is `slskd_downloads/staging_subdir`. Each Download is queued with `destination = "<staging_subdir>/<release folder>"`, which slskd resolves relative to its own downloads directory.
-- `paths.library` and `paths.slskd_downloads` **must not overlap**: if either is inside the other, it's a validation error. The OpenSubsonic server's music folder should be the Library. Same filesystem (so filing is a rename) is recommended, not required.
+- `paths.library` and `paths.slskd_downloads` **must not overlap**: if either is inside the other, it's a validation error. The OpenSubsonic server's music folder should be the Library. Filing copies, then deletes from Staging, so the two may sit on different filesystems; Staging briefly needs room for one Release twice.
 
 ## beets passthrough
 
 - The private beets config is generated into the data folder on every load; see [`filing.md`](filing.md).
 - `[beets]` is merged last, for keys such as `fetchart.sources`, `embedart.maxwidth`, `replace`, `asciify_paths` and `art_filename`.
-- **Denylist** (validation error): `library`, `directory`, `statefile`, import move/quiet/search/write behaviour, `paths` (use `layout = 'custom'`), `per_disc_numbering`, `plugins`, `pluginpath`, and anything genre-related (any key containing `genre`).
+- **Denylist** (validation error), all owned by the generated config:
+  - top level: `library`, `directory`, `statefile`, `paths` (use `layout = 'custom'`), `plugins`, `pluginpath`, `per_disc_numbering`, and `match` (it moves the weak-match threshold);
+  - `import.`: `move`, `copy`, `link`, `hardlink`, `reflink`, `delete`, `write`, `quiet`, `quiet_fallback`, `none_rec_action`, `default_action`, `timid`, `autotag`, `search_ids`, `singletons`, `group_albums`, `set_fields`, `duplicate_action`, `resume`, `incremental`, `pretend`, `from_scratch`;
+  - anything genre-related (any key containing `genre`), at any depth.
 
 ## Loading and validation
 

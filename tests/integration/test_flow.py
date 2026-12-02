@@ -408,16 +408,32 @@ async def test_a_clash_in_the_library_gets_a_path_collision_note_with_both_paths
 async def test_a_filing_failure_keeps_the_download_to_try_again(tmp_path: Path):
     w = world(tmp_path)
     dl = await settled(w)
-    w.filer.fail("beets could not move or write a file: disk full")
+    w.filer.fail("beets could not file the Release: disk full")
 
     [report] = await w.flow.check_downloads()
 
-    assert report.state == "succeeded"
+    assert report.state == "filing_failed"
     assert report.detail is not None
     assert "disk full" in report.detail
     w.filer.fail("")
     [retried] = await w.flow.check_downloads(download_ids=[dl])
     assert retried.state == "filed"
+
+
+async def test_a_filing_failure_that_left_files_in_the_library_is_not_retried(tmp_path: Path):
+    w = world(tmp_path)
+    dl = await settled(w)
+    leftover = w.filer.library / "Rock/Radiohead/OK Computer/01 Airbag.flac"
+    w.filer.fail("beets could not file the Release: disk full", leftovers=(leftover,))
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "filing_failed"
+    assert report.detail is not None
+    assert str(leftover) in report.detail
+    assert "re-request" in report.detail
+    with pytest.raises(NotFound):
+        await w.flow.check_downloads(download_ids=[dl])
 
 
 async def test_succeeded_waits_for_the_files_to_reach_staging(tmp_path: Path):

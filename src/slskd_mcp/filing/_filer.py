@@ -57,7 +57,7 @@ class Filer:
     async def file(
         self, release: Release, folder: Path, *, top_genre: str, genres: Sequence[str]
     ) -> Filed | WeakMatch:
-        """Tag the staged `folder` as `release` and move it into the Library.
+        """Tag the staged `folder` as `release` and copy it into the Library, then empty Staging.
 
         A weak or partial match is skipped, leaving the files in Staging. An existing Library
         file is never overwritten: a clash gets beets' unique suffix and is reported.

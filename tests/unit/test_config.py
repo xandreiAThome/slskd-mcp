@@ -245,6 +245,8 @@ maxwidth = 1000
         ("[beets.import]\nsearch_ids = ['x']", "beets.import.search_ids"),
         ("[beets.lastgenre]\nsource = 'album'", "beets.lastgenre"),
         ("[beets.musicbrainz]\ngenres = true", "beets.musicbrainz.genres"),
+        ("[beets.match]\nstrong_rec_thresh = 0.5", "beets.match"),
+        ("[beets]\nmatch = { max_rec = { missing_tracks = 'strong' } }", "beets.match"),
     ],
 )
 def test_beets_keys_slskd_mcp_owns_are_refused(tmp_path: Path, table: str, key: str):

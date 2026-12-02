@@ -44,6 +44,7 @@ AI client ──stdio──▶ slskd-mcp ──HTTP──▶ slskd (search, down
 
 - **Python with embedded beets** ([ADR 0001](../adr/0001-python-with-embedded-beets.md)). beets is pinned to one minor version and every beets call lives in one module.
 - **An OpenSubsonic server is required** as the read-only Library index ([ADR 0002](../adr/0002-opensubsonic-server-as-library-index.md)).
+- **Release metadata comes from our own MusicBrainz client**, not beets' `musicbrainz` plugin ([ADR 0003](../adr/0003-release-metadata-from-our-own-musicbrainz-client.md)).
 - **MCP over stdio only.** The client launches the server on the machine where the Library and Staging folder are mounted. Streamable HTTP can be added later without changing the design.
 - Distributed on PyPI; installed with `uvx slskd-mcp` (or `uv tool` / `pipx`).
 

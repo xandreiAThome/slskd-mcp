@@ -84,8 +84,9 @@ class FileFailure:
     reason: str
 
 
-DownloadState = Literal["in_progress", "succeeded", "filed", "flagged", "failed"]
-"""`succeeded` is reported only when filing itself failed; it is tried again on the next check."""
+DownloadState = Literal["in_progress", "filing_failed", "filed", "flagged", "failed"]
+"""`filing_failed`: every file is in Staging but filing failed. It is tried again on the next
+check, unless the undo left files in the Library."""
 
 NoteKind = Literal["quality-mismatch", "path-collision"]
 FlagKind = Literal["weak-match"]

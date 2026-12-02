@@ -1,4 +1,8 @@
-"""Layouts compiled to beets path formats."""
+"""Layouts compiled to beets path formats.
+
+Names here, and the `_album_info` in `_beets`, say "album" where the glossary says Release:
+they mirror beets' own fields (`$album`, `AlbumInfo`) at the edge where we speak beets.
+"""
 
 from __future__ import annotations
 

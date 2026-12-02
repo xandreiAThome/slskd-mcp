@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
+import contextlib
+import os
+import sqlite3
+from collections.abc import Callable
 from pathlib import Path
 
+import beets.util
 import mutagen.flac
 import pytest
+from beets.util import FilesystemError
 
 from slskd_mcp.domain import Layout, Release, Track
+from slskd_mcp.errors import FilingFailed
 from slskd_mcp.filing import Filed, Filer, WeakMatch
 from tests.fakes.audio import TRACK_LENGTH_MS, stage_release
 
@@ -17,6 +24,10 @@ MBID = "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29"
 TITLES = ("Airbag", "Paranoid Android", "Subterranean Homesick Alien")
 LOCAL_ART_ONLY = {"fetchart": {"sources": ["filesystem"]}}
 """Tests never reach the network: fetchart looks only beside the files."""
+
+
+def noop(_: Path) -> None:
+    pass
 
 
 def ok_computer(*, original_date: str | None = "1997-05-21", discs: int = 1) -> Release:
@@ -218,3 +229,105 @@ def beets_version() -> str:
     from importlib.metadata import version
 
     return version("beets")
+
+
+# --- A failure midway leaves nothing behind ------------------------------------------------
+
+
+def fail_on_copy(monkeypatch: pytest.MonkeyPatch, n: int, *, then: Callable[[Path], None] = noop):
+    """Make beets' `n`th file copy into the Library fail as a full disk would: part of the file
+    written, then beets' own error. `then` runs on the target first."""
+    real_copy = beets.util.copy
+    copies = 0
+
+    def copy(path: bytes, dest: bytes, replace: bool = False) -> None:
+        nonlocal copies
+        copies += 1
+        if copies == n:
+            target = Path(os.fsdecode(dest))
+            then(target)
+            with contextlib.suppress(OSError):
+                target.write_bytes(b"half a FLAC")
+            raise FilesystemError(OSError("No space left on device"), "copy", (path, dest))
+        real_copy(path, dest, replace)
+
+    monkeypatch.setattr(beets.util, "copy", copy)
+
+
+def library_items(f: Folders) -> list[object]:
+    with sqlite3.connect(f.data / "beets.db") as db:
+        return (
+            db.execute("SELECT id FROM items").fetchall()
+            + db.execute("SELECT id FROM albums").fetchall()
+        )
+
+
+async def test_a_failure_midway_undoes_the_import_and_a_retry_starts_clean(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    staged = stage_release(f.staged, release)
+    fail_on_copy(monkeypatch, 2)
+
+    with pytest.raises(FilingFailed, match="No space left on device") as failed:
+        await file(f.filer(), release, f.staged)
+
+    assert failed.value.leftovers == ()
+    assert f.library_files() == [], "the copied file and the half-written one are removed"
+    assert not list(f.library.rglob("*/")), "and so are the folders made for it"
+    assert library_items(f) == [], "beets.db no longer lists the Release"
+    assert all(p.exists() for p in staged), "Staging is untouched"
+
+    monkeypatch.undo()
+    outcome = await file(f.filer(), release, f.staged)
+
+    assert isinstance(outcome, Filed)
+    assert len(f.library_files()) == 3
+    assert outcome.collisions == ()
+
+
+async def test_an_undo_that_cannot_remove_a_file_lists_it_as_a_leftover(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    staged = stage_release(f.staged, release)
+    locked: list[Path] = []
+
+    def lock(dest: Path) -> None:
+        dest.parent.chmod(0o555)
+        locked.append(dest.parent)
+
+    fail_on_copy(monkeypatch, 2, then=lock)
+    try:
+        with pytest.raises(FilingFailed) as failed:
+            await file(f.filer(), release, f.staged)
+    finally:
+        for folder in locked:
+            folder.chmod(0o755)
+
+    album = f.library / "Rock/Radiohead/OK Computer (1997)"
+    assert failed.value.leftovers == (album / "01 Airbag.flac",)
+    assert all(p.exists() for p in staged)
+
+
+async def test_staging_keeps_files_beets_did_not_import(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    stage_release(f.staged, release)
+    (f.staged / "rip.log").write_text("EAC log")
+
+    await file(f.filer(), release, f.staged)
+
+    assert sorted(p.name for p in f.staged.iterdir()) == ["rip.log"]
+
+
+async def test_an_emptied_staging_folder_is_removed(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    stage_release(f.staged, release)
+
+    await file(f.filer(), release, f.staged)
+
+    assert not f.staged.exists()

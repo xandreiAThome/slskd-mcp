@@ -60,7 +60,7 @@ Continues the flow wherever it stopped; may return another `needs_choice`. Besid
   | `stalled` | which threshold, how long |
   | `duplicate` | the existing copy |
   | `unavailable` | near-miss |
-  | `succeeded` | every file is in the Staging folder, but filing itself failed (e.g. the Library isn't writable), with the reason; filing is tried again on the next check |
+  | `filing_failed` | every file is in the Staging folder, but filing failed (e.g. the Library isn't writable), with the reason. The import was undone and is tried again on the next check, with no cap. If the undo left files in the Library, they are listed and the Download is not tried again |
   | `failed` | a reason per file. Interim: only until failure handling lands (slice 6), which turns it into `retrying`, `awaiting_fallback` or `unavailable` |
 
 ### `manage_download(download_id, action)`

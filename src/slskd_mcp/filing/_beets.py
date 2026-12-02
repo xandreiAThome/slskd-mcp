@@ -7,6 +7,7 @@ two filings never share state.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import threading
 from collections.abc import Callable, Mapping, Sequence
@@ -22,7 +23,7 @@ from beets.autotag.match import AlbumMatch, TrackMatch
 from beets.importer import Action, ImportSession, ImportTask, SingletonImportTask
 from beets.library import Item, Library
 from beets.metadata_plugins import MetadataSourcePlugin
-from beets.util import FilesystemError
+from beets.util import FilesystemError, prune_dirs
 
 from slskd_mcp.domain import Release
 from slskd_mcp.errors import FilingFailed
@@ -55,8 +56,10 @@ def generated_config(
         "per_disc_numbering": True,
         "plugins": list(PLUGINS),
         "import": {
-            "move": True,
-            "copy": False,
+            # Copy, then empty Staging once the whole Release is in: a failure midway can be
+            # undone, and Staging keeps every file until then.
+            "move": False,
+            "copy": True,
             "write": True,
             "quiet": True,
             "quiet_fallback": "skip",
@@ -93,7 +96,11 @@ def file_release(
     top_genre: str,
     genres: Sequence[str],
 ) -> Filed | WeakMatch:
-    """Import `folder` pinned to `release`. Blocking: run it in a worker thread."""
+    """Import `folder` pinned to `release`. Blocking: run it in a worker thread.
+
+    Any failure undoes the import (copied files and beets.db rows) before `FilingFailed`. Once
+    the whole Release is in, the imported files leave Staging, and the folder too if emptied.
+    """
     with _lock:
         run = _Run(release, top_genre, tuple(genres))
         _reset_beets(config, run)
@@ -101,10 +108,15 @@ def file_release(
         try:
             session = _Session(lib, run, [str(folder).encode()])
             session.run()
-        except FilesystemError as e:
-            raise FilingFailed(f"beets could not move or write a file: {e}") from e
+        except Exception as e:
+            leftovers = run.undo(lib, _half_copied(e))
+            reason = e.reason if isinstance(e, FilesystemError) else e
+            raise FilingFailed(
+                f"beets could not file the Release: {reason}", leftovers=leftovers
+            ) from e
         finally:
             lib._close()  # pyright: ignore[reportPrivateUsage]
+    run.empty_staging(folder)
     return run.outcome(folder)
 
 
@@ -121,20 +133,53 @@ class _Run:
     files: list[FiledFile] = field(default_factory=lambda: list[FiledFile]())
     collisions: list[PathCollision] = field(default_factory=lambda: list[PathCollision]())
     weak_reason: str | None = None
+    copied: list[tuple[Path, Path]] = field(default_factory=lambda: list[tuple[Path, Path]]())
+    """(Staging source, Library destination) of every file copied so far."""
+    task: ImportTask | None = None
 
     def outcome(self, folder: Path) -> Filed | WeakMatch:
         if self.weak_reason is not None or not self.files:
             return WeakMatch(folder, self.weak_reason or "beets imported nothing from the folder")
         return Filed(tuple(self.files), tuple(self.collisions))
 
+    def undo(self, lib: Library, half_copied: Path | None) -> tuple[Path, ...]:
+        """Remove what this import put in the Library and beets.db; return the Library files
+        that would not go."""
+        leftovers: list[Path] = []
+        album = self.task.album if self.task is not None else None
+        art = _path(album.artpath) if album is not None and album.artpath else None
+        targets = [dest for _, dest in self.copied] + [p for p in (half_copied, art) if p]
+        for target in targets:
+            try:
+                target.unlink(missing_ok=True)
+            except OSError:
+                leftovers.append(target)
+            else:
+                prune_dirs(bytes(target.parent), lib.directory)
+        if album is not None and album.id is not None:
+            # Rows left behind (beets.db locked, say) don't block a retry: beets replaces rows
+            # whose path it re-imports, and beets.db is not the duplicate index.
+            with contextlib.suppress(Exception):
+                album.remove(delete=False, with_items=True)
+        return tuple(leftovers)
+
+    def empty_staging(self, folder: Path) -> None:
+        """Best effort: the Release is filed, so a file left in Staging is harmless."""
+        for source, _ in self.copied:
+            source.unlink(missing_ok=True)
+        with contextlib.suppress(OSError):
+            folder.rmdir()  # only if nothing else is left in it
+
     # beets event listeners
 
     def on_apply(self, session: ImportSession, task: ImportTask) -> None:
+        self.task = task
         for item in task.items:
             item.genres = list(self.genres)
             item[TOP_GENRE_FIELD] = self.top_genre
 
-    def on_before_move(self, item: Item, source: bytes, destination: bytes) -> None:
+    def on_copied(self, item: Item, source: bytes, destination: bytes) -> None:
+        self.copied.append((_path(source), _path(destination)))
         intended = item.destination()
         if intended != destination:
             self.collisions.append(PathCollision(_path(intended), _path(destination)))
@@ -170,6 +215,18 @@ class _Session(ImportSession):
 
     def choose_item(self, task: SingletonImportTask) -> TrackMatch | Action:
         return Action.SKIP
+
+
+def _half_copied(error: Exception) -> Path | None:
+    """The target of a copy that failed partway. beets checks that the target did not exist
+    before copying, so a file there now is part of ours, never someone else's."""
+    if (
+        isinstance(error, FilesystemError)
+        and error.verb == "copy"
+        and isinstance(error.reason, OSError)  # not beets' own "file exists"
+    ):
+        return _path(error.paths[1])
+    return None
 
 
 def _weak_reason(candidates: Sequence[AlbumMatch]) -> str:
@@ -282,7 +339,7 @@ def _reset_beets(config: Mapping[str, Any], run: _Run) -> None:
     source = _ReleaseSource(run.release)
     source.template_fields[DISC_PREFIX_FIELD] = _disc_prefix
     _listen(source, "import_task_apply", run.on_apply)
-    _listen(source, "before_item_moved", run.on_before_move)
+    _listen(source, "item_copied", run.on_copied)
     _listen(source, "import_task_files", run.on_files)
     beets.plugins._instances.append(source)  # pyright: ignore[reportPrivateUsage]
 
@@ -297,5 +354,5 @@ def _disc_prefix(item: Item) -> str:
     return f"{item.disc}-" if int(item.disctotal or 0) > 1 else ""
 
 
-def _path(raw: bytes | str) -> Path:
+def _path(raw: bytes | str | Path) -> Path:
     return Path(os.fsdecode(raw))

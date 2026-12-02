@@ -565,7 +565,8 @@ def build_server(app: App) -> MCPServer:
 
         States: in_progress (percent, speed); filed (Library paths, plus quality-mismatch and
         path-collision notes); flagged (weak-match: held in the Staging folder); failed (a reason
-        per file); succeeded (in Staging, but filing failed: see detail; tried again next call).
+        per file); filing_failed (in Staging, but filing failed: see detail; tried again next
+        call unless the detail says otherwise).
         """
 
         async def run() -> CallToolResult:

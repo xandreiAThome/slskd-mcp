@@ -56,9 +56,13 @@ def load(path: Path) -> Config | ConfigError:
 
 
 # Keys of the generated beets config that slskd-mcp owns. Anything genre-related is refused too.
+# `match` sets where a weak match starts, which decides what is filed without asking.
 _BEETS_OWNED = frozenset(
-    {"library", "directory", "statefile", "paths", "plugins", "pluginpath", "per_disc_numbering"}
-)
+    {
+        "library", "directory", "statefile", "paths", "plugins", "pluginpath",
+        "per_disc_numbering", "match",
+    }
+)  # fmt: skip
 _BEETS_IMPORT_OWNED = frozenset(
     {
         "move", "copy", "link", "hardlink", "reflink", "delete", "write",
