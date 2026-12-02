@@ -9,7 +9,7 @@ from mcp import Client
 from slskd_mcp.config import Config, PathsConfig, SlskdConfig
 from slskd_mcp.errors import ConfigError, ServiceUnavailable
 from slskd_mcp.flow import Services
-from slskd_mcp.server import App, build_server
+from slskd_mcp.server import App, build_server, create_app
 from tests.fakes.clock import FakeClock
 from tests.fakes.filer import FakeFiler
 from tests.fakes.musicbrainz import FakeMusicBrainz
@@ -164,6 +164,26 @@ async def test_a_broken_config_is_the_shared_error_shape_except_for_check_setup(
     }
     [config_check] = setup["checks"]
     assert config_check["status"] == "fail"
+
+
+async def test_a_data_folder_that_cannot_be_written_is_the_shared_error_shape(tmp_path: Path):
+    (tmp_path / "data").write_text("a file where the data folder should be")
+    config = tmp_path / "config.toml"
+    config.write_text(
+        f"data_dir = '{tmp_path / 'data'}'\n"
+        "[slskd]\nurl = 'http://slskd'\napi_key = 'k'\n"
+        f"[paths]\nslskd_downloads = '{tmp_path / 'downloads'}'\n"
+        f"library = '{tmp_path / 'library'}'\n"
+    )
+
+    async with Client(build_server(create_app(config))) as client:
+        result = await client.call_tool("check_downloads", {})
+
+    assert result.is_error
+    assert isinstance(result.structured_content, dict)
+    error = result.structured_content["error"]
+    assert error["kind"] == "config"
+    assert error["key"] == "data_dir"
 
 
 async def test_an_unknown_download_id_is_a_not_found_error(tmp_path: Path):

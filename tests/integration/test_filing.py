@@ -235,11 +235,25 @@ def test_a_failed_backup_keeps_the_previous_one_and_the_old_marker(
         raise OSError("No space left on device")
 
     monkeypatch.setattr(shutil, "copy2", full_disk)
-    with pytest.raises(OSError, match="No space left"):
+    with pytest.raises(ConfigError, match="No space left") as raised:
         f.filer()
+
+    assert raised.value.key == "data_dir"
 
     assert (f.data / "beets.db.bak-2.12.0").read_bytes() == b"an older backup"
     assert (f.data / "beets.version").read_text().strip() == "2.13.1", "tried again next load"
+
+
+def test_a_data_folder_that_cannot_be_created_is_a_config_error(tmp_path: Path):
+    f = Folders(tmp_path)
+    f.data.parent.mkdir(exist_ok=True)
+    f.data.write_text("a file where the data folder should be")
+
+    with pytest.raises(ConfigError) as raised:
+        f.filer()
+
+    assert raised.value.key == "data_dir"
+    assert str(f.data) in raised.value.problem
 
 
 def test_a_beets_db_without_a_marker_is_backed_up_as_unknown(tmp_path: Path):
