@@ -266,7 +266,9 @@ class Flow:
 
     async def _file_unlocked(self, s: Services, d: Download, folder: Path) -> DownloadReport:
         try:
-            outcome = await s.filer.file(ToFile(d.release, folder, d.top_genre, d.genres))
+            outcome = await s.filer.file(
+                ToFile(release=d.release, folder=folder, top_genre=d.top_genre, genres=d.genres)
+            )
         except FilingFailed as e:
             if not e.leftovers:
                 return _settled(d, folder, "filing_failed", detail=str(e))
