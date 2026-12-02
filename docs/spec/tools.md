@@ -30,7 +30,7 @@ Continues the flow wherever it stopped; may return another `needs_choice`. Besid
 
 | Kind | Raised by |
 |---|---|
-| Release group | Ambiguous free-text request ([`request-flow.md`](request-flow.md)) |
+| Release group | Ambiguous request by fields or free text, or only close matches ([`request-flow.md`](request-flow.md)); each choice shows title, artist and `disambiguation`, and `first_release_date` only when known |
 | Duplicate | `other-edition`, `track-elsewhere`, `possible`, `downloading`, `held` ([`duplicates.md`](duplicates.md)) |
 | Candidate | The top-N shortlist with quality detail |
 | Near-miss | Nothing qualified; accept the best near-miss once |

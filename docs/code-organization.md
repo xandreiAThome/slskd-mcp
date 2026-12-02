@@ -65,7 +65,7 @@ Each package presents one small interface from its `__init__.py`. Everything els
 | Package | Interface (sketch) | Hides |
 |---|---|---|
 | `config` | `load(path) -> Config \| ConfigError`, `default_config_path(flag)`, `ConfigWatcher.current()`, `write_layout(...)` | TOML parsing, env overrides, validation, "did you mean", mtime reload, tomlkit edits |
-| `clients.musicbrainz` | `MusicBrainz.lookup_release`, `.search_releases(terms, mode)`, `.search_recordings(terms, mode)`, `.search_artists`, `.artist_release_groups`, `.release_group_releases`, `.url_lookup`, `.artist_genres` | the 1 req/s queue, 503 backoff, paging, Lucene queries and the official-album filter, JSON → domain types |
+| `clients.musicbrainz` | `MusicBrainz.lookup_release`, `.search_releases(terms, mode)`, `.search_recordings(terms, mode)`, `.search_artists`, `.artist_release_groups`, `.release_group_releases`, `.url_lookup`, `.artist_genres` | the 1 req/s queue, backoff on a 503 or a failed connection, paging, escaped Lucene queries and the official-album filter, JSON → domain types |
 | `clients.slskd` | `Slskd.search(text) -> list[UserResponse]`, `.list_folder`, `.queue_batch`, `.batch_status`, `.cancel`, `.check_access() -> Access`, `.probe_file_visible` | start/poll/fetch, state-flag parsing, base64 paths |
 | `clients.discogs` | `Discogs.find(artist, title, track?) -> DiscogsHit \| None` | master → release → track order, unofficial filter, rate limit |
 | `clients.subsonic` | `Subsonic.probe() -> Capabilities`, `.search(...)`, `.album(...)` | auth tokens, `f=json`, response envelope |
