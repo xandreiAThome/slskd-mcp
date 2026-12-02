@@ -69,6 +69,59 @@ async def test_lookup_release_returns_its_tracklist():
     }
 
 
+MBDTF = "2fcfcaaa-6594-4291-b79f-2d354139e108"
+KANYE = "164f0d73-1234-4e2c-8743-d77bf2191051"
+
+
+async def test_lookup_release_carries_what_the_tags_need_in_one_request():
+    clock = FakeClock()
+    body = fixture("musicbrainz", "release-my-beautiful-dark-twisted-fantasy-us")
+    server = Server(clock, {f"/ws/2/release/{MBDTF}": [(200, body)]})
+
+    release = await client(server, clock).lookup_release(MBDTF)
+
+    assert release is not None
+    assert release.label == "Roc\u2010A\u2010Fella Records"  # MusicBrainz spells it with U+2010
+    assert release.catalog_number == "B0014695-02"
+    assert release.barcode == "602527474465"
+    assert release.status == "Official"
+    assert (release.script, release.language) == ("Latn", "eng")
+    assert (release.primary_type, release.secondary_types) == ("Album", ())
+    assert release.credit is not None
+    assert release.credit.artist_ids == (KANYE,)
+    assert release.credit.sort_name == "Ye"
+    gorgeous = release.tracks[1]
+    assert gorgeous.media == "CD"
+    assert gorgeous.credit is not None
+    assert gorgeous.credit.name == "Kanye West feat. Kid Cudi & Raekwon"
+    assert gorgeous.credit.sort_name == "Ye feat. Kid Cudi & Raekwon"
+    assert gorgeous.credit.artist_ids[0] == KANYE
+    assert len(gorgeous.credit.artist_ids) == 3
+    [(_, request)] = server.requests
+    assert "labels" in request.url.params["inc"].split(" ")
+
+
+async def test_a_release_without_the_tag_fields_still_parses():
+    clock = FakeClock()
+    body = fixture("musicbrainz", "release-ok-computer-us")
+    for key in ("status", "barcode"):
+        body.pop(key, None)
+    body.pop("artist-credit")
+    del body["release-group"]["primary-type"]
+    for medium in body["media"]:
+        medium.pop("format", None)
+    server = Server(clock, {f"/ws/2/release/{US}": [(200, body)]})
+
+    release = await client(server, clock).lookup_release(US)
+
+    assert release is not None
+    assert (release.label, release.catalog_number, release.barcode) == (None, None, None)
+    assert (release.status, release.script, release.language) == (None, None, None)
+    assert release.primary_type is None
+    assert release.credit is None
+    assert release.tracks[0].media is None
+
+
 @pytest.mark.parametrize("name,status", [("release-not-found", 404), ("release-invalid-mbid", 400)])
 async def test_lookup_of_an_unknown_or_malformed_mbid_is_none(name: str, status: int):
     clock = FakeClock()
