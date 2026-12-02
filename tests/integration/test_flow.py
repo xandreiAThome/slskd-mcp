@@ -583,6 +583,8 @@ async def test_a_retryable_failure_is_retried(tmp_path: Path, phase: TransferPha
     [
         (TransferPhase.REJECTED, "File not shared."),
         (TransferPhase.REJECTED, "Banned"),
+        (TransferPhase.REJECTED, "Transfer rejected: Too many files this week"),
+        (TransferPhase.REJECTED, "Transfer rejected: Too many megabytes today"),
         (TransferPhase.ABORTED, "Transfer aborted"),
         (TransferPhase.CANCELLED, "Operation cancelled"),
         (TransferPhase.UNKNOWN_FAILURE, "A final state slskd-mcp doesn't know"),
