@@ -274,6 +274,8 @@ class _WireTransfer(_Wire):
 
     def to_domain(self) -> TransferStatus:
         phase = _phase(self.state)
+        if phase is TransferPhase.REJECTED and _is_queue_full(self.exception):
+            phase = TransferPhase.REJECTED_QUEUE_FULL
         return TransferStatus(
             filename=self.filename,
             size=self.size,
@@ -281,7 +283,6 @@ class _WireTransfer(_Wire):
             bytes_transferred=self.bytes_transferred,
             average_speed=self.average_speed,
             exception=self.exception,
-            queue_full=phase is TransferPhase.REJECTED and _is_queue_full(self.exception),
         )
 
 

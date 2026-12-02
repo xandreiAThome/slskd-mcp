@@ -251,7 +251,7 @@ class QueuedBatch:
 
 
 class TransferPhase(StrEnum):
-    """Where one file's transfer stands. The last six are final."""
+    """Where one file's transfer stands. The last seven are final."""
 
     REQUESTED = "requested"
     QUEUED = "queued"
@@ -266,6 +266,8 @@ class TransferPhase(StrEnum):
     TIMED_OUT = "timed_out"
     ERRORED = "errored"
     REJECTED = "rejected"
+    REJECTED_QUEUE_FULL = "rejected_queue_full"
+    """Rejected only because the uploader's queue was full; worth asking again."""
     ABORTED = "aborted"
 
 
@@ -276,9 +278,14 @@ FINAL_PHASES = frozenset(
         TransferPhase.TIMED_OUT,
         TransferPhase.ERRORED,
         TransferPhase.REJECTED,
+        TransferPhase.REJECTED_QUEUE_FULL,
         TransferPhase.ABORTED,
     }
 )
+RETRYABLE_PHASES = frozenset(
+    {TransferPhase.ERRORED, TransferPhase.TIMED_OUT, TransferPhase.REJECTED_QUEUE_FULL}
+)
+"""Failures worth queueing again from the same Candidate (docs/spec/downloads.md, Failures)."""
 
 
 @dataclass(frozen=True)
@@ -289,8 +296,6 @@ class TransferStatus:
     bytes_transferred: int
     average_speed: float
     exception: str | None
-    queue_full: bool = False
-    """A `REJECTED` transfer the uploader turned down only because their queue was full."""
 
     @property
     def is_completed(self) -> bool:
@@ -299,6 +304,10 @@ class TransferStatus:
     @property
     def is_succeeded(self) -> bool:
         return self.phase is TransferPhase.SUCCEEDED
+
+    @property
+    def is_retryable(self) -> bool:
+        return self.phase in RETRYABLE_PHASES
 
     @property
     def is_in_progress(self) -> bool:

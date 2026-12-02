@@ -549,29 +549,27 @@ async def test_an_errored_file_is_re_posted_alone_and_the_rest_are_kept(tmp_path
     assert report.state == "filed", report.failures
 
 
-async def failed_once(w: World, phase: TransferPhase, exception: str, queue_full=False) -> str:
+async def failed_once(w: World, phase: TransferPhase, exception: str) -> str:
     """A queued Download whose batch settled with Paranoid Android in `phase`."""
     dl = await queued(w)
     [batch] = w.slskd.queued
     w.slskd.complete(batch)
-    w.slskd.fail(batch, PARANOID, phase, exception, queue_full=queue_full)
+    w.slskd.fail(batch, PARANOID, phase, exception)
     return dl
 
 
 @pytest.mark.parametrize(
-    ("phase", "exception", "queue_full"),
+    ("phase", "exception"),
     [
-        (TransferPhase.ERRORED, "Remote connection closed", False),
-        (TransferPhase.TIMED_OUT, "Inactivity timeout of 15000 milliseconds was reached", False),
-        (TransferPhase.REJECTED, "Too many files", True),
-        (TransferPhase.REJECTED, "Too many megabytes", True),
+        (TransferPhase.ERRORED, "Remote connection closed"),
+        (TransferPhase.TIMED_OUT, "Inactivity timeout of 15000 milliseconds was reached"),
+        (TransferPhase.REJECTED_QUEUE_FULL, "Too many files"),
+        (TransferPhase.REJECTED_QUEUE_FULL, "Too many megabytes"),
     ],
 )
-async def test_a_retryable_failure_is_retried(
-    tmp_path: Path, phase: TransferPhase, exception: str, queue_full: bool
-):
+async def test_a_retryable_failure_is_retried(tmp_path: Path, phase: TransferPhase, exception: str):
     w = world(tmp_path)
-    await failed_once(w, phase, exception, queue_full)
+    await failed_once(w, phase, exception)
 
     [report] = await w.flow.check_downloads()
 

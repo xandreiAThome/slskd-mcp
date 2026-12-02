@@ -16,7 +16,6 @@ from slskd_mcp.domain import (
     RankingPrefs,
     Release,
     ReleaseGroup,
-    TransferPhase,
     TransferStatus,
     remote_basename,
 )
@@ -251,7 +250,7 @@ class Flow:
         if (
             failed
             and not d.enqueue_failures
-            and all(_retryable(t) for t in failed)
+            and all(t.is_retryable for t in failed)
             and d.retries < s.config.download.retry_failed_files
         ):
             retried = await self._retry(s, d, batch)
@@ -472,14 +471,6 @@ def _question(release: Release) -> str:
 
 def _safe_folder_name(name: str) -> str:
     return _UNSAFE_PATH_CHARS.sub("_", name).strip(" .") or "Release"
-
-
-_RETRYABLE = frozenset({TransferPhase.ERRORED, TransferPhase.TIMED_OUT})
-
-
-def _retryable(t: TransferStatus) -> bool:
-    """Errored, TimedOut, and a rejection only because the uploader's queue was full."""
-    return t.phase in _RETRYABLE or (t.phase is TransferPhase.REJECTED and t.queue_full)
 
 
 def _transfer_failure(t: TransferStatus) -> FileFailure:

@@ -218,22 +218,20 @@ async def test_errored_transfers_carry_their_reason():
 
 
 @pytest.mark.parametrize(
-    ("basename", "phase", "queue_full"),
+    ("basename", "phase"),
     [
-        ("01 - Airbag.flac", TransferPhase.ERRORED, False),
-        ("02 - Paranoid Android.flac", TransferPhase.TIMED_OUT, False),
-        ("03 - Subterranean Homesick Alien.flac", TransferPhase.REJECTED, True),
-        ("04 - Exit Music (For a Film).flac", TransferPhase.REJECTED, True),
-        ("05 - Let Down.flac", TransferPhase.REJECTED, True),
-        ("06 - Karma Police.flac", TransferPhase.REJECTED, False),
-        ("07 - Fitter Happier.flac", TransferPhase.REJECTED, False),
-        ("08 - Electioneering.flac", TransferPhase.ABORTED, False),
-        ("09 - Climbing Up the Walls.flac", TransferPhase.CANCELLED, False),
+        ("01 - Airbag.flac", TransferPhase.ERRORED),
+        ("02 - Paranoid Android.flac", TransferPhase.TIMED_OUT),
+        ("03 - Subterranean Homesick Alien.flac", TransferPhase.REJECTED_QUEUE_FULL),
+        ("04 - Exit Music (For a Film).flac", TransferPhase.REJECTED_QUEUE_FULL),
+        ("05 - Let Down.flac", TransferPhase.REJECTED_QUEUE_FULL),
+        ("06 - Karma Police.flac", TransferPhase.REJECTED),
+        ("07 - Fitter Happier.flac", TransferPhase.REJECTED),
+        ("08 - Electioneering.flac", TransferPhase.ABORTED),
+        ("09 - Climbing Up the Walls.flac", TransferPhase.CANCELLED),
     ],
 )
-async def test_a_rejection_for_a_full_queue_is_told_apart(
-    basename: str, phase: TransferPhase, queue_full: bool
-):
+async def test_a_rejection_for_a_full_queue_is_told_apart(basename: str, phase: TransferPhase):
     server = Server(
         {
             "GET /api/v0/transfers/downloads/batches/*": [
@@ -246,7 +244,6 @@ async def test_a_rejection_for_a_full_queue_is_told_apart(
 
     [transfer] = [t for t in transfers if t.filename.endswith("\\" + basename)]
     assert transfer.phase is phase
-    assert transfer.queue_full is queue_full
 
 
 async def test_a_rejected_key_is_auth_rejected():
