@@ -87,6 +87,10 @@ class Config(BaseModel):
         return user_data_path(APP_NAME, appauthor=False)
 
     @property
+    def state_db(self) -> Path:
+        return self.data_folder / "state.db"
+
+    @property
     def staging(self) -> Path:
         """The Staging folder on the MCP host."""
         return self.slskd_downloads / self.paths.staging_subdir

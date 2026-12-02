@@ -9,3 +9,6 @@ build/
 
 # Local development config (holds the slskd API key)
 config.dev.toml
+
+# Scratch database for `alembic revision --autogenerate`
+dev-state.db
