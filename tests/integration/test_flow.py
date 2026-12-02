@@ -690,7 +690,7 @@ async def test_wait_seconds_keeps_polling_through_a_retry(tmp_path: Path):
 async def test_overlapping_checks_retry_a_failed_file_once(tmp_path: Path):
     w = world(tmp_path)
     await failed_once(w, TransferPhase.ERRORED, "Remote connection closed")
-    w.slskd.hold = anyio.Event()
+    release_queueing = w.slskd.hold_queueing()
     reports: list[DownloadReport] = []
 
     async def check() -> None:
@@ -700,7 +700,7 @@ async def test_overlapping_checks_retry_a_failed_file_once(tmp_path: Path):
         tg.start_soon(check)
         tg.start_soon(check)
         await anyio.wait_all_tasks_blocked()
-        w.slskd.hold.set()
+        release_queueing.set()
 
     assert [r.state for r in reports] == ["retrying", "retrying"]
     assert len(w.slskd.queued) == 2
