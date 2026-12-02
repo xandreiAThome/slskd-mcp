@@ -84,8 +84,9 @@ class FileFailure:
     reason: str
 
 
-DownloadState = Literal["in_progress", "filing_failed", "filed", "flagged", "failed"]
-"""`filing_failed`: every file is in Staging but filing failed. It is tried again on the next
+DownloadState = Literal["in_progress", "retrying", "filing_failed", "filed", "flagged", "failed"]
+"""`retrying`: some files failed and only those were queued again from the same Candidate.
+`filing_failed`: every file is in Staging but filing failed. It is tried again on the next
 check, unless the undo left files in the Library."""
 
 NoteKind = Literal["quality-mismatch", "path-collision", "staging-leftover"]

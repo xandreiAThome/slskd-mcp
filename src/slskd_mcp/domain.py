@@ -321,6 +321,11 @@ class Download:
     """The Top-level genre: the first folder level when the Layout includes genre."""
     genres: tuple[str, ...] = ()
     """Up to three specific genres, written to the files' genre tag."""
+    retries: int = 0
+    """How many times the failed files have been re-queued from the same Candidate."""
+    arrived: tuple[TransferStatus, ...] = ()
+    """Files that succeeded in an earlier batch of this Download; `batch_id` is the latest,
+    holding only the files that were retried."""
 
 
 # --- Library -------------------------------------------------------------------

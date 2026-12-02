@@ -49,6 +49,7 @@ def world(
     *,
     auto_download: bool = False,
     shortlist_size: int = 5,
+    retry_failed_files: int = 1,
     quality: tuple[QualityTier, ...] = (QualityTier.FLAC, QualityTier.MP3_320),
 ) -> World:
     clock = FakeClock()
@@ -62,7 +63,11 @@ def world(
         auto_download=auto_download,
         slskd=SlskdConfig(url="http://slskd", api_key="k"),
         paths=PathsConfig(slskd_downloads=str(downloads), library=str(filer.library)),
-        download=DownloadConfig(quality=quality, shortlist_size=shortlist_size),
+        download=DownloadConfig(
+            quality=quality,
+            shortlist_size=shortlist_size,
+            retry_failed_files=retry_failed_files,
+        ),
     )
     services = Services(config=config, slskd=slskd, musicbrainz=mb, filer=filer, clock=clock)
     return World(Flow(lambda: services), slskd, mb, clock, downloads, filer)
@@ -492,8 +497,8 @@ async def test_succeeded_waits_for_the_files_to_reach_staging(tmp_path: Path):
     assert w.clock.sleeps, "re-checks briefly before giving up"
 
 
-async def test_a_settled_download_with_a_failed_file_failed(tmp_path: Path):
-    w = world(tmp_path)
+async def test_with_no_retries_a_settled_download_with_a_failed_file_failed(tmp_path: Path):
+    w = world(tmp_path, retry_failed_files=0)
     await queued(w)
     [batch] = w.slskd.queued
     w.slskd.complete(batch)
@@ -508,6 +513,40 @@ async def test_a_settled_download_with_a_failed_file_failed(tmp_path: Path):
     assert failure.filename == "02 - Paranoid Android.flac"
     assert failure.reason.startswith("errored")
     assert "Remote connection closed" in failure.reason
+
+
+# --- Failures, step 1: retry from the same Candidate ---------------------------------
+
+PARANOID = "02 - Paranoid Android.flac"
+
+
+async def test_an_errored_file_is_re_posted_alone_and_the_rest_are_kept(tmp_path: Path):
+    w = world(tmp_path)
+    dl = await queued(w)
+    [batch] = w.slskd.queued
+    w.slskd.complete(batch)
+    w.slskd.fail(batch, PARANOID, TransferPhase.ERRORED, "Remote connection closed")
+    kept = sorted(p.name for p in (w.staging / "Radiohead - OK Computer (1997)").iterdir())
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "retrying"
+    assert [f.filename for f in report.failures] == [PARANOID]
+    first, retry = w.slskd.queued.values()
+    assert retry.username == first.username
+    assert retry.destination == first.destination
+    [file] = retry.files
+    assert file.basename == PARANOID
+    assert file.size == next(f.size for f in first.files if f.basename == PARANOID)
+    folder = w.staging / "Radiohead - OK Computer (1997)"
+    assert sorted(p.name for p in folder.iterdir()) == kept
+    assert w.filer.calls == [], "a partial Release is never filed"
+
+    w.slskd.complete(list(w.slskd.queued)[1])
+    [report] = await w.flow.check_downloads()
+
+    assert report.download.id == dl
+    assert report.state == "filed", report.failures
 
 
 async def test_a_file_that_failed_to_enqueue_fails_the_download(tmp_path: Path):

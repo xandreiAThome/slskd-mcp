@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import anyio
@@ -16,6 +16,7 @@ from slskd_mcp.domain import (
     RankingPrefs,
     Release,
     ReleaseGroup,
+    TransferPhase,
     TransferStatus,
     remote_basename,
 )
@@ -228,18 +229,38 @@ class Flow:
                 d, "failed", percent=0.0, speed=0.0, path=folder, failures=(failure,)
             )
 
+        batch = transfers
+        transfers = [*d.arrived, *batch]
         total = sum(t.size for t in transfers) or 1
         done = sum(t.bytes_transferred for t in transfers)
         percent = round(100 * done / total, 1)
         speed = sum(t.average_speed for t in transfers if t.is_in_progress)
-        if not all(t.is_completed for t in transfers):
-            return DownloadReport(d, "in_progress", percent=percent, speed=speed, path=folder)
+        if not all(t.is_completed for t in batch):
+            underway: DownloadState = "retrying" if d.retries else "in_progress"
+            return DownloadReport(d, underway, percent=percent, speed=speed, path=folder)
 
+        failed = [t for t in batch if not t.is_succeeded]
         failures = [
             FileFailure(remote_basename(f.filename), f"not queued: {f.message}")
             for f in d.enqueue_failures
         ]
-        failures += [_transfer_failure(t) for t in transfers if not t.is_succeeded]
+        failures += [_transfer_failure(t) for t in failed]
+        if (
+            failed
+            and not d.enqueue_failures
+            and all(_retryable(t) for t in failed)
+            and d.retries < s.config.download.retry_failed_files
+        ):
+            retried = await self._retry(s, d, batch)
+            if retried is not None:
+                return DownloadReport(
+                    retried,
+                    "retrying",
+                    percent=percent,
+                    speed=0.0,
+                    path=folder,
+                    failures=tuple(failures),
+                )
         if not failures:
             failures = await self._missing_from_staging(s, folder, transfers)
         if failures:
@@ -247,6 +268,39 @@ class Flow:
                 d, "failed", percent=percent, speed=0.0, path=folder, failures=tuple(failures)
             )
         return await self._file(s, d, folder)
+
+    # --- Failures, step 1: retry from the same Candidate -------------------------
+
+    async def _retry(
+        self, s: Services, d: Download, batch: Sequence[TransferStatus]
+    ) -> Download | None:
+        """Re-queue the failed files of `d`'s latest batch, keeping the ones that arrived.
+
+        slskd has no retry endpoint, so the same filenames and sizes are posted again as a new
+        batch into the same folder. Returns the Download now followed, or None when the uploader
+        can't be reached; the retry is used up either way.
+        """
+        failed = {t.filename for t in batch if not t.is_succeeded}
+        files = [f for f in d.candidate.files if f.filename in failed]
+        try:
+            queued = await s.slskd.queue_batch(
+                d.candidate.username,
+                files,
+                destination=f"{s.config.paths.staging_subdir}/{d.staging_subfolder}",
+                external_id=d.release.id,
+            )
+        except NotFound:
+            self._downloads[d.id] = replace(d, retries=d.retries + 1)
+            return None
+        retried = replace(
+            d,
+            batch_id=queued.batch_id,
+            enqueue_failures=queued.failures,
+            retries=d.retries + 1,
+            arrived=(*d.arrived, *(t for t in batch if t.is_succeeded)),
+        )
+        self._downloads[d.id] = retried
+        return retried
 
     # --- Tag and file --------------------------------------------------------------
 
@@ -411,6 +465,14 @@ def _question(release: Release) -> str:
 
 def _safe_folder_name(name: str) -> str:
     return _UNSAFE_PATH_CHARS.sub("_", name).strip(" .") or "Release"
+
+
+_RETRYABLE = frozenset({TransferPhase.ERRORED, TransferPhase.TIMED_OUT})
+
+
+def _retryable(t: TransferStatus) -> bool:
+    """Errored, TimedOut, and a rejection only because the uploader's queue was full."""
+    return t.phase in _RETRYABLE or (t.phase is TransferPhase.REJECTED and t.queue_full)
 
 
 def _transfer_failure(t: TransferStatus) -> FileFailure:

@@ -102,12 +102,24 @@ class FakeSlskd:
     def complete_at(self, batch_id: str, monotonic: float) -> None:
         self._scheduled.append((monotonic, batch_id))
 
-    def fail(self, batch_id: str, basename: str, phase: TransferPhase, exception: str) -> None:
+    def fail(
+        self,
+        batch_id: str,
+        basename: str,
+        phase: TransferPhase,
+        exception: str,
+        *,
+        queue_full: bool = False,
+    ) -> None:
+        """The transfer ends in `phase`; slskd never moves a failed file into the destination."""
         self.progress(batch_id, basename, phase, 0)
         self.transfers[batch_id] = [
-            replace(t, exception=exception) if t.filename.endswith("\\" + basename) else t
+            replace(t, exception=exception, queue_full=queue_full)
+            if t.filename.endswith("\\" + basename)
+            else t
             for t in self.transfers[batch_id]
         ]
+        (self.downloads_dir / self.queued[batch_id].destination / basename).unlink(missing_ok=True)
 
     # --- The Slskd interface ----------------------------------------------------
 
