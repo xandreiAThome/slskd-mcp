@@ -85,8 +85,8 @@ Vertical slices, each demoable from an MCP client. Download comes first.
 7. **Duplicates:** OpenSubsonic index, its health-check probes.
 8. **Discogs** and `elsewhere_url`.
 9. **`preview_layout`.**
-10. **`slskd-mcp setup`** and client registration.
-11. **Hot reload** and polish.
+10. **Hot reload** and polish.
+11. **`slskd-mcp setup`** and client registration.
 12. **README** and the "Adopting an existing library" guide.
 
 Slices 3–9 depend only on 1 and 2 (and 5 where they save Flags or Unavailables), so they can run in parallel. The release workflow depends on nothing and can be built at any point; the first tag waits for the end-to-end smoke test.
