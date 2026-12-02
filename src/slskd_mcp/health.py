@@ -1,5 +1,6 @@
-"""`check_setup`: read-only checks that work even with a broken config. The data folder and slskd,
-for now."""
+"""`check_setup`: checks that work even with a broken config. The data folder and slskd, for now.
+
+They change nothing but the data folder, created if missing, and probe files they delete."""
 
 from __future__ import annotations
 
@@ -42,10 +43,28 @@ async def check_setup(
                 "fix the config file, or run `slskd-mcp setup`",
             )
         ]
-    checks = [Check("config", "ok", "loaded"), _check_state_db(config)]
+    checks = [Check("config", "ok", "loaded"), _check_data_folder(config), _check_state_db(config)]
     checks.append(Check("slskd.api_key", "ok", "set"))
     checks.extend(await _check_slskd(config, slskd(config)))
     return checks
+
+
+def _check_data_folder(config: Config) -> Check:
+    """Create the data folder if missing, and write and delete a file in it."""
+    folder = config.data_folder
+    probe = folder / f".slskd-mcp-write-test-{secrets.token_hex(6)}"
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        probe.write_text("slskd-mcp write test\n")
+        probe.unlink()
+    except OSError as e:
+        return Check(
+            "data.folder",
+            "fail",
+            f"can't write to the data folder {folder}: {e.strerror or e}",
+            "set data_dir to a writable folder",
+        )
+    return Check("data.folder", "ok", f"{folder} is writable")
 
 
 def _check_state_db(config: Config) -> Check:

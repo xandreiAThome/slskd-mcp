@@ -38,6 +38,7 @@ async def test_a_working_setup_passes_every_check(tmp_path: Path):
 
     assert {n: c.status for n, c in checks.items()} == {
         "config": "ok",
+        "data.folder": "ok",
         "data.state_db": "ok",
         "slskd.api_key": "ok",
         "slskd.reachable": "ok",
@@ -188,3 +189,26 @@ async def test_a_state_db_that_isnt_a_database_fails(tmp_path: Path):
     assert state.status == "fail"
     assert "can't be opened" in state.reason
     assert state.fix is not None and "state.db.bak-" in state.fix
+
+
+async def test_a_missing_data_folder_is_created(tmp_path: Path):
+    config, slskd = setup(tmp_path)
+
+    checks = by_name(await check_setup(config, lambda _: slskd))
+
+    assert checks["data.folder"].status == "ok"
+    assert config.data_folder.is_dir()
+    assert list(config.data_folder.iterdir()) == [], "the write test leaves nothing behind"
+
+
+async def test_a_data_folder_that_cant_be_written_fails(tmp_path: Path):
+    config, slskd = setup(tmp_path)
+    config.data_folder.write_text("a file where the data folder should be")
+
+    checks = by_name(await check_setup(config, lambda _: slskd))
+
+    folder = checks["data.folder"]
+    assert folder.status == "fail"
+    assert str(config.data_folder) in folder.reason
+    assert folder.fix is not None and "data_dir" in folder.fix
+    assert checks["slskd.probe_file"].status == "ok", "the other checks still run"
