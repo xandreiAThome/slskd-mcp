@@ -174,11 +174,14 @@ class Flow:
                 f"MusicBrainz has no official Release matching this, after {_listed(found.tried)}",
                 MISSING_HINT,
             )
-        if len(groups) > 1:
+        if len(groups) > 1 or found.close:
+            question = (
+                f"MusicBrainz has nothing named exactly {wanted.input}. Did you mean one of these?"
+                if found.close
+                else f"Which of these did you mean by {wanted.input}?"
+            )
             return NeedsReleaseGroupChoice(
-                wanted.input,
-                f"Which of these did you mean by {wanted.input}?",
-                self._offer_groups(s, groups, wanted, auto),
+                wanted.input, question, self._offer_groups(s, groups, wanted, auto)
             )
         return await self._with_release_group(s, groups[0], wanted, auto)
 

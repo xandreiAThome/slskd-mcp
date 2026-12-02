@@ -1,0 +1,478 @@
+{
+ "release-count": 1,
+ "release-offset": 0,
+ "releases": [
+  {
+   "disambiguation": "",
+   "release-group": {
+    "primary-type": "Album",
+    "first-release-date": "1975-11-21",
+    "disambiguation": "",
+    "secondary-types": [],
+    "id": "6b47c9a0-b9e1-3df9-a5e8-50a6ce0dbdbd",
+    "artist-credit": [
+     {
+      "name": "Queen",
+      "artist": {
+       "name": "Queen",
+       "id": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3",
+       "sort-name": "Queen"
+      },
+      "joinphrase": ""
+     }
+    ],
+    "title": "A Night at the Opera"
+   },
+   "title": "A Night at the Opera",
+   "barcode": "",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "artist": {
+      "sort-name": "Queen",
+      "id": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3",
+      "name": "Queen"
+     },
+     "joinphrase": "",
+     "name": "Queen"
+    }
+   ],
+   "media": [
+    {
+     "title": "",
+     "id": "6bdd88ce-b86a-3010-aa15-f119e5bd54b4",
+     "tracks": [
+      {
+       "number": "1",
+       "title": "Death on Two Legs (Dedicated to…)",
+       "artist-credit": [
+        {
+         "name": "Queen",
+         "joinphrase": "",
+         "artist": {
+          "name": "Queen",
+          "id": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3",
+          "sort-name": "Queen"
+         }
+        }
+       ],
+       "id": "8a52133e-36f5-4717-802e-2958b3b9747b",
+       "position": 1,
+       "recording": {
+        "disambiguation": "",
+        "id": "a46d027a-39e0-4b47-b19b-bb7682839ac5",
+        "first-release-date": "1975-11-21",
+        "title": "Death on Two Legs (Dedicated to…)",
+        "artist-credit": [
+         {
+          "joinphrase": "",
+          "artist": {
+           "sort-name": "Queen",
+           "id": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3",
+           "name": "Queen"
+          },
+          "name": "Queen"
+         }
+        ]
+       }
+      },
+      {
+       "title": "Lazing on a Sunday Afternoon",
+       "number": "2",
+       "artist-credit": [
+        {
+         "artist": {
+          "name": "Queen",
+          "sort-name": "Queen",
+          "id": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3"
+         },
+         "joinphrase": "",
+         "name": "Queen"
+        }
+       ],
+       "position": 2,
+       "id": "c349fe94-c4a2-49c4-a862-1401fc644d24",
+       "recording": {
+        "artist-credit": [
+         {
+          "name": "Queen",
+          "joinphrase": "",
+          "artist": {
+           "id": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3",
+           "sort-name": "Queen",
+           "name": "Queen"
+          }
+         }
+        ],
+        "title": "Lazing on a Sunday Afternoon",
+        "first-release-date": "1975-11-21",
+        "id": "a69ca3a1-65ff-491a-b25e-fa2010963e26",
+        "disambiguation": ""
+       }
+      },
+      {
+       "recording": {
+        "disambiguation": "",
+        "id": "8c8cc498-39e7-440f-b937-21d1481cc3a0",
+        "first-release-date": "1975-11-21",
+        "title": "I’m in Love With My Car",
+        "artist-credit": [
+         {
+          "name": "Queen",
+          "joinphrase": "",
+          "artist": {
+           "sort-name": "Queen",
+           "id": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3",
+           "name": "Queen"
+          }
+         }
+        ]
+       },
+       "id": "3681defd-6b40-4616-8e40-c127e1698ff7",
+       "position": 3,
+       "number": "3",
+       "title": "I’m in Love With My Car",
+       "artist-credit": [
+        {
+         "joinphrase": "",
+         "artist": {
+          "name": "Queen",
+          "sort-name": "Queen",
+          "id": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3"
+         },
+         "name": "Queen"
+        }
+       ]
+      },
+      {
+       "position": 4,
+       "id": "0b8686f3-8bd4-495a-bd9f-bd5e27a46be5",
+       "recording": {
+        "first-release-date": "1975-11-21",
+        "id": "471dc436-80be-4f06-bc8f-7e2685876cfc",
+        "disambiguation": "",
+        "artist-credit": [
+         {
+          "name": "Queen",
+          "joinphrase": "",
+          "artist": {
+           "name": "Queen",
+           "id": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3",
+           "sort-name": "Queen"
+          }
+         }
+        ],
+        "title": "You’re My Best Friend"
+       },
+       "artist-credit": [
+        {
+         "name": "Queen",
+         "joinphrase": "",
+         "artist": {
+          "id": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3",
+          "sort-name": "Queen",
+          "name": "Queen"
+         }
+        }
+       ],
+       "number": "4",
+       "title": "You’re My Best Friend"
+      },
+      {
+       "position": 5,
+       "id": "5120b253-dff1-4d04-b739-a54d7aea2b42",
+       "recording": {
+        "id": "16d2c90d-d688-4465-bb76-4a9e94b80729",
+        "first-release-date": "1975-11-21",
+        "disambiguation": "",
+        "artist-credit": [
+         {
+          "artist": {
+           "sort-name": "Queen",
+           "id": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3",
+           "name": "Queen"
+          },
+          "joinphrase": "",
+          "name": "Queen"
+         }
+        ],
+        "title": "’39"
+       },
+       "number": "5",
+       "title": "’39",
+       "artist-credit": [
+        {
+         "name": "Queen",
+         "joinphrase": "",
+         "artist": {
+          "id": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3",
+          "sort-name": "Queen",
+          "name": "Queen"
+         }
+        }
+       ]
+      },
+      {
+       "artist-credit": [
+        {
+         "name": "Queen",
+         "artist": {
+          "sort-name": "Queen",
+          "id": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3",
+          "name": "Queen"
+         },
+         "joinphrase": ""
+        }
+       ],
+       "number": "6",
+       "title": "Sweet Lady",
+       "id": "39ecc471-360d-4bc3-9c2a-c7dd91b73c54",
+       "position": 6,
+       "recording": {
+        "artist-credit": [
+         {
+          "name": "Queen",
+          "joinphrase": "",
+          "artist": {
+           "name": "Queen",
+           "sort-name": "Queen",
+           "id": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3"
+          }
+         }
+        ],
+        "title": "Sweet Lady",
+        "first-release-date": "1975-11-21",
+        "id": "e787ac41-3aba-41b6-ad05-63ddb02b50b8",
+        "disambiguation": ""
+       }
+      },
+      {
+       "number": "7",
+       "title": "Seaside Rendezvous",
+       "artist-credit": [
+        {
+         "joinphrase": "",
+         "artist": {
+          "id": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3",
+          "sort-name": "Queen",
+          "name": "Queen"
+         },
+         "name": "Queen"
+        }
+       ],
+       "id": "75684465-cff2-4505-9c25-8f93a1147d55",
+       "position": 7,
+       "recording": {
+        "title": "Seaside Rendezvous",
+        "artist-credit": [
+         {
+          "joinphrase": "",
+          "artist": {
+           "sort-name": "Queen",
+           "id": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3",
+           "name": "Queen"
+          },
+          "name": "Queen"
+         }
+        ],
+        "disambiguation": "",
+        "id": "e26a4230-72bf-4fbe-b86b-2f045ebb2cb7",
+        "first-release-date": "1975-11-21"
+       }
+      },
+      {
+       "artist-credit": [
+        {
+         "artist": {
+          "sort-name": "Queen",
+          "id": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3",
+          "name": "Queen"
+         },
+         "joinphrase": "",
+         "name": "Queen"
+        }
+       ],
+       "title": "The Prophet’s Song",
+       "number": "8",
+       "position": 8,
+       "id": "0f0a7098-23fd-456a-a8eb-7304ed0e968c",
+       "recording": {
+        "first-release-date": "1975-11-21",
+        "id": "1709306b-e1a4-471f-ab6d-6c78ab0a55be",
+        "disambiguation": "",
+        "artist-credit": [
+         {
+          "name": "Queen",
+          "artist": {
+           "name": "Queen",
+           "sort-name": "Queen",
+           "id": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3"
+          },
+          "joinphrase": ""
+         }
+        ],
+        "title": "The Prophet’s Song"
+       }
+      },
+      {
+       "recording": {
+        "artist-credit": [
+         {
+          "joinphrase": "",
+          "artist": {
+           "sort-name": "Queen",
+           "id": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3",
+           "name": "Queen"
+          },
+          "name": "Queen"
+         }
+        ],
+        "title": "Love of My Life",
+        "id": "aae7c914-d58d-4e25-b3a3-21bd0f565a54",
+        "first-release-date": "1975-11-21",
+        "disambiguation": ""
+       },
+       "id": "2778a24e-0461-4b0a-8cef-e1f2fcb2c5d9",
+       "position": 9,
+       "artist-credit": [
+        {
+         "joinphrase": "",
+         "artist": {
+          "name": "Queen",
+          "sort-name": "Queen",
+          "id": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3"
+         },
+         "name": "Queen"
+        }
+       ],
+       "title": "Love of My Life",
+       "number": "9"
+      },
+      {
+       "recording": {
+        "disambiguation": "",
+        "first-release-date": "1975-11-21",
+        "id": "d002ad96-7eac-4ca5-9b45-d89b8c7f15ee",
+        "title": "Good Company",
+        "artist-credit": [
+         {
+          "joinphrase": "",
+          "artist": {
+           "id": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3",
+           "sort-name": "Queen",
+           "name": "Queen"
+          },
+          "name": "Queen"
+         }
+        ]
+       },
+       "id": "ed6c52ea-ca42-4db0-a026-109bbb8ff5ee",
+       "position": 10,
+       "title": "Good Company",
+       "number": "10",
+       "artist-credit": [
+        {
+         "artist": {
+          "id": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3",
+          "sort-name": "Queen",
+          "name": "Queen"
+         },
+         "joinphrase": "",
+         "name": "Queen"
+        }
+       ]
+      },
+      {
+       "recording": {
+        "artist-credit": [
+         {
+          "name": "Queen",
+          "artist": {
+           "name": "Queen",
+           "id": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3",
+           "sort-name": "Queen"
+          },
+          "joinphrase": ""
+         }
+        ],
+        "title": "Bohemian Rhapsody",
+        "first-release-date": "1975-11-21",
+        "id": "b1a9c0e9-d987-4042-ae91-78d6a3267d69",
+        "disambiguation": ""
+       },
+       "position": 11,
+       "id": "878980e9-70e5-48d2-92e2-cee144d6e844",
+       "title": "Bohemian Rhapsody",
+       "number": "11",
+       "artist-credit": [
+        {
+         "name": "Queen",
+         "artist": {
+          "sort-name": "Queen",
+          "id": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3",
+          "name": "Queen"
+         },
+         "joinphrase": ""
+        }
+       ]
+      },
+      {
+       "recording": {
+        "disambiguation": "",
+        "first-release-date": "1975-11-21",
+        "id": "4112acb8-7ac0-4047-9c02-6e02226003e7",
+        "title": "God Save the Queen",
+        "artist-credit": [
+         {
+          "artist": {
+           "name": "Queen",
+           "id": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3",
+           "sort-name": "Queen"
+          },
+          "joinphrase": "",
+          "name": "Queen"
+         }
+        ]
+       },
+       "id": "783f12c3-9ec1-4274-acef-401d3a5dddf7",
+       "position": 12,
+       "artist-credit": [
+        {
+         "joinphrase": "",
+         "artist": {
+          "name": "Queen",
+          "sort-name": "Queen",
+          "id": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3"
+         },
+         "name": "Queen"
+        }
+       ],
+       "title": "God Save the Queen",
+       "number": "12"
+      }
+     ],
+     "format": "CD",
+     "position": 1
+    }
+   ],
+   "id": "0a1982c2-2870-4e24-9811-5bfa9686d4a3",
+   "date": "1993",
+   "country": "BR",
+   "label-info": [
+    {
+     "label": {
+      "name": "Parlophone",
+      "disambiguation": "",
+      "id": "df7d1c7f-ef95-425f-8eef-445b3d7bcbd9",
+      "sort-name": "Parlophone"
+     },
+     "catalog-number": "7 89492 2"
+    }
+   ],
+   "status": "Official"
+  }
+ ]
+}

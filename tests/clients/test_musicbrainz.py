@@ -317,7 +317,7 @@ RADIOHEAD = "a74b1b7f-71a5-4011-9441-d0b5e4122711"
 
 
 def empty_search() -> list[Reply]:
-    return [(200, fixture("musicbrainz", "search-releases-empty"))]
+    return [(200, fixture("musicbrainz", "recorded-search-releases-empty"))]
 
 
 WEEZER_GROUPS = [
@@ -479,7 +479,7 @@ async def test_a_found_recording_tells_what_kind_of_recording_it_is_and_how_wide
     # artist: the Human Rights Concerts compilation is Various Artists'.
     concerts = by_id["f093711e"]
     assert [(g.title, g.artist) for g in concerts.release_groups] == [
-        ("¡Released! The Human Rights Concerts 1986–1998", "Various Artists")
+        ("¡Released! The Human Rights Concerts 1986\u20131998", "Various Artists")
     ]
     assert [(g.title, g.artist) for g in studio.release_groups] == [("OK Computer", "Radiohead")]
 

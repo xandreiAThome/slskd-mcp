@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from slskd_mcp.domain import SearchMode
+from slskd_mcp.domain import ArtistCredit, CreditedArtist, SearchMode
 from slskd_mcp.flow import (
     ChoiceExpired,
     ChoseTogether,
@@ -107,6 +107,41 @@ async def test_an_empty_search_retries_unquoted_then_dismax(tmp_path: Path):
         ("release", SearchMode.UNQUOTED),
         ("release", SearchMode.DISMAX),
     ]
+
+
+async def test_a_loose_search_returning_something_else_counts_as_finding_nothing(
+    tmp_path: Path,
+):
+    w = free_text_world(tmp_path)
+    w.mb.add_group(
+        replace(ok_computer(), title="Kid A", release_group_id=OTHER_GROUP),
+        found_by=SearchMode.UNQUOTED,
+        any_terms=True,
+    )
+    share_flac(w, "u")
+
+    [result] = await w.flow.request([OK_COMPUTER])
+
+    assert isinstance(result, Flagged)
+    assert [mode for _, mode in w.mb.searches] == list(SearchMode)
+
+
+async def test_a_close_match_from_a_loose_search_is_asked_about_not_picked(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    w.mb.add_group(ok_computer(), found_by=SearchMode.DISMAX, any_terms=True)
+    share_flac(w, "u")
+
+    [result] = await w.flow.request([RequestItem(artist="Radiohed", release="OK Computr")])
+
+    assert isinstance(result, NeedsReleaseGroupChoice)
+    [choice] = result.choices
+    assert choice.release_group.title == "OK Computer"
+    assert "exactly" in result.question
+    assert w.slskd.searches == []
+
+    chosen = await w.flow.choose(choice.choice_id)
+
+    assert isinstance(chosen, NeedsChoice)
 
 
 async def test_browsing_the_artists_release_groups_comes_after_every_search(tmp_path: Path):
@@ -210,6 +245,27 @@ async def test_a_single_track_is_searched_by_its_own_title_first(tmp_path: Path)
     assert result.track.title == "Paranoid Android"
     assert w.mb.searches == [("recording", SearchMode.EXACT)]
     assert w.slskd.searches == ["Radiohead Paranoid Android"]
+
+
+async def test_a_single_track_credited_with_a_featured_artist_is_found(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    release = ok_computer()
+    featuring = ArtistCredit(
+        (
+            CreditedArtist("radiohead", "Radiohead", "Radiohead", " feat. "),
+            CreditedArtist("guest", "A Guest", "Guest, A"),
+        )
+    )
+    tracks = tuple(
+        replace(t, credit=featuring) if t.title == "Paranoid Android" else t for t in release.tracks
+    )
+    w.mb.add_group(replace(release, tracks=tracks))
+    share_flac(w, "u")
+
+    [result] = await w.flow.request([PARANOID])
+
+    assert isinstance(result, NeedsChoice)
+    assert result.track is not None and result.track.title == "Paranoid Android"
 
 
 async def test_a_single_track_falls_back_to_the_album_query(tmp_path: Path):

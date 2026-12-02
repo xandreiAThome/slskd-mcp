@@ -23,6 +23,8 @@ class _Group:
     found_by: SearchMode | None
     """The strictest search that finds it; None when only browsing the artist does."""
     artist_id: str
+    any_terms: bool = False
+    """Returned by a loose search whatever it asks, as MusicBrainz's are."""
 
 
 class FakeMusicBrainz:
@@ -48,6 +50,7 @@ class FakeMusicBrainz:
         score: int = 100,
         artist_id: str | None = None,
         disambiguation: str | None = None,
+        any_terms: bool = False,
     ) -> ReleaseGroupSummary:
         """An official album Release group with these editions, found by search from
         `found_by` on, and always by browsing its artist. Artists are told apart by
@@ -62,7 +65,8 @@ class FakeMusicBrainz:
             score=score,
             disambiguation=disambiguation,
         )
-        self.groups[summary.id] = _Group(summary, found_by, artist_id or f"artist-{first.artist}")
+        artist = artist_id or f"artist-{first.artist}"
+        self.groups[summary.id] = _Group(summary, found_by, artist, any_terms)
         return summary
 
     # --- The MusicBrainz interface ---------------------------------------------------
@@ -82,6 +86,7 @@ class FakeMusicBrainz:
             _searched(g.summary)
             for g in self._searchable(mode)
             if _matches(terms, g.summary.artist, g.summary.title)
+            or (g.any_terms and mode is not SearchMode.EXACT)
         ]
 
     async def search_recordings(
@@ -96,10 +101,12 @@ class FakeMusicBrainz:
                 if release.release_group_id != g.summary.id:
                     continue
                 for t in release.tracks:
-                    if not _matches(
-                        SearchTerms(artist=terms.artist, release=terms.track),
-                        release.artist,
-                        t.title,
+                    # The track's own credit, which may add "feat." artists to the Release's.
+                    credit = t.credit.name if t.credit else release.artist
+                    names = [a.name for a in t.credit.artists] if t.credit else [release.artist]
+                    if not any(
+                        _matches(SearchTerms(artist=terms.artist, release=terms.track), n, t.title)
+                        for n in names
                     ):
                         continue
                     seen = found.get(t.recording_id)
@@ -107,7 +114,7 @@ class FakeMusicBrainz:
                     if _searched(g.summary) not in groups:
                         groups = (*groups, _searched(g.summary))
                     found[t.recording_id] = RecordingSummary(
-                        t.recording_id, t.title, release.artist, g.summary.score, groups
+                        t.recording_id, t.title, credit, g.summary.score, groups
                     )
         return list(found.values())
 
