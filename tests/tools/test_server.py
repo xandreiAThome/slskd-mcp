@@ -6,16 +6,19 @@ from typing import Any
 import pytest
 from mcp import Client
 
+from slskd_mcp.__main__ import main
 from slskd_mcp.config import Config, PathsConfig, SlskdConfig
 from slskd_mcp.domain import TransferPhase
 from slskd_mcp.errors import ConfigError, ServiceUnavailable
 from slskd_mcp.flow import Services
 from slskd_mcp.server import App, build_server, create_app
+from slskd_mcp.state import Store
 from tests.fakes.clock import FakeClock
 from tests.fakes.filer import FakeFiler
 from tests.fakes.musicbrainz import FakeMusicBrainz
 from tests.fakes.releases import TRACKS, US, ok_computer
 from tests.fakes.slskd import FakeSlskd, folder_of
+from tests.integration.test_state_migrations import add_revision, copy_of_migrations
 
 pytestmark = pytest.mark.anyio
 
@@ -30,6 +33,7 @@ class Fakes:
         self.mb.add(ok_computer())
         self.filer = FakeFiler(tmp_path / "library")
         self.config: Config | ConfigError = Config(
+            data_dir=str(tmp_path / "data"),
             slskd=SlskdConfig(url="http://slskd", api_key="sekrit-key"),
             paths=PathsConfig(slskd_downloads=str(self.downloads), library=str(self.filer.library)),
         )
@@ -37,7 +41,9 @@ class Fakes:
     def app(self) -> App:
         return App(
             load_config=lambda: self.config,
-            build_services=lambda c: Services(c, self.slskd, self.mb, self.filer, self.clock),
+            build_services=lambda c: Services(
+                c, self.slskd, self.mb, self.filer, self.clock, Store.open(c.state_db)
+            ),
             health_slskd=lambda c: self.slskd,
         )
 
@@ -258,3 +264,67 @@ async def test_a_per_item_error_never_echoes_the_secret(tmp_path: Path):
     [item] = requested["results"]
     assert item["status"] == "error"
     assert "sekrit-key" not in str(requested)
+
+
+async def test_downloads_survive_a_server_restart(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    fakes.slskd.share(
+        "flacfan", folder_of(*TRACKS, folder="@@flacfan\\Radiohead\\OK Computer (1997)")
+    )
+    async with Client(build_server(fakes.app())) as client:
+        requested = await call(
+            client, "request_release", {"items": [{"mbid": US}], "auto_download": True}
+        )
+    download_id = requested["results"][0]["download"]["download_id"]
+    [batch] = fakes.slskd.queued
+    fakes.slskd.complete(batch)
+
+    async with Client(build_server(fakes.app())) as client:
+        done = await call(client, "check_downloads")
+
+    [report] = done["downloads"]
+    assert report["download_id"] == download_id
+    assert report["state"] == "filed"
+
+
+def write_config(tmp_path: Path) -> Path:
+    config = tmp_path / "config.toml"
+    config.write_text(
+        f"data_dir = '{tmp_path / 'data'}'\n"
+        "[slskd]\nurl = 'http://slskd'\napi_key = 'k'\n"
+        f"[paths]\nslskd_downloads = '{tmp_path / 'downloads'}'\n"
+        f"library = '{tmp_path / 'library'}'\n"
+    )
+    return config
+
+
+def newer_state_db(tmp_path: Path) -> None:
+    newer = copy_of_migrations(tmp_path)
+    add_revision(newer, "ffff00000009")
+    Store.open(tmp_path / "data" / "state.db", migrations=newer).close()
+
+
+def test_a_state_db_from_a_newer_build_stops_the_server_starting(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    newer_state_db(tmp_path)
+
+    code = main(["--config", str(write_config(tmp_path))])
+
+    assert code != 0
+    assert (
+        "state.db was written by a newer slskd-mcp (revision ffff00000009); "
+        "upgrade, or restore a backup"
+    ) in capsys.readouterr().err
+
+
+async def test_check_setup_fails_a_state_db_from_a_newer_build(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    newer_state_db(tmp_path)
+
+    async with Client(build_server(fakes.app())) as client:
+        setup = await call(client, "check_setup")
+
+    [state] = [c for c in setup["checks"] if c["name"] == "data.state_db"]
+    assert state["status"] == "fail"
+    assert "newer slskd-mcp" in state["reason"]

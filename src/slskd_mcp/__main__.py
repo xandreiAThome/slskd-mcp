@@ -6,6 +6,7 @@ import argparse
 import sys
 
 from slskd_mcp.config import default_config_path
+from slskd_mcp.errors import StateTooNew
 from slskd_mcp.server import build_server, create_app
 
 
@@ -28,7 +29,13 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
 
-    build_server(create_app(default_config_path(args.config))).run("stdio")
+    app = create_app(default_config_path(args.config))
+    try:
+        app.start()
+    except StateTooNew as e:
+        print(f"slskd-mcp: {e}", file=sys.stderr)
+        return 1
+    build_server(app).run("stdio")
     return 0
 
 
