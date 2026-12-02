@@ -130,7 +130,7 @@ A seam exists only where something actually varies:
 
 ## Errors
 
-- `errors.py` holds one base `SlskdMcpError` and a subclass per case callers handle differently: `ConfigError`, `ServiceUnavailable` (with service name), `AuthRejected`, `NotFound`.
+- `errors.py` holds one base `SlskdMcpError` and a subclass per case callers handle differently: `ConfigError`, `ServiceUnavailable` (with service name), `AuthRejected`, `NotFound`, `FilingFailed` (beets could not move or write a file).
 - "Not found" in a lookup is a return value (`None`, or an empty list) when it's a normal outcome; it's an exception only when the caller can't continue. A MusicBrainz 503 is always `ServiceUnavailable`, never "not found".
 - `server.py` is the only place errors become the shared tool error shape, and the only place that removes secrets from messages.
 

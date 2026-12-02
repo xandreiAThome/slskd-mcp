@@ -56,7 +56,6 @@ async def test_lookup_release_returns_its_tracklist():
     assert release.country == "US"
     assert release.release_group_id == RG
     assert release.original_date == "1997-05-21"
-    assert release.original_year == 1997
     assert release.medium_count == 1
     assert release.track_count == 12
     first = release.tracks[0]

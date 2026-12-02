@@ -23,7 +23,6 @@ from slskd_mcp.domain import Candidate, Download, NearMiss, Release, SystemClock
 from slskd_mcp.errors import (
     AuthRejected,
     ConfigError,
-    FilingFailed,
     NotFound,
     ServiceUnavailable,
     SlskdMcpError,
@@ -35,6 +34,7 @@ from slskd_mcp.flow import (
     DownloadReport,
     DownloadState,
     FilingNote,
+    FlagKind,
     Flow,
     ItemError,
     ItemResult,
@@ -286,7 +286,7 @@ class DownloadStatusOut(BaseModel):
     failures: list[FileFailureOut]
     library_paths: list[str] = Field(description="Where a filed Download's files now are")
     notes: list[FilingNoteOut]
-    flag: Literal["weak-match"] | None = Field(
+    flag: FlagKind | None = Field(
         description="weak-match: beets couldn't match the files to the Release; they stay in "
         "the Staging folder"
     )
@@ -309,9 +309,7 @@ class CheckSetupResult(BaseModel):
 
 
 class ErrorDetail(BaseModel):
-    kind: Literal[
-        "config", "service_unavailable", "auth_rejected", "not_found", "filing_failed", "error"
-    ]
+    kind: Literal["config", "service_unavailable", "auth_rejected", "not_found", "error"]
     message: str
     file: str | None = None
     key: str | None = None
@@ -476,8 +474,6 @@ def _error(e: SlskdMcpError) -> CallToolResult:
             detail = ErrorDetail(kind="auth_rejected", message=str(e), service=e.service)
         case NotFound():
             detail = ErrorDetail(kind="not_found", message=str(e))
-        case FilingFailed():
-            detail = ErrorDetail(kind="filing_failed", message=str(e))
         case _:
             detail = ErrorDetail(kind="error", message=str(e))
     where = f" ({detail.key})" if detail.key else ""

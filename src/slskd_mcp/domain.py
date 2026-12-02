@@ -47,12 +47,6 @@ class Release:
         return self.date[:4] if self.date else None
 
     @property
-    def original_year(self) -> int | None:
-        """The Release group's original year, or None when MusicBrainz doesn't know it."""
-        year = (self.original_date or "")[:4]
-        return int(year) if year.isdigit() and int(year) > 0 else None
-
-    @property
     def display_name(self) -> str:
         """`Artist - Title (Year)`, or without the year when MusicBrainz has no date."""
         year = f" ({self.year})" if self.year else ""

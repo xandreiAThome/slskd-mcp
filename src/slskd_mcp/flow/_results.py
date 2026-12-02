@@ -88,6 +88,7 @@ DownloadState = Literal["in_progress", "succeeded", "filed", "flagged", "failed"
 """`succeeded` is reported only when filing itself failed; it is tried again on the next check."""
 
 NoteKind = Literal["quality-mismatch", "path-collision"]
+FlagKind = Literal["weak-match"]
 
 
 @dataclass(frozen=True)
@@ -112,6 +113,6 @@ class DownloadReport:
     library_paths: tuple[Path, ...] = ()
     """Where a `filed` Download's files now are."""
     notes: tuple[FilingNote, ...] = ()
-    flag: Literal["weak-match"] | None = None
+    flag: FlagKind | None = None
     detail: str | None = None
     """Why it was flagged, or why filing failed."""
