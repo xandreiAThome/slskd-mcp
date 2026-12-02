@@ -91,7 +91,7 @@ class Flow:
         self._choices: dict[str, _PendingChoice] = {}
         self._filing = anyio.Lock()
         self._retrying = anyio.Lock()
-        self._checks = 0
+        self._checks_underway = 0
         """check_downloads calls underway."""
         self._settled_reports: dict[str, DownloadReport] = {}
         """The final report of each Download no longer followed, for a check that overlapped
@@ -218,12 +218,12 @@ class Flow:
         self, wait_seconds: float = 0, download_ids: Sequence[str] | None = None
     ) -> list[DownloadReport]:
         s = self._services()
-        self._checks += 1
+        self._checks_underway += 1
         try:
             return await self._check_downloads(s, wait_seconds, download_ids)
         finally:
-            self._checks -= 1
-            if not self._checks:
+            self._checks_underway -= 1
+            if not self._checks_underway:
                 self._settled_reports.clear()
 
     async def _check_downloads(
@@ -315,7 +315,12 @@ class Flow:
         """
         async with self._retrying:
             followed = s.store.download(d.id)
-            if followed == d:
+            # The same batch and retry count: no other check has retried or used it up yet.
+            # Compared field by field, since `followed` was read back from state.db.
+            if followed is not None and (followed.batch_id, followed.retries) == (
+                d.batch_id,
+                d.retries,
+            ):
                 return await self._requeue_failed(s, d, latest)
             if followed is not None and followed.batch_id != d.batch_id:
                 return _Requeued(followed)
