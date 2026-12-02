@@ -4,17 +4,17 @@ from __future__ import annotations
 
 import json
 import shutil
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 import anyio.to_thread
 
-from slskd_mcp.domain import Layout, Release
+from slskd_mcp.domain import Layout
 from slskd_mcp.errors import ConfigError
 from slskd_mcp.filing._beets import BEETS_VERSION, file_release, generated_config
 from slskd_mcp.filing._layout import paths_config
-from slskd_mcp.filing._results import Filed, WeakMatch
+from slskd_mcp.filing._results import Filed, ToFile, WeakMatch
 
 CONFIG_FILE = "beets.yaml"
 DB_FILE = "beets.db"
@@ -65,17 +65,13 @@ class Filer:
             ) from e
         return cls(config)
 
-    async def file(
-        self, release: Release, folder: Path, *, top_genre: str, genres: Sequence[str]
-    ) -> Filed | WeakMatch:
-        """Tag the staged `folder` as `release` and copy it into the Library, then empty Staging.
+    async def file(self, to_file: ToFile) -> Filed | WeakMatch:
+        """Tag the staged folder as its Release and copy it into the Library, then empty Staging.
 
         A weak or partial match is skipped, leaving the files in Staging. An existing Library
         file is never overwritten: a clash gets beets' unique suffix and is reported.
         """
-        return await anyio.to_thread.run_sync(
-            lambda: file_release(self._config, release, folder, top_genre=top_genre, genres=genres)
-        )
+        return await anyio.to_thread.run_sync(lambda: file_release(self._config, to_file))
 
 
 def _back_up_on_version_change(data_dir: Path) -> None:

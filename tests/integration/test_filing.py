@@ -19,7 +19,7 @@ from beets.util import FilesystemError
 from slskd_mcp.config import load
 from slskd_mcp.domain import Layout, Release, Track
 from slskd_mcp.errors import ConfigError, FilingFailed
-from slskd_mcp.filing import Filed, Filer, WeakMatch
+from slskd_mcp.filing import Filed, Filer, ToFile, WeakMatch
 from tests.fakes.audio import TRACK_LENGTH_MS, stage_release
 
 pytestmark = pytest.mark.anyio
@@ -70,7 +70,9 @@ class Folders:
 
 
 async def file(filer: Filer, release: Release, folder: Path) -> Filed | WeakMatch:
-    return await filer.file(release, folder, top_genre="Rock", genres=("art rock",))
+    return await filer.file(
+        ToFile(release=release, folder=folder, top_genre="Rock", genres=("art rock",))
+    )
 
 
 async def test_a_full_release_files_to_the_default_preset_path(tmp_path: Path):
