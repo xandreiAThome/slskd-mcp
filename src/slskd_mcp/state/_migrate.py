@@ -13,7 +13,7 @@ from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import Engine
 
-from slskd_mcp.errors import StateTooNew
+from slskd_mcp.errors import ConfigError, StateTooNew
 
 MIGRATIONS = Path(__file__).parent / "migrations"
 BACKUP_PREFIX = ".bak-"
@@ -29,21 +29,43 @@ def _scripts(migrations: Path) -> ScriptDirectory:
     return ScriptDirectory.from_config(_config(migrations))
 
 
-def newer_revision(db: Path, migrations: Path = MIGRATIONS) -> str | None:
-    """The revision of `db` when this build doesn't know it; None otherwise. Read-only: a
-    missing file is not created."""
+def _known_revisions(scripts: ScriptDirectory) -> set[str]:
+    return {s.revision for s in scripts.walk_revisions()}
+
+
+def cant_open(db: Path, detail: str, fix: str) -> ConfigError:
+    return ConfigError(
+        f"state.db in the data folder {db.parent} can't be opened ({detail}); {fix}",
+        key="data_dir",
+    )
+
+
+def check_openable(db: Path, migrations: Path = MIGRATIONS) -> None:
+    """Check that `Store.open` would accept `db`, without creating or changing it.
+
+    Raises StateTooNew when a newer slskd-mcp wrote it, and ConfigError when it isn't a SQLite
+    database. A missing or empty database passes: opening creates its tables.
+    """
     if not db.is_file():
-        return None
+        return
     try:
         with closing(sqlite3.connect(f"{db.as_uri()}?mode=ro", uri=True)) as conn:
-            rows: list[tuple[str]] = conn.execute(
-                "SELECT version_num FROM alembic_version"
-            ).fetchall()
-    except sqlite3.DatabaseError:
-        return None  # no alembic_version table yet (an empty database), or not SQLite at all
-    known = {s.revision for s in _scripts(migrations).walk_revisions()}
-    unknown = [r for (r,) in rows if r not in known]
-    return unknown[0] if unknown else None
+            has_version = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'alembic_version'"
+            ).fetchone()
+            rows: list[tuple[str]] = (
+                conn.execute("SELECT version_num FROM alembic_version").fetchall()
+                if has_version
+                else []
+            )
+    except sqlite3.DatabaseError as e:
+        raise cant_open(
+            db, str(e), "restore a state.db.bak-* backup there, or move state.db aside"
+        ) from e
+    known = _known_revisions(_scripts(migrations))
+    for (revision,) in rows:
+        if revision not in known:
+            raise StateTooNew(revision)
 
 
 def migrate(engine: Engine, db: Path, migrations: Path = MIGRATIONS) -> None:
@@ -56,7 +78,7 @@ def migrate(engine: Engine, db: Path, migrations: Path = MIGRATIONS) -> None:
     with engine.connect() as conn:
         current = MigrationContext.configure(conn).get_current_revision()
     scripts = _scripts(migrations)
-    if current is not None and current not in {s.revision for s in scripts.walk_revisions()}:
+    if current is not None and current not in _known_revisions(scripts):
         raise StateTooNew(current)
     if current == scripts.get_current_head():
         return

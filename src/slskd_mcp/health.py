@@ -11,7 +11,7 @@ from typing import Literal, Protocol
 from slskd_mcp.clients.slskd import Access
 from slskd_mcp.config import Config
 from slskd_mcp.errors import AuthRejected, ConfigError, ServiceUnavailable, StateTooNew
-from slskd_mcp.state import newer_revision
+from slskd_mcp.state import check_openable
 
 Status = Literal["ok", "warn", "fail"]
 
@@ -49,13 +49,21 @@ async def check_setup(
 
 
 def _check_state_db(config: Config) -> Check:
-    revision = newer_revision(config.state_db)
-    if revision is not None:
+    try:
+        check_openable(config.state_db)
+    except StateTooNew as e:
         return Check(
             "data.state_db",
             "fail",
-            str(StateTooNew(revision)),
+            str(e),
             f"upgrade slskd-mcp, or restore a state.db.bak-* backup in {config.data_folder}",
+        )
+    except ConfigError as e:
+        return Check(
+            "data.state_db",
+            "fail",
+            e.problem,
+            f"restore a state.db.bak-* backup in {config.data_folder}, or move state.db aside",
         )
     if not config.state_db.exists():
         return Check("data.state_db", "ok", f"{config.state_db}: created when the server starts")

@@ -11,8 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from slskd_mcp.domain import Candidate, Download, EnqueueFailure, Release, TransferStatus
-from slskd_mcp.errors import ConfigError
-from slskd_mcp.state._migrate import MIGRATIONS, migrate
+from slskd_mcp.state._migrate import MIGRATIONS, cant_open, migrate
 from slskd_mcp.state._models import DownloadRow
 
 _release = TypeAdapter(Release)
@@ -41,11 +40,7 @@ class Store:
         except (OSError, SQLAlchemyError) as e:
             engine.dispose()
             detail = e.strerror if isinstance(e, OSError) and e.strerror else str(e)
-            raise ConfigError(
-                f"state.db in the data folder {db.parent} can't be opened ({detail}); "
-                "set data_dir to a writable folder",
-                key="data_dir",
-            ) from e
+            raise cant_open(db, detail, "set data_dir to a writable folder") from e
         except BaseException:
             engine.dispose()
             raise

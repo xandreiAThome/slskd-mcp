@@ -12,8 +12,8 @@ from alembic import command
 from alembic.config import Config as AlembicConfig
 from alembic.script import ScriptDirectory
 
-from slskd_mcp.errors import StateTooNew
-from slskd_mcp.state import MIGRATIONS, Store, newer_revision
+from slskd_mcp.errors import ConfigError, StateTooNew
+from slskd_mcp.state import MIGRATIONS, Store, check_openable
 from tests.fakes.downloads import a_download
 from tests.fakes.migrations import add_revision, copy_of_migrations, head
 
@@ -79,17 +79,39 @@ def test_a_state_db_from_a_newer_build_is_refused_and_left_alone(tmp_path: Path)
     assert backups(db) == []
 
 
-def test_newer_revision_names_a_revision_this_build_does_not_know(tmp_path: Path):
+def test_check_openable_refuses_a_revision_this_build_does_not_know(tmp_path: Path):
     db = tmp_path / "state.db"
-    assert newer_revision(db) is None, "no state.db yet"
+    check_openable(db)  # no state.db yet
     assert not db.exists(), "checking doesn't create it"
     Store.open(db).close()
-    assert newer_revision(db) is None
+    check_openable(db)
     newer = copy_of_migrations(tmp_path)
     add_revision(newer, "ffff00000009")
     Store.open(db, migrations=newer).close()
 
-    assert newer_revision(db) == "ffff00000009"
+    with pytest.raises(StateTooNew) as raised:
+        check_openable(db)
+
+    assert raised.value.revision == "ffff00000009"
+
+
+def test_check_openable_accepts_an_empty_database(tmp_path: Path):
+    db = tmp_path / "state.db"
+    db.touch()
+
+    check_openable(db)
+
+
+def test_a_state_db_that_isnt_a_database_cant_be_opened(tmp_path: Path):
+    db = tmp_path / "state.db"
+    db.write_bytes(b"not a database, just some bytes" * 100)
+
+    with pytest.raises(ConfigError) as raised:
+        check_openable(db)
+    with pytest.raises(ConfigError):
+        Store.open(db)
+
+    assert "can't be opened" in raised.value.problem
 
 
 # --- The migrations themselves (also run by CI's Alembic check) ------------------------

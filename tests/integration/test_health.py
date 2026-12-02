@@ -175,3 +175,16 @@ async def test_no_state_db_yet_is_fine_and_is_not_created(tmp_path: Path):
 
     assert checks["data.state_db"].status == "ok"
     assert not config.state_db.exists(), "check_setup is read-only"
+
+
+async def test_a_state_db_that_isnt_a_database_fails(tmp_path: Path):
+    config, slskd = setup(tmp_path)
+    config.data_folder.mkdir()
+    config.state_db.write_bytes(b"not a database, just some bytes" * 100)
+
+    checks = by_name(await check_setup(config, lambda _: slskd))
+
+    state = checks["data.state_db"]
+    assert state.status == "fail"
+    assert "can't be opened" in state.reason
+    assert state.fix is not None and "state.db.bak-" in state.fix
