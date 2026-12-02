@@ -4,6 +4,13 @@
 
 Read-only. Works even when the config is missing or invalid, and reports each check as `ok`, `warn` or `fail` with a one-line reason and, where useful, a fix.
 
+The response also reports the running slskd-mcp version ([`releases.md`](releases.md)).
+
+## Data folder
+
+- `state.db` is not at a revision newer than this build knows ([`state.md`](state.md)).
+- The learned-mappings file, if present, is not at a newer `version` ([`genres.md`](genres.md)).
+
 ## Config
 
 - File found, parses, no unknown keys, no denylisted `[beets]` keys, no overlap between `paths.library` and `paths.slskd_downloads`.

@@ -20,6 +20,7 @@ Implementation is tracked as sub-issues of the v1 tracking issue. Each ticket li
 | [`state.md`](state.md) | `state.db`, Flags, Unavailables, Download records, retry and clearing |
 | [`health-check.md`](health-check.md) | `check_setup` and its probes |
 | [`external-apis.md`](external-apis.md) | slskd, MusicBrainz, Discogs and OpenSubsonic clients |
+| [`releases.md`](releases.md) | Versions, changelog, publishing to PyPI, upgrades and downgrades |
 | [`out-of-scope.md`](out-of-scope.md) | What v1 deliberately leaves out |
 | [`verify.md`](verify.md) | Facts to check while building |
 
@@ -46,7 +47,7 @@ AI client ──stdio──▶ slskd-mcp ──HTTP──▶ slskd (search, down
 - **An OpenSubsonic server is required** as the read-only Library index ([ADR 0002](../adr/0002-opensubsonic-server-as-library-index.md)).
 - **Release metadata comes from our own MusicBrainz client**, not beets' `musicbrainz` plugin ([ADR 0003](../adr/0003-release-metadata-from-our-own-musicbrainz-client.md)).
 - **MCP over stdio only.** The client launches the server on the machine where the Library and Staging folder are mounted. Streamable HTTP can be added later without changing the design.
-- Distributed on PyPI; installed with `uvx slskd-mcp` (or `uv tool` / `pipx`).
+- Distributed on PyPI; installed with `uvx slskd-mcp` (or `uv tool` / `pipx`). Releases and upgrades: [`releases.md`](releases.md).
 
 ### Module boundaries
 
@@ -88,4 +89,4 @@ Vertical slices, each demoable from an MCP client. Download comes first.
 11. **Hot reload** and polish.
 12. **README** and the "Adopting an existing library" guide.
 
-Slices 3–9 depend only on 1 and 2 (and 5 where they save Flags or Unavailables), so they can run in parallel.
+Slices 3–9 depend only on 1 and 2 (and 5 where they save Flags or Unavailables), so they can run in parallel. The release workflow depends on nothing and can be built at any point; the first tag waits for the end-to-end smoke test.
