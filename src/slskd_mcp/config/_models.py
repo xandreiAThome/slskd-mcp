@@ -43,9 +43,7 @@ class DownloadConfig(_Section):
 
 
 class Config(BaseModel):
-    # Sections this slice doesn't read yet ([opensubsonic], [genres]…) are ignored until
-    # full validation lands; the sections below already reject unknown keys.
-    model_config = ConfigDict(extra="ignore", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     data_dir: str | None = None
     layout: str = "genre-artist-album-year"
@@ -54,6 +52,13 @@ class Config(BaseModel):
     paths: PathsConfig
     musicbrainz: MusicBrainzConfig = MusicBrainzConfig()
     download: DownloadConfig = DownloadConfig()
+    # Sections this slice doesn't read yet. Declared so a full config file loads; their keys
+    # are typed when the slice that reads them lands (full validation: #26).
+    opensubsonic: dict[str, object] | None = None
+    discogs: dict[str, object] | None = None
+    layout_custom: dict[str, object] | None = None
+    genres: dict[str, object] | None = None
+    beets: dict[str, object] | None = None
 
     @property
     def staging(self) -> Path:

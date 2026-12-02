@@ -98,6 +98,35 @@ def test_an_unknown_key_in_a_section_names_the_key(tmp_path: Path):
     assert error.key == "download.qualty"
 
 
+def test_an_unknown_top_level_key_names_the_key(tmp_path: Path):
+    error = load(write(tmp_path, "auto_downlaod = true\n" + MINIMAL))
+
+    assert isinstance(error, ConfigError)
+    assert error.key == "auto_downlaod"
+
+
+def test_sections_later_slices_read_still_load(tmp_path: Path):
+    later = """
+[opensubsonic]
+url = 'http://navidrome.lan:4533'
+
+[discogs]
+token = ''
+
+[layout_custom]
+format = '$albumartist/$album'
+
+[genres]
+Rock = ['rock']
+
+[beets]
+threaded = true
+"""
+    config = load(write(tmp_path, MINIMAL + later))
+
+    assert isinstance(config, Config)
+
+
 def test_an_unknown_quality_tier_is_an_error(tmp_path: Path):
     error = load(write(tmp_path, MINIMAL + "\n[download]\nquality = ['flac', 'wav']\n"))
 
