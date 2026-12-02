@@ -34,7 +34,11 @@ class FiledFile:
 
 @dataclass(frozen=True)
 class PathCollision:
-    """A file already sat where one of ours was going; ours got beets' unique suffix."""
+    """A file already sat where one of ours was going; ours got beets' unique suffix.
+
+    For cover art, existing art under the same name with another image extension clashes too:
+    the two sit side by side.
+    """
 
     existing: Path
     filed: Path
