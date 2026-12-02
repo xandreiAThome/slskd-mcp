@@ -10,8 +10,8 @@ from slskd_mcp.errors import AuthRejected, ConfigError, ServiceUnavailable
 from slskd_mcp.health import Check, check_setup
 from slskd_mcp.state import Store
 from tests.fakes.clock import FakeClock
+from tests.fakes.migrations import add_revision, copy_of_migrations
 from tests.fakes.slskd import FakeSlskd
-from tests.integration.test_state_migrations import add_revision, copy_of_migrations
 
 pytestmark = pytest.mark.anyio
 

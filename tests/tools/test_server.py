@@ -15,10 +15,10 @@ from slskd_mcp.server import App, build_server, create_app
 from slskd_mcp.state import Store
 from tests.fakes.clock import FakeClock
 from tests.fakes.filer import FakeFiler
+from tests.fakes.migrations import add_revision, copy_of_migrations
 from tests.fakes.musicbrainz import FakeMusicBrainz
 from tests.fakes.releases import TRACKS, US, ok_computer
 from tests.fakes.slskd import FakeSlskd, folder_of
-from tests.integration.test_state_migrations import add_revision, copy_of_migrations
 
 pytestmark = pytest.mark.anyio
 

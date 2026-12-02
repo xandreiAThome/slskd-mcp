@@ -5,59 +5,17 @@ An older or newer build is stood in for by a copy of the migrations with an extr
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 
 import pytest
 from alembic import command
-from alembic.autogenerate import compare_metadata
 from alembic.config import Config as AlembicConfig
-from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from sqlalchemy import create_engine
 
 from slskd_mcp.errors import StateTooNew
 from slskd_mcp.state import MIGRATIONS, Store, newer_revision
-from slskd_mcp.state._models import Base
-from tests.integration.test_state import a_download
-
-
-def copy_of_migrations(tmp_path: Path) -> Path:
-    copy = tmp_path / "migrations"
-    shutil.copytree(MIGRATIONS, copy, ignore=shutil.ignore_patterns("__pycache__"))
-    return copy
-
-
-def head(migrations: Path) -> str:
-    config = AlembicConfig()
-    config.set_main_option("script_location", str(migrations))
-    found = ScriptDirectory.from_config(config).get_current_head()
-    assert found is not None
-    return found
-
-
-def add_revision(migrations: Path, revision: str) -> None:
-    """A later build's migration: adds an empty table."""
-    down = head(migrations)
-    (migrations / "versions" / f"{revision}_later.py").write_text(
-        f'''
-import sqlalchemy as sa
-from alembic import op
-
-revision = "{revision}"
-down_revision = "{down}"
-branch_labels = None
-depends_on = None
-
-
-def upgrade() -> None:
-    op.create_table("later_{revision}", sa.Column("id", sa.Integer(), primary_key=True))
-
-
-def downgrade() -> None:
-    op.drop_table("later_{revision}")
-'''
-    )
+from tests.fakes.downloads import a_download
+from tests.fakes.migrations import add_revision, copy_of_migrations, head
 
 
 def backups(db: Path) -> list[str]:
@@ -144,16 +102,18 @@ def alembic_config(db: Path) -> AlembicConfig:
     return config
 
 
-def schema_drift(db: Path) -> list[object]:
-    with create_engine(f"sqlite:///{db}").connect() as conn:
-        return list(compare_metadata(MigrationContext.configure(conn), Base.metadata))
+def check_matches_the_models(config: AlembicConfig) -> None:
+    """Alembic's autogenerate compare, through the migrations' own env.py: raises when the
+    upgraded schema differs from the models."""
+    command.check(config)
 
 
 def test_upgrading_from_empty_matches_the_models(tmp_path: Path):
     db = tmp_path / "state.db"
-    command.upgrade(alembic_config(db), "head")
+    config = alembic_config(db)
+    command.upgrade(config, "head")
 
-    assert schema_drift(db) == []
+    check_matches_the_models(config)
 
 
 def test_each_revision_upgrades_from_the_previous_one(tmp_path: Path):
@@ -166,4 +126,4 @@ def test_each_revision_upgrades_from_the_previous_one(tmp_path: Path):
         command.upgrade(config, script.revision)
     command.upgrade(config, "head")
 
-    assert schema_drift(db) == []
+    check_matches_the_models(config)
