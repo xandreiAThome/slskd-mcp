@@ -21,9 +21,9 @@ import beets.plugins
 from beets.autotag import AlbumInfo, Recommendation, TrackInfo
 from beets.autotag.match import AlbumMatch, TrackMatch
 from beets.importer import Action, ImportSession, ImportTask, SingletonImportTask
-from beets.library import Item, Library
+from beets.library import Album, Item, Library
 from beets.metadata_plugins import MetadataSourcePlugin
-from beets.util import FilesystemError, prune_dirs
+from beets.util import FilesystemError, prune_dirs, samefile, unique_path
 
 from slskd_mcp.domain import Release
 from slskd_mcp.errors import FilingFailed
@@ -98,7 +98,7 @@ def file_release(config: Mapping[str, Any], to_file: ToFile) -> Filed | WeakMatc
         folder = to_file.folder
         run = _Run(to_file)
         _reset_beets(config, run)
-        lib = Library(str(config["library"]), str(config["directory"]))
+        lib = _Library(str(config["library"]), str(config["directory"]))
         try:
             session = _Session(lib, run, [str(folder).encode()])
             session.run()
@@ -129,6 +129,8 @@ class _Run:
     """(Staging source, Library destination) of every file copied so far."""
     written: set[Path] = field(default_factory=lambda: set[Path]())
     """Library files whose tags beets wrote."""
+    art: Path | None = None
+    """The cover art this import wrote into the Library."""
     task: ImportTask | None = None
 
     def outcome(self, folder: Path, left_in_staging: tuple[Path, ...]) -> Filed | WeakMatch:
@@ -141,8 +143,7 @@ class _Run:
         that would not go."""
         leftovers: list[Path] = []
         album = self.task.album if self.task is not None else None
-        art = _path(album.artpath) if album is not None and album.artpath else None
-        targets = [dest for _, dest in self.copied] + [p for p in (half_copied, art) if p]
+        targets = [dest for _, dest in self.copied] + [p for p in (half_copied, self.art) if p]
         for target in targets:
             try:
                 target.unlink(missing_ok=True)
@@ -184,6 +185,16 @@ class _Run:
         if intended != destination:
             self.collisions.append(PathCollision(_path(intended), _path(destination)))
 
+    def on_art_set(self, album: Album) -> None:
+        """beets sends this only once it has written the art into the Library."""
+        artpath = album.artpath
+        if artpath is None:
+            return
+        self.art = _path(artpath)
+        intended = Album.art_destination(album, artpath)
+        if intended != artpath:
+            self.collisions.append(PathCollision(_path(intended), self.art))
+
     def on_written(self, item: Item, path: bytes) -> None:
         self.written.add(_path(path))
 
@@ -202,6 +213,26 @@ class _Run:
                     sample_rate=int(item.samplerate) or None,
                 )
             )
+
+
+class _Library(Library):
+    """A Library whose albums never overwrite existing cover art."""
+
+    def add_album(self, items: Sequence[Item]) -> Album:
+        album = super().add_album(items)
+        album.__class__ = _Album
+        return album
+
+
+class _Album(Album):
+    """beets' `set_art` replaces whatever sits at the art's destination: a file already there
+    makes the destination a unique one instead, as beets does for an audio clash."""
+
+    def art_destination(self, image: bytes, item_dir: bytes | None = None) -> bytes:
+        dest = super().art_destination(image, item_dir)
+        if not os.path.exists(dest) or (self.artpath and samefile(self.artpath, dest)):
+            return dest
+        return unique_path(dest)
 
 
 class _Session(ImportSession):
@@ -358,6 +389,7 @@ def _reset_beets(config: Mapping[str, Any], run: _Run) -> None:
     _listen(source, "import_task_apply", run.on_apply)
     _listen(source, "item_copied", run.on_copied)
     _listen(source, "after_write", run.on_written)
+    _listen(source, "art_set", run.on_art_set)
     _listen(source, "import_task_files", run.on_files)
     beets.plugins._instances.append(source)  # pyright: ignore[reportPrivateUsage]
 

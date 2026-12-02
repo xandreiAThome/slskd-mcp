@@ -154,6 +154,28 @@ async def test_a_clash_at_the_target_path_gets_a_unique_suffix_and_is_reported(t
     assert collision.filed.stat().st_size > len(b"someone else's file")
 
 
+RELEASE_FOLDER = "Rock/Radiohead/OK Computer (1997)"
+
+
+async def test_existing_cover_art_in_the_target_folder_is_kept_and_reported(tmp_path: Path):
+    f = Folders(tmp_path)
+    existing = f.library / RELEASE_FOLDER / "cover.jpg"
+    existing.parent.mkdir(parents=True)
+    existing.write_bytes(b"someone else's cover")
+    release = ok_computer()
+    stage_release(f.staged, release)
+    (f.staged / "cover.jpg").write_bytes(b"the Download's cover")
+
+    outcome = await file(f.filer(), release, f.staged)
+
+    assert isinstance(outcome, Filed)
+    assert existing.read_bytes() == b"someone else's cover", "the existing art is untouched"
+    [collision] = outcome.collisions
+    assert collision.existing == existing
+    assert collision.filed == existing.with_name("cover.1.jpg")
+    assert collision.filed.read_bytes() == b"the Download's cover"
+
+
 async def test_filed_files_carry_the_releases_tags_and_our_genres(tmp_path: Path):
     f = Folders(tmp_path)
     release = ok_computer()
@@ -422,6 +444,30 @@ async def test_a_tag_write_failure_undoes_the_import(
     assert f.library_files() == []
     assert library_items(f) == []
     assert all(p.exists() for p in staged), "Staging is untouched"
+
+
+async def test_an_undo_after_the_art_is_set_keeps_the_art_already_in_the_library(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    f = Folders(tmp_path)
+    existing = f.library / RELEASE_FOLDER / "cover.jpg"
+    existing.parent.mkdir(parents=True)
+    existing.write_bytes(b"someone else's cover")
+    release = ok_computer()
+    stage_release(f.staged, release)
+    (f.staged / "cover.jpg").write_bytes(b"the Download's cover")
+
+    def read_only(self: mediafile.MediaFile) -> None:
+        raise mediafile.UnreadableFileError(self.filename, "read-only file system")
+
+    monkeypatch.setattr(mediafile.MediaFile, "save", read_only)
+
+    with pytest.raises(FilingFailed, match="tags") as failed:
+        await file(f.filer(), release, f.staged)
+
+    assert failed.value.leftovers == ()
+    assert f.library_files() == [f"{RELEASE_FOLDER}/cover.jpg"], "only the existing art is left"
+    assert existing.read_bytes() == b"someone else's cover"
 
 
 def stray_audio(f: Folders) -> Path:
