@@ -83,3 +83,12 @@ def test_staging_subfolders_lists_the_folder_of_each_download(tmp_path: Path):
         "Radiohead - OK Computer (1997)",
         "Radiohead - OK Computer (1997) (2)",
     }
+
+
+def test_a_single_tracks_download_keeps_its_track(tmp_path: Path):
+    db = tmp_path / "state.db"
+    d = a_download()
+    single = replace(d, track=d.release.tracks[1])
+    Store.open(db).save_download(single)
+
+    assert Store.open(db).download(single.id) == single

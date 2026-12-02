@@ -25,6 +25,7 @@ from slskd_mcp.flow import (
     Services,
     Unavailable,
 )
+from slskd_mcp.state import Store
 from tests.fakes.clock import FakeClock
 from tests.fakes.filer import FakeFiler
 from tests.fakes.slskd import FakeSlskd
@@ -98,6 +99,7 @@ async def request_asking(
     mb = MusicBrainz.create(contact="", clock=clock, transport=httpx.MockTransport(server))
     config = Config(
         slskd=SlskdConfig(url="http://slskd", api_key="k"),
+        data_dir=str(tmp_path / "data"),
         paths=PathsConfig(slskd_downloads=str(downloads), library=str(filer.library)),
         download=DownloadConfig(),
     )
@@ -107,9 +109,11 @@ async def request_asking(
         musicbrainz=mb,
         filer=filer,
         clock=clock,
+        store=Store.open(config.state_db),
     )
     [result] = await Flow(lambda: services).request([item])
     await mb.aclose()
+    services.store.close()
     return result, server.asked
 
 

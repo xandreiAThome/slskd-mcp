@@ -10,7 +10,14 @@ from sqlalchemy import Engine, create_engine, delete, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from slskd_mcp.domain import Candidate, Download, EnqueueFailure, Release, TransferStatus
+from slskd_mcp.domain import (
+    Candidate,
+    Download,
+    EnqueueFailure,
+    Release,
+    Track,
+    TransferStatus,
+)
 from slskd_mcp.state._migrate import MIGRATIONS, cant_open, migrate
 from slskd_mcp.state._models import DownloadRow
 
@@ -18,6 +25,7 @@ _release = TypeAdapter(Release)
 _candidate = TypeAdapter(Candidate)
 _enqueue_failures = TypeAdapter(list[EnqueueFailure])
 _transfers = TypeAdapter(list[TransferStatus])
+_track = TypeAdapter(Track)
 
 
 class Store:
@@ -91,6 +99,7 @@ def _to_row(d: Download) -> DownloadRow:
         candidate=_json(_candidate.dump_python(d.candidate, mode="json")),
         enqueue_failures=_enqueue_failures.dump_python(list(d.enqueue_failures), mode="json"),
         arrived=_transfers.dump_python(list(d.arrived), mode="json"),
+        track=_json(_track.dump_python(d.track, mode="json")) if d.track else None,
     )
 
 
@@ -107,6 +116,7 @@ def _from_row(row: DownloadRow) -> Download:
         genres=tuple(row.genres),
         retries=row.retries,
         arrived=tuple(_transfers.validate_python(row.arrived)),
+        track=_track.validate_python(row.track) if row.track is not None else None,
     )
 
 
