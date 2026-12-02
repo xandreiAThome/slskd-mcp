@@ -287,8 +287,12 @@ class _WireTransfer(_Wire):
 
 
 _QUEUE_FULL_REASONS = ("too many files", "too many megabytes", "queue full", "queue is full")
-"""Rejection reasons Soulseek clients give when the uploader's queue limit is reached
-(hand-written from the protocol's conventions; verify.md #6 asks for a real capture)."""
+"""Rejection reasons Soulseek clients give when the uploader's queue limit is reached.
+
+slskd reports them as `"Transfer rejected: Too many files"` (recorded from 0.26.2,
+verify.md #6), so they are matched anywhere in the text. "Too many files" and "Too many
+megabytes" are what slskd and Nicotine+ send; "Queue full" and "Queue is full" are kept
+for other clients and have not been seen."""
 
 
 def _is_queue_full(exception: str | None) -> bool:
