@@ -73,20 +73,25 @@ class Config(BaseModel):
     @property
     def slskd_downloads(self) -> Path:
         """slskd's downloads directory, as seen from the MCP host."""
-        return Path(self.paths.slskd_downloads)
+        return _host_path(self.paths.slskd_downloads)
 
     @property
     def library(self) -> Path:
-        return Path(self.paths.library)
+        return _host_path(self.paths.library)
 
     @property
     def data_folder(self) -> Path:
         """state.db, beets.db and the generated beets config. On the MCP host, never the Library."""
         if self.data_dir:
-            return Path(self.data_dir)
+            return _host_path(self.data_dir)
         return user_data_path(APP_NAME, appauthor=False)
 
     @property
     def staging(self) -> Path:
         """The Staging folder on the MCP host."""
         return self.slskd_downloads / self.paths.staging_subdir
+
+
+def _host_path(configured: str) -> Path:
+    """A configured path on the MCP host, absolute: `~` expanded, symlinks followed."""
+    return Path(configured).expanduser().resolve()

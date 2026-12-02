@@ -189,6 +189,45 @@ def test_the_library_and_slskd_downloads_must_not_overlap(
     assert "overlap" in error.problem
 
 
+def test_a_symlink_into_slskd_downloads_still_overlaps(tmp_path: Path):
+    downloads = tmp_path / "downloads"
+    (downloads / "library").mkdir(parents=True)
+    (tmp_path / "library").symlink_to(downloads / "library")
+    text = MINIMAL.replace("/music/unsorted", str(downloads)).replace(
+        "/music/library", str(tmp_path / "library")
+    )
+
+    error = load(write(tmp_path, text))
+
+    assert isinstance(error, ConfigError)
+    assert error.key == "paths"
+
+
+def test_paths_are_absolute_with_home_expanded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    text = MINIMAL.replace("/music/unsorted", "~/downloads").replace("/music/library", "library")
+
+    config = load(write(tmp_path, "data_dir = '~/data'\n" + text))
+
+    assert isinstance(config, Config)
+    assert config.slskd_downloads == tmp_path.resolve() / "downloads"
+    assert config.library == tmp_path.resolve() / "library"
+    assert config.data_folder == tmp_path.resolve() / "data"
+
+
+def test_home_under_the_library_overlaps(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "music"))
+    text = MINIMAL.replace("/music/unsorted", "~/unsorted").replace(
+        "/music/library", str(tmp_path / "music")
+    )
+
+    error = load(write(tmp_path, text))
+
+    assert isinstance(error, ConfigError)
+    assert error.key == "paths"
+
+
 def test_an_unknown_layout_is_an_error(tmp_path: Path):
     error = load(write(tmp_path, "layout = 'genre-album'\n" + MINIMAL))
 
