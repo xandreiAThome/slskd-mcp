@@ -205,7 +205,7 @@ class Flow:
 
     def _staging_subfolder(self, s: Services, release: Release) -> str:
         base = _safe_folder_name(release.display_name)
-        taken = {d.staging_subfolder for d in s.store.downloads()}
+        taken = s.store.staging_subfolders()
         name, n = base, 1
         while name in taken or (s.config.staging / name).exists():
             n += 1

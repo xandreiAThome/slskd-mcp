@@ -67,6 +67,11 @@ class Store:
             rows = session.scalars(select(DownloadRow).order_by(DownloadRow.queued_at))
             return [_from_row(r) for r in rows]
 
+    def staging_subfolders(self) -> set[str]:
+        """The Staging subfolder of every Download being followed."""
+        with Session(self._engine) as session:
+            return set(session.scalars(select(DownloadRow.staging_subfolder)))
+
     def delete_download(self, download_id: str) -> None:
         with Session(self._engine) as session, session.begin():
             session.execute(delete(DownloadRow).where(DownloadRow.id == download_id))

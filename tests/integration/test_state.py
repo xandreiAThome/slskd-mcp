@@ -72,3 +72,14 @@ def test_a_data_folder_that_cannot_be_written_is_a_config_error(tmp_path: Path):
         Store.open(tmp_path / "data" / "state.db")
 
     assert raised.value.key == "data_dir"
+
+
+def test_staging_subfolders_lists_the_folder_of_each_download(tmp_path: Path):
+    store = Store.open(tmp_path / "state.db")
+    store.save_download(a_download("dl-1", "Radiohead - OK Computer (1997)"))
+    store.save_download(a_download("dl-2", "Radiohead - OK Computer (1997) (2)"))
+
+    assert store.staging_subfolders() == {
+        "Radiohead - OK Computer (1997)",
+        "Radiohead - OK Computer (1997) (2)",
+    }
