@@ -85,7 +85,7 @@ Electronic = ['techno', 'house', 'ambient', 'idm']
 - `[beets]` is merged last, for keys such as `fetchart.sources`, `embedart.maxwidth`, `replace`, `asciify_paths` and `art_filename`.
 - **Denylist** (validation error), all owned by the generated config:
   - top level: `library`, `directory`, `statefile`, `paths` (use `layout = 'custom'`), `plugins`, `pluginpath`, `per_disc_numbering`, and `match` (it moves the weak-match threshold);
-  - `import.`: `move`, `copy`, `link`, `hardlink`, `reflink`, `delete`, `write`, `quiet`, `quiet_fallback`, `none_rec_action`, `default_action`, `timid`, `autotag`, `search_ids`, `singletons`, `group_albums`, `set_fields`, `duplicate_action`, `resume`, `incremental`, `pretend`, `from_scratch`;
+  - `import.`: `move`, `copy`, `link`, `hardlink`, `reflink`, `delete`, `write`, `quiet`, `quiet_fallback`, `none_rec_action`, `default_action`, `timid`, `autotag`, `search_ids`, `singletons`, `group_albums`, `set_fields`, `duplicate_action`, `resume`, `incremental`, `pretend`, `from_scratch`, `flat`;
   - anything genre-related (any key containing `genre`), at any depth.
 
 ## Loading and validation

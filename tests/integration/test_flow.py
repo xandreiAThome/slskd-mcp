@@ -405,6 +405,25 @@ async def test_a_clash_in_the_library_gets_a_path_collision_note_with_both_paths
     assert filed.name == "01 Airbag.1.flac"
 
 
+async def test_files_that_would_not_leave_staging_get_a_note_and_are_not_filed_again(
+    tmp_path: Path,
+):
+    w = world(tmp_path)
+    dl = await settled(w)
+    w.filer.stuck_in_staging = True
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "filed"
+    [note] = report.notes
+    assert note.kind == "staging-leftover"
+    assert note.paths
+    assert all(p.parent == report.path for p in note.paths)
+    with pytest.raises(NotFound):
+        await w.flow.check_downloads(download_ids=[dl])
+    assert len(w.filer.calls) == 1
+
+
 async def test_a_filing_failure_keeps_the_download_to_try_again(tmp_path: Path):
     w = world(tmp_path)
     dl = await settled(w)

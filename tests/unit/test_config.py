@@ -243,6 +243,7 @@ maxwidth = 1000
         ("[beets.import]\nmove = false", "beets.import.move"),
         ("[beets.import]\nquiet_fallback = 'asis'", "beets.import.quiet_fallback"),
         ("[beets.import]\nsearch_ids = ['x']", "beets.import.search_ids"),
+        ("[beets.import]\nflat = false", "beets.import.flat"),
         ("[beets.lastgenre]\nsource = 'album'", "beets.lastgenre"),
         ("[beets.musicbrainz]\ngenres = true", "beets.musicbrainz.genres"),
         ("[beets.match]\nstrong_rec_thresh = 0.5", "beets.match"),

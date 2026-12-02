@@ -277,6 +277,15 @@ class Flow:
                     )
                     for c in outcome.collisions
                 ]
+                if outcome.left_in_staging:
+                    notes.append(
+                        FilingNote(
+                            "staging-leftover",
+                            f"{len(outcome.left_in_staging)} filed file(s) could not be "
+                            "deleted from the Staging folder; remove them by hand",
+                            outcome.left_in_staging,
+                        )
+                    )
                 return _settled(d, folder, "filed", library_paths=outcome.paths, notes=tuple(notes))
 
     async def _missing_from_staging(

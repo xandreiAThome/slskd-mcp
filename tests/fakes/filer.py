@@ -28,6 +28,8 @@ class FakeFiler:
         self._leftovers: tuple[Path, ...] = ()
         self.bit_depth = 16
         self.collide_first = False
+        self.stuck_in_staging = False
+        """The staged files would not leave Staging (slskd owns it)."""
 
     # --- Scenario setup -------------------------------------------------------------
 
@@ -48,10 +50,10 @@ class FakeFiler:
             raise FilingFailed(self._failure, leftovers=self._leftovers)
         if self._weak:
             return WeakMatch(folder, self._weak)
-        album = self.library / top_genre / release.artist / release.title
+        release_folder = self.library / top_genre / release.artist / release.title
+        names = [f"{t.position:02d} {t.title}.flac" for t in release.tracks]
         files = tuple(
-            FiledFile(album / f"{t.position:02d} {t.title}.flac", "FLAC", self.bit_depth, 44100)
-            for t in release.tracks
+            FiledFile(release_folder / name, "FLAC", self.bit_depth, 44100) for name in names
         )
         collisions: tuple[PathCollision, ...] = ()
         if self.collide_first:
@@ -59,4 +61,5 @@ class FakeFiler:
             filed = existing.with_name(existing.stem + ".1.flac")
             files = (FiledFile(filed, "FLAC", self.bit_depth, 44100), *files[1:])
             collisions = (PathCollision(existing, filed),)
-        return Filed(files, collisions)
+        stuck = tuple(folder / name for name in names) if self.stuck_in_staging else ()
+        return Filed(files, collisions, stuck)

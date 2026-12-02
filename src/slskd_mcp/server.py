@@ -271,7 +271,7 @@ class FilingNoteOut(BaseModel):
     message: str
     paths: list[str] = Field(
         description="quality-mismatch: the files concerned; path-collision: the existing file, "
-        "then ours"
+        "then ours; staging-leftover: the filed files still in the Staging folder"
     )
 
 
@@ -563,10 +563,10 @@ def build_server(app: App) -> MCPServer:
     ) -> Annotated[CallToolResult, CheckDownloadsResult]:
         """Report each Download's progress, and tag and file the finished ones into the Library.
 
-        States: in_progress (percent, speed); filed (Library paths, plus quality-mismatch and
-        path-collision notes); flagged (weak-match: held in the Staging folder); failed (a reason
-        per file); filing_failed (in Staging, but filing failed: see detail; tried again next
-        call unless the detail says otherwise).
+        States: in_progress (percent, speed); filed (Library paths, plus quality-mismatch,
+        path-collision and staging-leftover notes); flagged (weak-match: held in the Staging
+        folder); failed (a reason per file); filing_failed (in Staging, but filing failed: see
+        detail; tried again next call unless the detail says otherwise).
         """
 
         async def run() -> CallToolResult:

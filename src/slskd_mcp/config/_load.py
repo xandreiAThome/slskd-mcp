@@ -68,7 +68,7 @@ _BEETS_IMPORT_OWNED = frozenset(
         "move", "copy", "link", "hardlink", "reflink", "delete", "write",
         "quiet", "quiet_fallback", "none_rec_action", "default_action", "timid",
         "autotag", "search_ids", "singletons", "group_albums", "set_fields",
-        "duplicate_action", "resume", "incremental", "pretend", "from_scratch",
+        "duplicate_action", "resume", "incremental", "pretend", "from_scratch", "flat",
     }
 )  # fmt: skip
 

@@ -69,14 +69,20 @@ class Filer:
 
 def _back_up_on_version_change(data_dir: Path) -> None:
     """When the running beets differs from the one that last used `beets.db`, copy the db to
-    `beets.db.bak-<old version>` before beets migrates it, keeping only that latest backup."""
+    `beets.db.bak-<old version>` before beets migrates it, keeping only that latest backup.
+
+    A `beets.db` without a marker was last used by an unknown version: `beets.db.bak-unknown`.
+    A failed copy raises and leaves the older backup and the marker as they were.
+    """
     marker = data_dir / VERSION_MARKER
     db = data_dir / DB_FILE
     previous = marker.read_text(encoding="utf-8").strip() if marker.exists() else None
     if previous == BEETS_VERSION:
         return
-    if previous and db.exists():
+    if db.exists():
+        backup = data_dir / f"{BACKUP_PREFIX}{previous or 'unknown'}"
+        shutil.copy2(db, backup)
         for old in data_dir.glob(f"{BACKUP_PREFIX}*"):
-            old.unlink()
-        shutil.copy2(db, data_dir / f"{BACKUP_PREFIX}{previous}")
+            if old != backup:
+                old.unlink()
     marker.write_text(BEETS_VERSION + "\n", encoding="utf-8")

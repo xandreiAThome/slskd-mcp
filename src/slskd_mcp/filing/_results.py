@@ -29,6 +29,8 @@ class PathCollision:
 class Filed:
     files: tuple[FiledFile, ...]
     collisions: tuple[PathCollision, ...] = ()
+    left_in_staging: tuple[Path, ...] = ()
+    """Imported files that could not be deleted from Staging. The Release is filed anyway."""
 
     @property
     def paths(self) -> tuple[Path, ...]:

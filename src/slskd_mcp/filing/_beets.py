@@ -116,8 +116,8 @@ def file_release(
             ) from e
         finally:
             lib._close()  # pyright: ignore[reportPrivateUsage]
-    run.empty_staging(folder)
-    return run.outcome(folder)
+    left = run.empty_staging(folder)
+    return run.outcome(folder, left)
 
 
 # --- One import ------------------------------------------------------------------------
@@ -135,12 +135,14 @@ class _Run:
     weak_reason: str | None = None
     copied: list[tuple[Path, Path]] = field(default_factory=lambda: list[tuple[Path, Path]]())
     """(Staging source, Library destination) of every file copied so far."""
+    written: set[Path] = field(default_factory=lambda: set[Path]())
+    """Library files whose tags beets wrote."""
     task: ImportTask | None = None
 
-    def outcome(self, folder: Path) -> Filed | WeakMatch:
+    def outcome(self, folder: Path, left_in_staging: tuple[Path, ...]) -> Filed | WeakMatch:
         if self.weak_reason is not None or not self.files:
             return WeakMatch(folder, self.weak_reason or "beets imported nothing from the folder")
-        return Filed(tuple(self.files), tuple(self.collisions))
+        return Filed(tuple(self.files), tuple(self.collisions), left_in_staging)
 
     def undo(self, lib: Library, half_copied: Path | None) -> tuple[Path, ...]:
         """Remove what this import put in the Library and beets.db; return the Library files
@@ -163,12 +165,18 @@ class _Run:
                 album.remove(delete=False, with_items=True)
         return tuple(leftovers)
 
-    def empty_staging(self, folder: Path) -> None:
-        """Best effort: the Release is filed, so a file left in Staging is harmless."""
+    def empty_staging(self, folder: Path) -> tuple[Path, ...]:
+        """Best effort: the Release is filed, so a file left in Staging is harmless. Return
+        the imported files that would not go (slskd owns Staging, say)."""
+        left: list[Path] = []
         for source, _ in self.copied:
-            source.unlink(missing_ok=True)
+            try:
+                source.unlink(missing_ok=True)
+            except OSError:
+                left.append(source)
         with contextlib.suppress(OSError):
             folder.rmdir()  # only if nothing else is left in it
+        return tuple(left)
 
     # beets event listeners
 
@@ -184,7 +192,15 @@ class _Run:
         if intended != destination:
             self.collisions.append(PathCollision(_path(intended), _path(destination)))
 
+    def on_written(self, item: Item, path: bytes) -> None:
+        self.written.add(_path(path))
+
     def on_files(self, session: ImportSession, task: ImportTask) -> None:
+        # beets logs a failed tag write and carries on; an untagged file is not filed.
+        paths = [_path(item.path) for item in task.imported_items()]
+        unwritten = [p for p in paths if p not in self.written]
+        if unwritten:
+            raise _TagsNotWritten(unwritten)
         for item in task.imported_items():
             self.files.append(
                 FiledFile(
@@ -215,6 +231,12 @@ class _Session(ImportSession):
 
     def choose_item(self, task: SingletonImportTask) -> TrackMatch | Action:
         return Action.SKIP
+
+
+class _TagsNotWritten(Exception):
+    def __init__(self, paths: Sequence[Path]) -> None:
+        names = ", ".join(p.name for p in paths)
+        super().__init__(f"the tags could not be written to {names} (see the server log)")
 
 
 def _half_copied(error: Exception) -> Path | None:
@@ -327,6 +349,9 @@ def _reset_beets(config: Mapping[str, Any], run: _Run) -> None:
     beets.config.read(user=False, defaults=True)  # never the user's own beets config
     beets.config.set(dict(config))
     beets.config["import"]["search_ids"] = [run.release.id]
+    # One task for the whole staged folder, subfolders included, so the Release is filed or
+    # held as a whole: never one subfolder filed and another held.
+    beets.config["import"]["flat"] = True
 
     beets.plugins.BeetsPlugin.listeners.clear()
     beets.plugins.BeetsPlugin._raw_listeners.clear()  # pyright: ignore[reportPrivateUsage]
@@ -340,6 +365,7 @@ def _reset_beets(config: Mapping[str, Any], run: _Run) -> None:
     source.template_fields[DISC_PREFIX_FIELD] = _disc_prefix
     _listen(source, "import_task_apply", run.on_apply)
     _listen(source, "item_copied", run.on_copied)
+    _listen(source, "after_write", run.on_written)
     _listen(source, "import_task_files", run.on_files)
     beets.plugins._instances.append(source)  # pyright: ignore[reportPrivateUsage]
 

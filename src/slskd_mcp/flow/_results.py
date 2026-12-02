@@ -88,7 +88,7 @@ DownloadState = Literal["in_progress", "filing_failed", "filed", "flagged", "fai
 """`filing_failed`: every file is in Staging but filing failed. It is tried again on the next
 check, unless the undo left files in the Library."""
 
-NoteKind = Literal["quality-mismatch", "path-collision"]
+NoteKind = Literal["quality-mismatch", "path-collision", "staging-leftover"]
 FlagKind = Literal["weak-match"]
 
 

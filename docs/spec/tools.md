@@ -53,7 +53,7 @@ Continues the flow wherever it stopped; may return another `needs_choice`. Besid
   | State | Detail |
   |---|---|
   | `in_progress` | percent, speed |
-  | `filed` | paths, `quality-mismatch` and `path-collision` notes, advisory Flags |
+  | `filed` | paths, `quality-mismatch`, `path-collision` and `staging-leftover` notes, advisory Flags |
   | `flagged` | `weak-match`, held in Staging, with beets' reason (Tracks missing, files matching no Track). Interim: reported once until `state.db` lands, which saves it as a Flag for `list_pending` |
   | `retrying` | automatic retry of failed files |
   | `awaiting_fallback` | fallback shortlist as a `needs_choice` |
