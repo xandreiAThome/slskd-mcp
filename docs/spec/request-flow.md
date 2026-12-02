@@ -52,7 +52,7 @@ A **Candidate** is one Soulseek user's folder: files grouped by parent directory
 
 ### Editions
 
-A Candidate is checked against **every Release in the Release group**. If it completely fits a different Release, the target switches to that Release and the result says so. If the user named an edition, it must match exactly.
+A Candidate is checked against **every Release in the Release group**. If it completely fits a different Release, the target switches to that Release and the result says so. If the user named an edition, it must match exactly. A Release MBID names an edition, so a request by `mbid` never switches, and its Release group isn't browsed.
 
 ### Order
 

@@ -21,7 +21,6 @@ class SlskdPort(Protocol):
 
 class MusicBrainzPort(Protocol):
     async def lookup_release(self, mbid: str) -> Release | None: ...
-    async def release_group_releases(self, release_group_id: str) -> tuple[Release, ...]: ...
 
 
 @dataclass(frozen=True)

@@ -17,6 +17,3 @@ class FakeMusicBrainz:
     async def lookup_release(self, mbid: str) -> Release | None:
         self.lookups.append(mbid)
         return self.releases.get(mbid)
-
-    async def release_group_releases(self, release_group_id: str) -> tuple[Release, ...]:
-        return tuple(r for r in self.releases.values() if r.release_group_id == release_group_id)

@@ -88,12 +88,15 @@ class Flow:
         release = await s.musicbrainz.lookup_release(mbid)
         if release is None:
             return NotFoundItem(item.mbid, "MusicBrainz has no Release with this ID")
-        group = await self._release_group(s, release)
+        # A Release MBID names an edition, so it must match exactly: no other edition is
+        # ranked, and the Release group's editions aren't browsed.
+        group = ReleaseGroup(release.release_group_id, release.title, release.artist, (release,))
 
         # 4. Search and 5. Rank
         prefs = RankingPrefs(
             quality=s.config.download.quality,
             duration_tolerance_s=s.config.download.duration_tolerance,
+            exact_edition=True,
         )
         searched: list[str] = []
         candidates: tuple[Candidate, ...] = ()
@@ -111,16 +114,9 @@ class Flow:
 
         # 6. Confirm, or queue the top Candidate
         if auto:
-            return await self._queue(s, _auto_pick(candidates))
+            return await self._queue(s, candidates[0])
         shortlist = candidates[: s.config.download.shortlist_size]
         return NeedsChoice(release, _question(release), self._offer(s, shortlist))
-
-    async def _release_group(self, s: Services, release: Release) -> ReleaseGroup:
-        editions = await s.musicbrainz.release_group_releases(release.release_group_id)
-        others = tuple(r for r in editions if r.id != release.id)
-        return ReleaseGroup(
-            release.release_group_id, release.title, release.artist, (release, *others)
-        )
 
     def _offer(self, s: Services, candidates: Sequence[Candidate]) -> tuple[CandidateChoice, ...]:
         self._drop_expired(s)
@@ -262,11 +258,6 @@ def _missing(folder: Path, names: Sequence[str]) -> list[str]:
         if name not in present or len(lookalikes) < names.count(name):
             missing.append(name)
     return missing
-
-
-def _auto_pick(candidates: Sequence[Candidate]) -> Candidate:
-    """Without a person to see an edition switch, prefer the Release that was asked for."""
-    return next((c for c in candidates if not c.edition_switched), candidates[0])
 
 
 def _parse_release_id(text: str) -> str | None:

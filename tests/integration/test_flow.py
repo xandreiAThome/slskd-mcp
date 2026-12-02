@@ -247,21 +247,20 @@ async def test_an_unknown_choice_id_is_reported_as_expired(tmp_path: Path):
     assert isinstance(await w.flow.choose("c-nope"), ChoiceExpired)
 
 
-async def test_an_edition_switch_queues_the_release_the_folder_fits(tmp_path: Path):
-    w = world(tmp_path)
+@pytest.mark.parametrize("auto_download", [False, True])
+async def test_a_request_by_mbid_never_switches_to_another_edition(
+    tmp_path: Path, auto_download: bool
+):
+    """A Release MBID names an edition; a folder that only fits another edition doesn't count."""
+    w = world(tmp_path, auto_download=auto_download)
     japan_tracks = (*TRACKS, ("Polyethylene", 263))
     w.mb.add(ok_computer(JP, japan_tracks))
-    share_flac(w, "u", tracks=japan_tracks)
+    share_flac(w, "japan", tracks=japan_tracks)
 
-    choice = await request_choice(w)
-    [only] = choice.choices
-    assert only.candidate.edition_switched
-    result = await w.flow.choose(only.choice_id)
+    [result] = await w.flow.request([RequestItem(mbid=US)])
 
-    assert isinstance(result, Queued)
-    assert result.download.release.id == JP
-    [call] = w.slskd.queued.values()
-    assert call.external_id == JP
+    assert isinstance(result, Unavailable)
+    assert w.slskd.queued == {}
 
 
 async def test_two_downloads_of_one_release_get_separate_staging_folders(tmp_path: Path):
@@ -484,33 +483,7 @@ async def test_a_missing_file_with_a_clashing_name_is_noticed(tmp_path: Path):
     assert report.state == "failed"
 
 
-async def test_auto_download_prefers_an_exact_fit_over_a_better_switched_edition(tmp_path: Path):
-    w = world(tmp_path, auto_download=True)
-    japan_tracks = (*TRACKS, ("Polyethylene", 263))
-    w.mb.add(ok_computer(JP, japan_tracks))
-    share_flac(w, "japan", tracks=japan_tracks)
-    w.slskd.share("exact", mp3s("@@exact\\Radiohead\\OK Computer (1997)"))
-
-    [result] = await w.flow.request([RequestItem(mbid=US)])
-
-    assert isinstance(result, Queued)
-    assert result.download.candidate.username == "exact"
-    assert result.download.release.id == US
-
-
-async def test_auto_download_queues_a_switched_edition_when_nothing_fits_exactly(tmp_path: Path):
-    w = world(tmp_path, auto_download=True)
-    japan_tracks = (*TRACKS, ("Polyethylene", 263))
-    w.mb.add(ok_computer(JP, japan_tracks))
-    share_flac(w, "japan", tracks=japan_tracks)
-
-    [result] = await w.flow.request([RequestItem(mbid=US)])
-
-    assert isinstance(result, Queued)
-    assert result.download.release.id == JP
-
-
-async def test_confirm_first_still_ranks_by_quality_and_shows_the_switch(tmp_path: Path):
+async def test_a_request_by_mbid_offers_only_folders_that_fit_it(tmp_path: Path):
     w = world(tmp_path)
     japan_tracks = (*TRACKS, ("Polyethylene", 263))
     w.mb.add(ok_computer(JP, japan_tracks))
@@ -519,8 +492,8 @@ async def test_confirm_first_still_ranks_by_quality_and_shows_the_switch(tmp_pat
 
     choice = await request_choice(w)
 
-    assert [c.candidate.username for c in choice.choices] == ["japan", "exact"]
-    assert choice.choices[0].candidate.edition_switched
+    assert [c.candidate.username for c in choice.choices] == ["exact"]
+    assert not choice.choices[0].candidate.edition_switched
 
 
 def mp3s(folder: str) -> list[SharedFile]:
