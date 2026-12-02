@@ -24,6 +24,7 @@ from beets.importer import Action, ImportSession, ImportTask, SingletonImportTas
 from beets.library import Album, Item, Library
 from beets.metadata_plugins import MetadataSourcePlugin
 from beets.util import FilesystemError, prune_dirs, samefile, unique_path
+from beetsplug.fetchart import IMAGE_EXTENSIONS
 
 from slskd_mcp.domain import Release
 from slskd_mcp.errors import FilingFailed
@@ -190,10 +191,17 @@ class _Run:
         artpath = album.artpath
         if artpath is None:
             return
-        self.art = _path(artpath)
-        intended = Album.art_destination(album, artpath)
-        if intended != artpath:
-            self.collisions.append(PathCollision(_path(intended), self.art))
+        art = self.art = _path(artpath)
+        # Unbound, to skip `_Album`'s override: beets' own destination is where the art would
+        # have gone, so any art already there under that name, whatever its extension, clashes.
+        intended = _path(Album.art_destination(album, artpath))
+        self.collisions += [
+            PathCollision(existing, art)
+            for existing in sorted(intended.parent.iterdir())
+            if existing != art
+            and existing.stem == intended.stem
+            and existing.suffix.lower().lstrip(".").encode() in IMAGE_EXTENSIONS
+        ]
 
     def on_written(self, item: Item, path: bytes) -> None:
         self.written.add(_path(path))
@@ -219,6 +227,8 @@ class _Library(Library):
     """A Library whose albums never overwrite existing cover art."""
 
     def add_album(self, items: Sequence[Item]) -> Album:
+        # Swapping the class is enough only because fetchart sets the art through
+        # `task.album`, the object returned here; an Album loaded from beets.db is a plain one.
         album = super().add_album(items)
         album.__class__ = _Album
         return album
