@@ -146,7 +146,7 @@ class ReleaseGroupSummary:
     artist: str
     first_release_date: str | None
     score: int
-    """MusicBrainz's search score, 0–100; 100 for a browsed Release group."""
+    """MusicBrainz's search score, 0 to 100; 100 for a browsed Release group."""
 
     @property
     def year(self) -> str | None:
