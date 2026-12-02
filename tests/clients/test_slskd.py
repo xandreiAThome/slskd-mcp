@@ -310,3 +310,90 @@ async def test_slskd_state_flags_become_a_phase(state: str, phase: TransferPhase
     [transfer] = await slskd(server).batch_status(BATCH) or []
 
     assert transfer.phase is phase
+
+
+# --- Recorded from slskd 0.26.2 (verify.md #4, #5); usernames and share roots scrubbed ---
+
+JNANA_CD1 = (
+    "@@share\\Music\\Genshin Impact - Forest of Jnana and Vidya "
+    "(Original Game Soundtrack) (2022)\\CD1"
+)
+
+
+async def test_recorded_search_that_timed_out_counts_as_complete():
+    server = Server(
+        {
+            "POST /api/v0/searches": [(200, fixture("slskd", "search-started"))],
+            "GET /api/v0/searches/*": [(200, fixture("slskd", "recorded-search-complete"))],
+            "GET /api/v0/searches/*/responses": [
+                (200, fixture("slskd", "recorded-search-responses"))
+            ],
+        }
+    )
+
+    responses = await slskd(server).search("HOYO MiX Forest of Jnana and Vidya")
+
+    assert not any(r.method == "PUT" for r in server.requests), "TimedOut is final"
+    assert [r.username for r in responses] == [f"uploader-{n}" for n in range(1, 7)]
+    first = responses[0]
+    assert (first.has_free_upload_slot, first.queue_length, first.upload_speed) == (
+        True,
+        0,
+        8260660,
+    )
+    assert len(first.files) == 100
+    assert first.files[0] == SharedFile(
+        filename=f"{JNANA_CD1}\\001 - Sumeru.flac",
+        size=25577853,
+        extension="flac",
+        bit_depth=16,
+        sample_rate=44100,
+        length_s=285,
+    )
+
+
+async def test_recorded_folder_listing_is_a_list_of_folders():
+    server = Server(
+        {"POST /api/v0/users/*/directory": [(200, fixture("slskd", "recorded-directory"))]}
+    )
+
+    files = await slskd(server).list_folder("uploader-1", JNANA_CD1)
+
+    assert files is not None
+    assert len(files) == 34
+    assert all(f.directory == JNANA_CD1 for f in files)
+    assert files[0].basename == "001 - Sumeru.flac"
+
+
+async def test_recorded_succeeded_batch_has_every_transfer_succeeded():
+    server = Server(
+        {
+            "GET /api/v0/transfers/downloads/batches/*": [
+                (200, fixture("slskd", "recorded-batch-status-succeeded"))
+            ]
+        }
+    )
+
+    transfers = await slskd(server).batch_status(BATCH) or []
+
+    assert len(transfers) == 100
+    assert all(t.phase is TransferPhase.SUCCEEDED for t in transfers)
+    assert all(t.bytes_transferred == t.size for t in transfers)
+
+
+async def test_recorded_staging_listing_without_the_probe_is_not_visible():
+    """Subfolders come back without their files; a folder name is never taken for the probe."""
+    server = Server(
+        {
+            "GET /api/v0/files/downloads/directories/*": [
+                (200, fixture("slskd", "recorded-files-staging"))
+            ]
+        }
+    )
+
+    assert not await slskd(server).probe_file_visible(
+        "slskd-mcp",
+        # MusicBrainz spells the artist with U+2010 HYPHEN.
+        "HOYO\u2010MiX - Genshin Impact_ Forest of Jnana and Vidya "
+        "(Original Game Soundtrack) (2022)",
+    )

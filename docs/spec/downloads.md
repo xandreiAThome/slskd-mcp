@@ -6,7 +6,7 @@ A **Download** is one Release (or single Track) queued from one Candidate, follo
 
 ## Queueing
 
-- One slskd batch per Download: `POST /api/v0/transfers/downloads/batches` with the Candidate's files and `options.destination = "<staging_subdir>/<release folder>"`. `externalId` is set to the MusicBrainz Release ID as a backup; nothing depends on it.
+- One slskd batch per Download: `POST /api/v0/transfers/downloads/batches` with the Candidate's files and `options.destination = "<staging_subdir>/<release folder>"`. `externalId` is set to the MusicBrainz Release ID, but nothing depends on it: slskd 0.26.2 accepts it without returning it on the batch.
 - A **Download record** is saved in `state.db` ([`state.md`](state.md)): slskd batch ID, MusicBrainz Release ID, staging subfolder (relative to the Staging root), Candidate summary, Top-level genre, queued-at time, last-seen byte counts and times.
 - Queueing clears any Unavailable for the same Release or Track.
 
