@@ -1,0 +1,537 @@
+"""The MCP server: tools, schemas and annotations. A thin adapter over `flow` and `health`.
+
+The only module that imports `mcp`, and the only place errors become the shared tool error shape.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+from typing import Annotated, Literal
+
+from mcp.server.mcpserver import MCPServer
+from mcp_types import CallToolResult, TextContent, ToolAnnotations
+from pydantic import BaseModel, Field
+
+from slskd_mcp import config as config_module
+from slskd_mcp import health
+from slskd_mcp.clients.musicbrainz import MusicBrainz
+from slskd_mcp.clients.slskd import Slskd
+from slskd_mcp.config import Config
+from slskd_mcp.domain import Candidate, Download, NearMiss, Release, SystemClock
+from slskd_mcp.errors import AuthRejected, ConfigError, NotFound, ServiceUnavailable, SlskdMcpError
+from slskd_mcp.flow import (
+    ChoiceExpired,
+    ChooseOutcome,
+    DownloadReport,
+    DownloadState,
+    Flow,
+    ItemError,
+    ItemResult,
+    NeedsChoice,
+    NotFoundItem,
+    Queued,
+    QueueFailed,
+    RequestItem,
+    Services,
+    Unavailable,
+)
+
+INSTRUCTIONS = """\
+slskd-mcp finds Releases on Soulseek (through slskd) and downloads them into a Staging folder.
+
+Flow:
+1. request_release with MusicBrainz Release IDs (or musicbrainz.org/release/… URLs). The server \
+resolves each in MusicBrainz, searches Soulseek and ranks the folders it finds.
+2. A `needs_choice` result lists Candidates with the recommended one first. Show the user the \
+choice (quality, completeness, uploader) in a compact table, ask, then call choose with the \
+chosen `choice_id`. Choices expire after about 30 minutes; if one has expired, run the request \
+again.
+3. check_downloads reports progress. Pass wait_seconds (up to 30) to wait for something to \
+finish. Call it again later, or in a later conversation, to follow a Download.
+
+check_setup diagnoses the setup and works even when the config is broken.
+"""
+
+
+# --- Wiring ----------------------------------------------------------------------
+
+
+class App:
+    """Loads config on each call and rebuilds Services only when it changed.
+
+    The Flow (with its choices and Downloads) outlives any rebuild.
+    """
+
+    def __init__(
+        self,
+        load_config: Callable[[], Config | ConfigError],
+        build_services: Callable[[Config], Services],
+        health_slskd: Callable[[Config], health.SlskdHealthPort],
+    ) -> None:
+        self._load_config = load_config
+        self._build_services = build_services
+        self.health_slskd = health_slskd
+        self._services: Services | None = None
+        self.flow = Flow(self.services)
+
+    def config(self) -> Config | ConfigError:
+        return self._load_config()
+
+    def refresh(self) -> Config:
+        """Load config for a tool call; raise ConfigError when it's broken."""
+        loaded = self._load_config()
+        if isinstance(loaded, ConfigError):
+            raise loaded
+        if self._services is None or self._services.config != loaded:
+            self._services = self._build_services(loaded)
+        return loaded
+
+    def services(self) -> Services:
+        if self._services is None:
+            self.refresh()
+        assert self._services is not None
+        return self._services
+
+
+def create_app(config_path: Path) -> App:
+    clock = SystemClock()
+    # One client per connection setting, reused across config reloads: nothing leaks, and the
+    # MusicBrainz queue stays process-wide.
+    slskd_clients: dict[tuple[str, str], Slskd] = {}
+    musicbrainz_clients: dict[str, MusicBrainz] = {}
+
+    def slskd_for(config: Config) -> Slskd:
+        key = (config.slskd.url, config.slskd.api_key)
+        if key not in slskd_clients:
+            slskd_clients[key] = Slskd.create(url=key[0], api_key=key[1], clock=clock)
+        return slskd_clients[key]
+
+    def musicbrainz_for(config: Config) -> MusicBrainz:
+        contact = config.musicbrainz.contact
+        if contact not in musicbrainz_clients:
+            musicbrainz_clients[contact] = MusicBrainz.create(contact=contact, clock=clock)
+        return musicbrainz_clients[contact]
+
+    def build_services(config: Config) -> Services:
+        return Services(
+            config=config, slskd=slskd_for(config), musicbrainz=musicbrainz_for(config), clock=clock
+        )
+
+    return App(lambda: config_module.load(config_path), build_services, slskd_for)
+
+
+# --- Output models ---------------------------------------------------------------
+
+
+class ReleaseOut(BaseModel):
+    mbid: str
+    artist: str
+    title: str
+    date: str | None
+    country: str | None
+    track_count: int
+
+
+class UploaderOut(BaseModel):
+    username: str
+    free_upload_slot: bool
+    queue_length: int
+    upload_speed: int = Field(description="Bytes per second, as the uploader reports it")
+
+
+class CompletenessOut(BaseModel):
+    tracks: str = Field(description="Audio files matched / tracks on the Release, e.g. 14/14")
+    largest_duration_gap_s: int | None
+    extras: list[str] = Field(description="Non-audio files in the folder (cue, log, images…)")
+
+
+class CandidateOut(BaseModel):
+    choice_id: str
+    recommended: bool
+    quality: str = Field(description="e.g. 'FLAC 16-bit / 44.1 kHz', 'MP3 320 CBR', 'FLAC ?-bit'")
+    tier: str
+    completeness: CompletenessOut
+    uploader: UploaderOut
+    size_bytes: int
+    folder: str
+    edition_switch: ReleaseOut | None = Field(
+        description="Set when the folder fits another edition than the one requested; "
+        "that edition is what gets downloaded"
+    )
+
+
+class NearMissOut(BaseModel):
+    username: str
+    folder: str
+    reason: str
+
+
+class DownloadOut(BaseModel):
+    download_id: str
+    release: ReleaseOut
+    uploader: str
+    quality: str
+    staging_subfolder: str
+
+
+class NeedsChoiceOut(BaseModel):
+    status: Literal["needs_choice"] = "needs_choice"
+    kind: Literal["candidate"] = "candidate"
+    question: str
+    release: ReleaseOut
+    choices: list[CandidateOut]
+
+
+class QueuedOut(BaseModel):
+    status: Literal["queued"] = "queued"
+    download: DownloadOut
+
+
+class UnavailableOut(BaseModel):
+    status: Literal["unavailable"] = "unavailable"
+    release: ReleaseOut
+    near_miss: NearMissOut | None
+    searched: list[str]
+
+
+class NotFoundOut(BaseModel):
+    status: Literal["not_found"] = "not_found"
+    input: str
+    reason: str
+
+
+class QueueFailedOut(BaseModel):
+    status: Literal["queue_failed"] = "queue_failed"
+    reason: str
+
+
+class ItemErrorOut(BaseModel):
+    status: Literal["error"] = "error"
+    input: str
+    service: str
+    message: str
+
+
+class ExpiredOut(BaseModel):
+    status: Literal["expired"] = "expired"
+    choice_id: str
+    hint: str = "This choice has expired or was already used; run request_release again."
+
+
+ItemOut = Annotated[
+    NeedsChoiceOut | QueuedOut | QueueFailedOut | UnavailableOut | NotFoundOut | ItemErrorOut,
+    Field(discriminator="status"),
+]
+ChooseOut = Annotated[QueuedOut | ExpiredOut | QueueFailedOut, Field(discriminator="status")]
+
+
+class RequestReleaseResult(BaseModel):
+    results: list[ItemOut]
+
+
+class ChooseResult(BaseModel):
+    result: ChooseOut
+
+
+class FileFailureOut(BaseModel):
+    filename: str
+    reason: str
+
+
+class DownloadStatusOut(BaseModel):
+    download_id: str
+    state: DownloadState
+    percent: float
+    speed: float = Field(description="Bytes per second")
+    release: ReleaseOut
+    uploader: str
+    staging_folder: str
+    failures: list[FileFailureOut]
+
+
+class CheckDownloadsResult(BaseModel):
+    downloads: list[DownloadStatusOut]
+
+
+class CheckOut(BaseModel):
+    name: str
+    status: health.Status
+    reason: str
+    fix: str | None
+
+
+class CheckSetupResult(BaseModel):
+    checks: list[CheckOut]
+
+
+class ErrorDetail(BaseModel):
+    kind: Literal["config", "service_unavailable", "auth_rejected", "not_found", "error"]
+    message: str
+    file: str | None = None
+    key: str | None = None
+    service: str | None = None
+
+
+class ToolError(BaseModel):
+    error: ErrorDetail
+
+
+class RequestItemIn(BaseModel):
+    mbid: str = Field(description="A MusicBrainz Release ID, or a musicbrainz.org/release/… URL")
+
+
+# --- Conversions -----------------------------------------------------------------
+
+
+def _release(r: Release) -> ReleaseOut:
+    return ReleaseOut(
+        mbid=r.id,
+        artist=r.artist,
+        title=r.title,
+        date=r.date,
+        country=r.country,
+        track_count=r.track_count,
+    )
+
+
+def _candidate(choice_id: str, recommended: bool, c: Candidate) -> CandidateOut:
+    return CandidateOut(
+        choice_id=choice_id,
+        recommended=recommended,
+        quality=c.quality,
+        tier=c.tier.value,
+        completeness=CompletenessOut(
+            tracks=f"{c.completeness.matched}/{c.completeness.expected}",
+            largest_duration_gap_s=c.completeness.largest_gap_s,
+            extras=list(c.completeness.extras),
+        ),
+        uploader=UploaderOut(
+            username=c.username,
+            free_upload_slot=c.uploader_status.has_free_upload_slot,
+            queue_length=c.uploader_status.queue_length,
+            upload_speed=c.uploader_status.upload_speed,
+        ),
+        size_bytes=c.size,
+        folder=c.folder,
+        edition_switch=_release(c.release) if c.edition_switched else None,
+    )
+
+
+def _download(d: Download) -> DownloadOut:
+    return DownloadOut(
+        download_id=d.id,
+        release=_release(d.release),
+        uploader=d.candidate.username,
+        quality=d.candidate.quality,
+        staging_subfolder=d.staging_subfolder,
+    )
+
+
+def _near_miss(n: NearMiss | None) -> NearMissOut | None:
+    return NearMissOut(username=n.username, folder=n.folder, reason=n.reason) if n else None
+
+
+def _request_item(result: ItemResult) -> ItemOut:
+    match result:
+        case NeedsChoice():
+            return NeedsChoiceOut(
+                question=result.question,
+                release=_release(result.release),
+                choices=[
+                    _candidate(c.choice_id, c.recommended, c.candidate) for c in result.choices
+                ],
+            )
+        case Queued() | QueueFailed():
+            return _queue_outcome(result)
+        case Unavailable():
+            return UnavailableOut(
+                release=_release(result.release),
+                near_miss=_near_miss(result.near_miss),
+                searched=list(result.searched),
+            )
+        case NotFoundItem():
+            return NotFoundOut(input=result.input, reason=result.reason)
+        case ItemError():
+            return ItemErrorOut(input=result.input, service=result.service, message=result.message)
+
+
+def _choose_outcome(result: ChooseOutcome) -> QueuedOut | ExpiredOut | QueueFailedOut:
+    match result:
+        case Queued() | QueueFailed():
+            return _queue_outcome(result)
+        case ChoiceExpired():
+            return ExpiredOut(choice_id=result.choice_id)
+
+
+def _queue_outcome(result: Queued | QueueFailed) -> QueuedOut | QueueFailedOut:
+    match result:
+        case Queued():
+            return QueuedOut(download=_download(result.download))
+        case QueueFailed():
+            return QueueFailedOut(reason=result.reason)
+
+
+def _status(r: DownloadReport) -> DownloadStatusOut:
+    return DownloadStatusOut(
+        download_id=r.download.id,
+        state=r.state,
+        percent=r.percent,
+        speed=r.speed,
+        release=_release(r.download.release),
+        uploader=r.download.candidate.username,
+        staging_folder=str(r.path),
+        failures=[FileFailureOut(filename=f.filename, reason=f.reason) for f in r.failures],
+    )
+
+
+def _ok(model: BaseModel, summary: str) -> CallToolResult:
+    return CallToolResult(
+        content=[TextContent(type="text", text=summary)],
+        structured_content=model.model_dump(mode="json"),
+    )
+
+
+def _scrub(result: CallToolResult, secrets: list[str]) -> CallToolResult:
+    """Remove secrets from everything a tool returns: the one place this happens."""
+    secrets = [x for x in secrets if x]
+    if not secrets:
+        return result
+
+    def scrub(text: str) -> str:
+        for secret in secrets:
+            text = text.replace(secret, "***")
+        return text
+
+    content = [
+        TextContent(type="text", text=scrub(c.text)) if isinstance(c, TextContent) else c
+        for c in result.content
+    ]
+    structured = result.structured_content
+    if structured is not None:
+        structured = json.loads(scrub(json.dumps(structured)))
+    return CallToolResult(content=content, structured_content=structured, is_error=result.is_error)
+
+
+def _error(e: SlskdMcpError) -> CallToolResult:
+    match e:
+        case ConfigError():
+            detail = ErrorDetail(kind="config", message=e.problem, file=e.file, key=e.key)
+        case ServiceUnavailable():
+            detail = ErrorDetail(kind="service_unavailable", message=str(e), service=e.service)
+        case AuthRejected():
+            detail = ErrorDetail(kind="auth_rejected", message=str(e), service=e.service)
+        case NotFound():
+            detail = ErrorDetail(kind="not_found", message=str(e))
+        case _:
+            detail = ErrorDetail(kind="error", message=str(e))
+    where = f" ({detail.key})" if detail.key else ""
+    return CallToolResult(
+        content=[TextContent(type="text", text=f"Error{where}: {detail.message}")],
+        structured_content=ToolError(error=detail).model_dump(mode="json"),
+        is_error=True,
+    )
+
+
+def _summarize_items(items: list[ItemOut]) -> str:
+    counts: dict[str, int] = {}
+    for item in items:
+        counts[item.status] = counts.get(item.status, 0) + 1
+    return ", ".join(f"{n} {status.replace('_', ' ')}" for status, n in counts.items()) or "nothing"
+
+
+# --- Tools -----------------------------------------------------------------------
+
+
+def build_server(app: App) -> MCPServer:
+    server = MCPServer("slskd-mcp", instructions=INSTRUCTIONS)
+
+    async def guarded(run: Callable[[], Awaitable[CallToolResult]]) -> CallToolResult:
+        secrets: list[str] = []
+        try:
+            config = app.refresh()
+            secrets = [config.slskd.api_key]
+            result = await run()
+        except SlskdMcpError as e:
+            result = _error(e)
+        return _scrub(result, secrets)
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            read_only_hint=False, destructive_hint=False, open_world_hint=True
+        ),
+    )
+    async def request_release(
+        items: Annotated[list[RequestItemIn], Field(min_length=1, max_length=20)],
+        auto_download: Annotated[
+            bool | None,
+            Field(description="Queue the top Candidate without asking. Overrides the config."),
+        ] = None,
+    ) -> Annotated[CallToolResult, RequestReleaseResult]:
+        """Request Releases by MusicBrainz ID. Returns a result per item: usually a `needs_choice`
+        Candidate shortlist to confirm with the user, then pass the chosen choice_id to choose."""
+
+        async def run() -> CallToolResult:
+            results = await app.flow.request(
+                [RequestItem(mbid=i.mbid) for i in items], auto_download=auto_download
+            )
+            outs = [_request_item(r) for r in results]
+            return _ok(RequestReleaseResult(results=outs), _summarize_items(outs))
+
+        return await guarded(run)
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            read_only_hint=False, destructive_hint=False, open_world_hint=True
+        ),
+    )
+    async def choose(
+        choice_id: Annotated[str, Field(description="A choice_id from a needs_choice result")],
+    ) -> Annotated[CallToolResult, ChooseResult]:
+        """Continue a request with the user's choice. For a Candidate, this queues its download
+        into the Staging folder."""
+
+        async def run() -> CallToolResult:
+            result = _choose_outcome(await app.flow.choose(choice_id))
+            return _ok(ChooseResult(result=result), result.status.replace("_", " "))
+
+        return await guarded(run)
+
+    @server.tool(
+        annotations=ToolAnnotations(read_only_hint=True, open_world_hint=True),
+    )
+    async def check_downloads(
+        wait_seconds: Annotated[
+            float, Field(ge=0, description="Wait up to this long (max 30) for something to finish")
+        ] = 0,
+        download_ids: Annotated[
+            list[str] | None, Field(description="Only these Downloads; all when omitted")
+        ] = None,
+    ) -> Annotated[CallToolResult, CheckDownloadsResult]:
+        """Report each Download's progress: in_progress (percent, speed), succeeded (all files
+        are in the Staging folder) or failed (with a reason per file)."""
+
+        async def run() -> CallToolResult:
+            reports = await app.flow.check_downloads(wait_seconds, download_ids)
+            outs = [_status(r) for r in reports]
+            summary = "; ".join(
+                f"{o.release.artist} - {o.release.title}: {o.state} {o.percent:g}%" for o in outs
+            )
+            return _ok(CheckDownloadsResult(downloads=outs), summary or "no Downloads")
+
+        return await guarded(run)
+
+    @server.tool(annotations=ToolAnnotations(read_only_hint=True, open_world_hint=True))
+    async def check_setup() -> Annotated[CallToolResult, CheckSetupResult]:
+        """Check the config and slskd (reachable, key role, Staging folder probe). Works even
+        when the config is broken."""
+        loaded = app.config()
+        checks = await health.check_setup(loaded, app.health_slskd)
+        outs = [CheckOut(name=c.name, status=c.status, reason=c.reason, fix=c.fix) for c in checks]
+        failed = [c.name for c in checks if c.status == "fail"]
+        summary = f"failed: {', '.join(failed)}" if failed else "all checks passed"
+        secrets = [loaded.slskd.api_key] if isinstance(loaded, Config) else []
+        return _scrub(_ok(CheckSetupResult(checks=outs), summary), secrets)
+
+    return server

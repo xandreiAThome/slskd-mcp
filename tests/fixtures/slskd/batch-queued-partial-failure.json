@@ -1,0 +1,20 @@
+{
+  "batch": {
+    "id": "9a1d7c55-0e5b-4a8e-8a8e-7f1c2b3d4e5f",
+    "searchId": null,
+    "username": "flacfan",
+    "direction": "Download",
+    "createdAt": "2026-12-01T12:01:00Z",
+    "options": {
+      "destination": "slskd-mcp/Radiohead - OK Computer (1997)",
+      "externalId": null
+    },
+    "transfers": []
+  },
+  "failures": [
+    {
+      "filename": "@@user1\\Music\\Radiohead\\1997 - OK Computer [FLAC]\\03 - Subterranean Homesick Alien.flac",
+      "message": "A download of this file from this user is already queued"
+    }
+  ]
+}

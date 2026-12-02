@@ -1,0 +1,395 @@
+from __future__ import annotations
+
+import base64
+import json
+from collections.abc import Callable
+from typing import Any
+from urllib.parse import unquote
+
+import httpx
+import pytest
+
+from slskd_mcp.clients.slskd import Access, Slskd
+from slskd_mcp.domain import SharedFile, TransferPhase, UploaderStatus
+from slskd_mcp.errors import AuthRejected, NotFound, ServiceUnavailable
+from tests.fakes.clock import FakeClock
+from tests.fixtures.load import fixture
+
+pytestmark = pytest.mark.anyio
+
+FLAC_FOLDER = "@@user1\\Music\\Radiohead\\1997 - OK Computer [FLAC]"
+BATCH = "9a1d7c55-0e5b-4a8e-8a8e-7f1c2b3d4e5f"
+
+Route = Callable[[httpx.Request], httpx.Response]
+
+
+class Server:
+    """Routes "METHOD /path" to a queue of (status, body) replies and records requests."""
+
+    def __init__(self, routes: dict[str, list[tuple[int, Any]]]) -> None:
+        self.routes = routes
+        self.requests: list[httpx.Request] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        path = unquote(request.url.raw_path.decode().split("?")[0])
+        for key, replies in self.routes.items():
+            method, _, pattern = key.partition(" ")
+            if method == request.method and _matches(pattern, path):
+                status, body = replies.pop(0) if len(replies) > 1 else replies[0]
+                return httpx.Response(status, json=body)
+        return httpx.Response(404, json={"error": f"no route {request.method} {path}"})
+
+
+def _matches(pattern: str, path: str) -> bool:
+    p, q = pattern.split("/"), path.split("/")
+    return len(p) == len(q) and all(a in ("*", b) for a, b in zip(p, q, strict=True))
+
+
+def slskd(server: Server, clock: FakeClock | None = None) -> Slskd:
+    return Slskd.create(
+        url="http://slskd.lan:5030",
+        api_key="secret-key",
+        clock=clock or FakeClock(),
+        transport=httpx.MockTransport(server),
+    )
+
+
+async def test_search_polls_until_complete_then_returns_each_users_files():
+    server = Server(
+        {
+            "POST /api/v0/searches": [(200, fixture("slskd", "search-started"))],
+            "GET /api/v0/searches/*": [
+                (200, fixture("slskd", "search-in-progress")),
+                (200, fixture("slskd", "search-complete")),
+            ],
+            "GET /api/v0/searches/*/responses": [
+                (200, fixture("slskd", "search-responses-ok-computer"))
+            ],
+        }
+    )
+
+    responses = await slskd(server).search("Radiohead OK Computer")
+
+    started = json.loads(server.requests[0].content)
+    assert started["searchText"] == "Radiohead OK Computer"
+    assert server.requests[0].headers["x-api-key"] == "secret-key"
+    flacfan, mp3fan = responses
+    assert flacfan.username == "flacfan"
+    assert flacfan.uploader_status.has_free_upload_slot
+    assert flacfan.uploader_status.upload_speed == 2400000
+    assert len(flacfan.files) == 4
+    airbag = flacfan.files[0]
+    assert airbag == SharedFile(
+        filename=f"{FLAC_FOLDER}\\01 - Airbag.flac",
+        size=30000000,
+        extension="flac",
+        bit_depth=16,
+        sample_rate=44100,
+        length_s=284,
+    )
+    assert mp3fan.uploader_status == UploaderStatus(False, 3, 800000)
+    assert len(mp3fan.files) == 3, "locked files can't be downloaded"
+    assert mp3fan.files[0].bit_rate == 320
+
+
+async def test_search_that_never_completes_is_stopped_and_read():
+    clock = FakeClock()
+    server = Server(
+        {
+            "POST /api/v0/searches": [(200, fixture("slskd", "search-started"))],
+            "GET /api/v0/searches/*": [(200, fixture("slskd", "search-in-progress"))],
+            "PUT /api/v0/searches/*": [(200, fixture("slskd", "search-complete"))],
+            "GET /api/v0/searches/*/responses": [(200, [])],
+        }
+    )
+
+    assert await slskd(server, clock).search("x") == []
+    assert any(r.method == "PUT" for r in server.requests)
+
+
+async def test_list_folder_returns_full_remote_paths():
+    server = Server({"POST /api/v0/users/*/directory": [(200, fixture("slskd", "directory-flac"))]})
+
+    files = await slskd(server).list_folder("flacfan", FLAC_FOLDER)
+
+    assert files is not None
+    assert [f.basename for f in files] == [
+        "01 - Airbag.flac",
+        "02 - Paranoid Android.flac",
+        "03 - Subterranean Homesick Alien.flac",
+        "folder.jpg",
+        "OK Computer.cue",
+    ]
+    assert all(f.directory == FLAC_FOLDER for f in files)
+    assert files[1].length_s == 383
+    assert json.loads(server.requests[0].content) == {"directory": FLAC_FOLDER}
+
+
+async def test_list_folder_of_an_offline_user_is_none():
+    server = Server({"POST /api/v0/users/*/directory": [(404, {})]})
+
+    assert await slskd(server).list_folder("gone", FLAC_FOLDER) is None
+
+
+async def test_queue_batch_sends_files_destination_and_external_id():
+    server = Server(
+        {"POST /api/v0/transfers/downloads/batches": [(201, fixture("slskd", "batch-queued"))]}
+    )
+    files = [SharedFile(f"{FLAC_FOLDER}\\01 - Airbag.flac", 30000000, "flac")]
+
+    queued = await slskd(server).queue_batch(
+        "flacfan", files, destination="slskd-mcp/OK Computer", external_id="mbid-1"
+    )
+
+    assert queued.batch_id == BATCH
+    assert queued.failures == ()
+    body = json.loads(server.requests[0].content)
+    assert body["username"] == "flacfan"
+    assert body["files"] == [{"filename": f"{FLAC_FOLDER}\\01 - Airbag.flac", "size": 30000000}]
+    assert body["options"] == {"destination": "slskd-mcp/OK Computer", "externalId": "mbid-1"}
+
+
+async def test_queue_batch_reports_files_that_failed_to_enqueue():
+    server = Server(
+        {
+            "POST /api/v0/transfers/downloads/batches": [
+                (207, fixture("slskd", "batch-queued-partial-failure"))
+            ]
+        }
+    )
+
+    queued = await slskd(server).queue_batch("flacfan", [], destination="d", external_id="m")
+
+    [failure] = queued.failures
+    assert failure.filename.endswith("03 - Subterranean Homesick Alien.flac")
+    assert "already queued" in failure.message
+
+
+async def test_queue_batch_to_an_offline_user_is_not_found():
+    server = Server({"POST /api/v0/transfers/downloads/batches": [(404, {})]})
+
+    with pytest.raises(NotFound):
+        await slskd(server).queue_batch("gone", [], destination="d", external_id="m")
+
+
+async def test_batch_status_returns_each_transfer():
+    server = Server(
+        {
+            "GET /api/v0/transfers/downloads/batches/*": [
+                (200, fixture("slskd", "batch-status-in-progress"))
+            ]
+        }
+    )
+
+    transfers = await slskd(server).batch_status(BATCH)
+
+    assert transfers is not None
+    assert [t.phase for t in transfers] == [
+        TransferPhase.SUCCEEDED,
+        TransferPhase.IN_PROGRESS,
+        TransferPhase.QUEUED_REMOTELY,
+    ]
+    assert [t.is_completed for t in transfers] == [True, False, False]
+    assert transfers[1].bytes_transferred == 15000000
+    assert transfers[1].average_speed == 1200000.0
+
+
+async def test_errored_transfers_carry_their_reason():
+    server = Server(
+        {
+            "GET /api/v0/transfers/downloads/batches/*": [
+                (200, fixture("slskd", "batch-status-errored"))
+            ]
+        }
+    )
+
+    transfers = await slskd(server).batch_status(BATCH)
+
+    assert transfers is not None
+    assert all(t.is_completed for t in transfers)
+    assert [t.is_succeeded for t in transfers] == [True, False, False]
+    assert [t.phase for t in transfers] == [
+        TransferPhase.SUCCEEDED,
+        TransferPhase.ERRORED,
+        TransferPhase.REJECTED,
+    ]
+    assert transfers[2].exception == "File not shared."
+
+
+async def test_a_rejected_key_is_auth_rejected():
+    server = Server({"POST /api/v0/searches": [(401, {})]})
+
+    with pytest.raises(AuthRejected):
+        await slskd(server).search("x")
+
+
+async def test_an_unreachable_slskd_is_service_unavailable():
+    def refuse(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=request)
+
+    client = Slskd.create(
+        url="http://slskd.lan:5030",
+        api_key="k",
+        clock=FakeClock(),
+        transport=httpx.MockTransport(refuse),
+    )
+
+    with pytest.raises(ServiceUnavailable) as raised:
+        await client.search("x")
+    assert raised.value.service == "slskd"
+
+
+@pytest.mark.parametrize(("status", "access"), [(404, Access.READ_WRITE), (403, Access.READ_ONLY)])
+async def test_check_access_tells_a_read_only_key_apart(status: int, access: Access):
+    server = Server(
+        {
+            "GET /api/v0/application/version": [(200, fixture("slskd", "application-version"))],
+            "PUT /api/v0/searches/*": [(status, {})],
+        }
+    )
+
+    assert await slskd(server).check_access() is access
+
+
+async def test_check_access_with_a_rejected_key_raises():
+    server = Server({"GET /api/v0/application/version": [(401, {})]})
+
+    with pytest.raises(AuthRejected):
+        await slskd(server).check_access()
+
+
+async def test_probe_file_visible_looks_in_the_staging_folder_through_the_files_api():
+    server = Server(
+        {
+            "GET /api/v0/files/downloads/directories/*": [
+                (200, fixture("slskd", "files-staging-with-probe"))
+            ]
+        }
+    )
+    client = slskd(server)
+
+    assert await client.probe_file_visible("slskd-mcp", ".slskd-mcp-probe-abc123")
+    assert not await client.probe_file_visible("slskd-mcp", ".slskd-mcp-probe-other")
+    encoded = unquote(server.requests[0].url.raw_path.decode().rsplit("/", 1)[1])
+    assert base64.b64decode(encoded).decode() == "slskd-mcp"
+
+
+async def test_probe_of_a_missing_folder_is_not_visible():
+    server = Server({"GET /api/v0/files/downloads/directories/*": [(404, {})]})
+
+    assert not await slskd(server).probe_file_visible("slskd-mcp", ".probe")
+
+
+@pytest.mark.parametrize(
+    ("state", "phase"),
+    [
+        ("Requested", TransferPhase.REQUESTED),
+        ("Queued", TransferPhase.QUEUED),
+        ("Queued, Locally", TransferPhase.QUEUED_LOCALLY),
+        ("Queued, Remotely", TransferPhase.QUEUED_REMOTELY),
+        ("Initializing", TransferPhase.INITIALIZING),
+        ("InProgress", TransferPhase.IN_PROGRESS),
+        ("Completed, Succeeded", TransferPhase.SUCCEEDED),
+        ("Completed, Cancelled", TransferPhase.CANCELLED),
+        ("Completed, TimedOut", TransferPhase.TIMED_OUT),
+        ("Completed, Errored", TransferPhase.ERRORED),
+        ("Completed, Rejected", TransferPhase.REJECTED),
+        ("Completed, Aborted", TransferPhase.ABORTED),
+        ("Succeeded, Completed", TransferPhase.SUCCEEDED),
+        ("Completed, SomethingNew", TransferPhase.ERRORED),
+        ("SomethingNew", TransferPhase.QUEUED),
+    ],
+)
+async def test_slskd_state_flags_become_a_phase(state: str, phase: TransferPhase):
+    body = fixture("slskd", "batch-status-in-progress")
+    body["transfers"] = body["transfers"][:1]
+    body["transfers"][0]["state"] = state
+    server = Server({"GET /api/v0/transfers/downloads/batches/*": [(200, body)]})
+
+    [transfer] = await slskd(server).batch_status(BATCH) or []
+
+    assert transfer.phase is phase
+
+
+# --- Recorded from slskd 0.26.2 (verify.md #4, #5); usernames and share roots scrubbed ---
+
+JNANA_CD1 = (
+    "@@share\\Music\\Genshin Impact - Forest of Jnana and Vidya "
+    "(Original Game Soundtrack) (2022)\\CD1"
+)
+
+
+async def test_recorded_search_that_timed_out_counts_as_complete():
+    server = Server(
+        {
+            "POST /api/v0/searches": [(200, fixture("slskd", "search-started"))],
+            "GET /api/v0/searches/*": [(200, fixture("slskd", "recorded-search-complete"))],
+            "GET /api/v0/searches/*/responses": [
+                (200, fixture("slskd", "recorded-search-responses"))
+            ],
+        }
+    )
+
+    responses = await slskd(server).search("HOYO MiX Forest of Jnana and Vidya")
+
+    assert not any(r.method == "PUT" for r in server.requests), "TimedOut is final"
+    assert [r.username for r in responses] == [f"uploader-{n}" for n in range(1, 7)]
+    first = responses[0]
+    assert first.uploader_status == UploaderStatus(True, 0, 8260660)
+    assert len(first.files) == 100
+    assert first.files[0] == SharedFile(
+        filename=f"{JNANA_CD1}\\001 - Sumeru.flac",
+        size=25577853,
+        extension="flac",
+        bit_depth=16,
+        sample_rate=44100,
+        length_s=285,
+    )
+
+
+async def test_recorded_folder_listing_is_a_list_of_folders():
+    server = Server(
+        {"POST /api/v0/users/*/directory": [(200, fixture("slskd", "recorded-directory"))]}
+    )
+
+    files = await slskd(server).list_folder("uploader-1", JNANA_CD1)
+
+    assert files is not None
+    assert len(files) == 34
+    assert all(f.directory == JNANA_CD1 for f in files)
+    assert files[0].basename == "001 - Sumeru.flac"
+
+
+async def test_recorded_succeeded_batch_has_every_transfer_succeeded():
+    server = Server(
+        {
+            "GET /api/v0/transfers/downloads/batches/*": [
+                (200, fixture("slskd", "recorded-batch-status-succeeded"))
+            ]
+        }
+    )
+
+    transfers = await slskd(server).batch_status(BATCH) or []
+
+    assert len(transfers) == 100
+    assert all(t.phase is TransferPhase.SUCCEEDED for t in transfers)
+    assert all(t.bytes_transferred == t.size for t in transfers)
+
+
+async def test_recorded_staging_listing_without_the_probe_is_not_visible():
+    """Subfolders come back without their files; a folder name is never taken for the probe."""
+    server = Server(
+        {
+            "GET /api/v0/files/downloads/directories/*": [
+                (200, fixture("slskd", "recorded-files-staging"))
+            ]
+        }
+    )
+
+    assert not await slskd(server).probe_file_visible(
+        "slskd-mcp",
+        # MusicBrainz spells the artist with U+2010 HYPHEN.
+        "HOYO\u2010MiX - Genshin Impact_ Forest of Jnana and Vidya "
+        "(Original Game Soundtrack) (2022)",
+    )

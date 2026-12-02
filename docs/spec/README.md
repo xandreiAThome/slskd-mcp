@@ -54,7 +54,7 @@ Packages, their interfaces, dependency rules and test layout are in [`docs/code-
 ## Scaffolding
 
 - **Python ≥ 3.12**, `uv`, `src/slskd_mcp/` layout, entry point `slskd-mcp` (no arguments = stdio server; `setup` subcommand).
-- **MCP:** the official `mcp` Python SDK (FastMCP).
+- **MCP:** the official `mcp` Python SDK (`MCPServer`, named FastMCP before mcp 2.x).
 - **HTTP:** `httpx` for every external client (small clients of our own; no third-party slskd library, since none supports batches).
 - **beets:** `beets==2.14.*` (see [`verify.md`](verify.md)).
 - **State:** SQLAlchemy 2.0 with typed `Mapped[]` models, and Alembic migrations applied automatically at server start.

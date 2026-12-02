@@ -1,0 +1,101 @@
+"""`check_setup`: read-only checks that work even with a broken config. slskd only, for now."""
+
+from __future__ import annotations
+
+import secrets
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Literal, Protocol
+
+from slskd_mcp.clients.slskd import Access
+from slskd_mcp.config import Config
+from slskd_mcp.errors import AuthRejected, ConfigError, ServiceUnavailable
+
+Status = Literal["ok", "warn", "fail"]
+
+
+@dataclass(frozen=True)
+class Check:
+    name: str
+    status: Status
+    reason: str
+    fix: str | None = None
+
+
+class SlskdHealthPort(Protocol):
+    async def check_access(self) -> Access: ...
+    async def probe_file_visible(self, subdirectory: str, filename: str) -> bool: ...
+
+
+async def check_setup(
+    config: Config | ConfigError, slskd: Callable[[Config], SlskdHealthPort]
+) -> list[Check]:
+    if isinstance(config, ConfigError):
+        where = " ".join(p for p in (config.file, config.key) if p)
+        return [
+            Check(
+                "config",
+                "fail",
+                f"{where}: {config.problem}" if where else config.problem,
+                "fix the config file, or run `slskd-mcp setup`",
+            )
+        ]
+    checks = [Check("config", "ok", "loaded")]
+    checks.append(Check("slskd.api_key", "ok", "set"))
+    checks.extend(await _check_slskd(config, slskd(config)))
+    return checks
+
+
+async def _check_slskd(config: Config, slskd: SlskdHealthPort) -> list[Check]:
+    try:
+        access = await slskd.check_access()
+    except ServiceUnavailable as e:
+        return [Check("slskd.reachable", "fail", e.detail, f"check slskd.url ({config.slskd.url})")]
+    except AuthRejected as e:
+        return [
+            Check("slskd.reachable", "ok", config.slskd.url),
+            Check("slskd.key_role", "fail", e.detail, "check slskd.api_key or SLSKD_API_KEY"),
+        ]
+    checks = [Check("slskd.reachable", "ok", config.slskd.url)]
+    if access is Access.READ_ONLY:
+        checks.append(
+            Check(
+                "slskd.key_role",
+                "fail",
+                "the API key is read-only; searching and downloading need ReadWrite",
+                "give the key the ReadWrite or Administrator role in slskd's config",
+            )
+        )
+        return checks
+    checks.append(Check("slskd.key_role", "ok", "ReadWrite"))
+    checks.append(await _probe(config, slskd))
+    return checks
+
+
+async def _probe(config: Config, slskd: SlskdHealthPort) -> Check:
+    """Write a file into Staging here and ask slskd whether it sees it in its downloads."""
+    downloads = config.slskd_downloads
+    fix = "set paths.slskd_downloads to slskd's downloads directory as mounted on this machine"
+    if not downloads.is_dir():
+        return Check("slskd.probe_file", "fail", f"{downloads} doesn't exist on this machine", fix)
+    name = f".slskd-mcp-probe-{secrets.token_hex(6)}"
+    probe = config.staging / name
+    try:
+        config.staging.mkdir(parents=True, exist_ok=True)
+        probe.write_text("slskd-mcp probe\n")
+    except OSError as e:
+        return Check("slskd.probe_file", "fail", f"can't write to {config.staging}: {e.strerror}")
+    try:
+        visible = await slskd.probe_file_visible(config.paths.staging_subdir, name)
+    except (ServiceUnavailable, AuthRejected) as e:
+        return Check("slskd.probe_file", "fail", f"slskd's Files API failed: {e.detail}")
+    finally:
+        probe.unlink(missing_ok=True)
+    if visible:
+        return Check("slskd.probe_file", "ok", f"slskd sees files written to {config.staging}")
+    return Check(
+        "slskd.probe_file",
+        "fail",
+        f"wrote a file to {config.staging}, but slskd doesn't see it in its downloads",
+        fix,
+    )

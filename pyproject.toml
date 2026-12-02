@@ -1,0 +1,112 @@
+[project]
+name = "slskd-mcp"
+version = "0.1.0"
+description = "MCP server that finds Releases on Soulseek through slskd, tags them from MusicBrainz and files them into a music Library"
+authors = [
+    { name = "Ellexandrei Esponilla" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "anyio>=4.16.0",
+    "httpx>=0.29.0",
+    "mcp>=2.3.0",
+    "platformdirs>=4.14.9",
+    "pydantic>=2.14.4",
+]
+
+[project.scripts]
+slskd-mcp = "slskd_mcp.__main__:main"
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "import-linter>=2.17",
+    "pyright>=1.1.414",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p anyio"
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "ASYNC"]
+
+[tool.pyright]
+include = ["src", "tests"]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+strict = ["src"]
+
+# Dependency direction from docs/code-organization.md. Fix a broken contract by
+# moving code, not by editing the contract. Layers in parentheses are optional:
+# they are listed so the contract is ready for the packages later tickets add.
+[tool.importlinter]
+root_package = "slskd_mcp"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Imports point down the layers"
+type = "layers"
+layers = [
+    "slskd_mcp.__main__ : slskd_mcp.server : (slskd_mcp.setup) : slskd_mcp.health",
+    "slskd_mcp.flow",
+    "(slskd_mcp.duplicates)",
+    "slskd_mcp.ranking | (slskd_mcp.genres) | (slskd_mcp.filing) | (slskd_mcp.state) | slskd_mcp.clients | slskd_mcp.config",
+    "slskd_mcp.domain | slskd_mcp.errors | slskd_mcp.ids",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only clients import httpx"
+type = "forbidden"
+source_modules = [
+    "slskd_mcp.__main__",
+    "slskd_mcp.server",
+    "slskd_mcp.health",
+    "slskd_mcp.flow",
+    "slskd_mcp.ranking",
+    "slskd_mcp.config",
+    "slskd_mcp.domain",
+    "slskd_mcp.errors",
+    "slskd_mcp.ids",
+]
+forbidden_modules = ["httpx"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Only server imports mcp"
+type = "forbidden"
+source_modules = [
+    "slskd_mcp.__main__",
+    "slskd_mcp.health",
+    "slskd_mcp.flow",
+    "slskd_mcp.ranking",
+    "slskd_mcp.clients",
+    "slskd_mcp.config",
+    "slskd_mcp.domain",
+    "slskd_mcp.errors",
+    "slskd_mcp.ids",
+]
+forbidden_modules = ["mcp", "mcp_types"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "ranking is pure: no config, clients or third-party packages"
+type = "forbidden"
+source_modules = ["slskd_mcp.ranking"]
+forbidden_modules = ["httpx", "mcp", "mcp_types", "pydantic", "anyio", "platformdirs"]
+
+[[tool.importlinter.contracts]]
+name = "domain, errors and ids import only the standard library"
+type = "forbidden"
+source_modules = ["slskd_mcp.domain", "slskd_mcp.errors", "slskd_mcp.ids"]
+forbidden_modules = ["httpx", "mcp", "mcp_types", "pydantic", "anyio", "platformdirs"]

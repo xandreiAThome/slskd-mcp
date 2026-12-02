@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.import_linter_cache/
+dist/
+build/
+
+# Local development config (holds the slskd API key)
+config.dev.toml

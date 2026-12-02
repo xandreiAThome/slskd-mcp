@@ -1,0 +1,282 @@
+"""Shared value types, named with GLOSSARY.md terms. Standard library only."""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from enum import StrEnum
+from typing import Protocol
+
+# --- MusicBrainz ---------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Track:
+    """One Track on a Release, in tracklist order."""
+
+    medium: int
+    position: int
+    title: str
+    length_ms: int | None
+    recording_id: str
+
+
+@dataclass(frozen=True)
+class Release:
+    """One edition of a Release group, with its full tracklist."""
+
+    id: str
+    title: str
+    artist: str
+    date: str | None
+    country: str | None
+    release_group_id: str
+    medium_count: int
+    tracks: tuple[Track, ...]
+
+    @property
+    def track_count(self) -> int:
+        return len(self.tracks)
+
+    @property
+    def year(self) -> str | None:
+        return self.date[:4] if self.date else None
+
+    @property
+    def display_name(self) -> str:
+        """`Artist - Title (Year)`, or without the year when MusicBrainz has no date."""
+        year = f" ({self.year})" if self.year else ""
+        return f"{self.artist} - {self.title}{year}"
+
+
+@dataclass(frozen=True)
+class ReleaseGroup:
+    """The abstract album, with every Release (edition) in it."""
+
+    id: str
+    title: str
+    artist: str
+    releases: tuple[Release, ...]
+
+
+# --- Soulseek ------------------------------------------------------------------
+
+
+def remote_basename(remote_path: str) -> str:
+    """The file name at the end of a `\\`-separated Soulseek path."""
+    return remote_path.rpartition("\\")[2]
+
+
+@dataclass(frozen=True)
+class SharedFile:
+    """One file a Soulseek user shares. `filename` is the full remote path, `\\`-separated."""
+
+    filename: str
+    size: int
+    extension: str
+    """Lowercase, without the dot: `flac`, `mp3`."""
+    bit_rate: int | None = None
+    bit_depth: int | None = None
+    sample_rate: int | None = None
+    length_s: int | None = None
+    is_variable_bit_rate: bool | None = None
+
+    @property
+    def directory(self) -> str:
+        return self.filename.rpartition("\\")[0]
+
+    @property
+    def basename(self) -> str:
+        return remote_basename(self.filename)
+
+
+@dataclass(frozen=True)
+class UploaderStatus:
+    """How soon a Soulseek user can send: what orders Candidates within a quality tier."""
+
+    has_free_upload_slot: bool
+    queue_length: int
+    upload_speed: int
+    """Bytes per second, as the user reports it."""
+
+    def sort_key(self) -> tuple[bool, int, int]:
+        """Free upload slot first, then the shortest queue, then the fastest upload speed."""
+        return (not self.has_free_upload_slot, self.queue_length, -self.upload_speed)
+
+
+@dataclass(frozen=True)
+class UserResponse:
+    """What one Soulseek user returned for a search."""
+
+    username: str
+    uploader_status: UploaderStatus
+    files: tuple[SharedFile, ...]
+
+
+class QualityTier(StrEnum):
+    FLAC_24 = "flac-24"
+    FLAC = "flac"
+    MP3_320 = "mp3-320"
+    MP3_V0 = "mp3-v0"
+    MP3_256 = "mp3-256"
+    AAC_256 = "aac-256"
+    OGG = "ogg"
+
+
+@dataclass(frozen=True)
+class Completeness:
+    matched: int
+    expected: int
+    largest_gap_s: int | None
+    extras: tuple[str, ...]
+    """Non-audio files in the folder (cue, log, images…), by basename."""
+
+
+@dataclass(frozen=True)
+class Candidate:
+    """One Soulseek user's folder that might hold the wanted Release."""
+
+    username: str
+    folder: str
+    files: tuple[SharedFile, ...]
+    tier: QualityTier
+    quality: str
+    """Display form of the worst file: `FLAC 16-bit / 44.1 kHz`, `MP3 320 CBR`, `FLAC ?-bit`."""
+    bit_depth_unknown: bool
+    completeness: Completeness
+    release: Release
+    """The Release this folder completely fits; may differ from the one requested."""
+    edition_switched: bool
+    uploader_status: UploaderStatus
+
+    @property
+    def size(self) -> int:
+        return sum(f.size for f in self.files)
+
+
+@dataclass(frozen=True)
+class NearMiss:
+    """The closest thing to a Candidate when nothing qualified."""
+
+    username: str
+    folder: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class RankingPrefs:
+    quality: tuple[QualityTier, ...]
+    duration_tolerance_s: int = 5
+    exact_edition: bool = False
+
+
+@dataclass(frozen=True)
+class Ranking:
+    """Qualifying Candidates, best first; `near_miss` is set only when none qualify."""
+
+    candidates: tuple[Candidate, ...]
+    near_miss: NearMiss | None
+
+
+# --- Downloads -----------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class EnqueueFailure:
+    filename: str
+    message: str
+
+
+@dataclass(frozen=True)
+class QueuedBatch:
+    batch_id: str
+    failures: tuple[EnqueueFailure, ...]
+
+
+class TransferPhase(StrEnum):
+    """Where one file's transfer stands. The last six are final."""
+
+    REQUESTED = "requested"
+    QUEUED = "queued"
+    QUEUED_LOCALLY = "queued_locally"
+    """Waiting on our side, including a failed transfer slskd will retry."""
+    QUEUED_REMOTELY = "queued_remotely"
+    """Waiting in the uploader's queue."""
+    INITIALIZING = "initializing"
+    IN_PROGRESS = "in_progress"
+    SUCCEEDED = "succeeded"
+    CANCELLED = "cancelled"
+    TIMED_OUT = "timed_out"
+    ERRORED = "errored"
+    REJECTED = "rejected"
+    ABORTED = "aborted"
+
+
+FINAL_PHASES = frozenset(
+    {
+        TransferPhase.SUCCEEDED,
+        TransferPhase.CANCELLED,
+        TransferPhase.TIMED_OUT,
+        TransferPhase.ERRORED,
+        TransferPhase.REJECTED,
+        TransferPhase.ABORTED,
+    }
+)
+
+
+@dataclass(frozen=True)
+class TransferStatus:
+    filename: str
+    size: int
+    phase: TransferPhase
+    bytes_transferred: int
+    average_speed: float
+    exception: str | None
+
+    @property
+    def is_completed(self) -> bool:
+        return self.phase in FINAL_PHASES
+
+    @property
+    def is_succeeded(self) -> bool:
+        return self.phase is TransferPhase.SUCCEEDED
+
+    @property
+    def is_in_progress(self) -> bool:
+        return self.phase is TransferPhase.IN_PROGRESS
+
+
+@dataclass(frozen=True)
+class Download:
+    """One Release queued from one Candidate, followed until it is filed or fails."""
+
+    id: str
+    batch_id: str
+    release: Release
+    candidate: Candidate
+    staging_subfolder: str
+    """Relative to the Staging root."""
+    enqueue_failures: tuple[EnqueueFailure, ...]
+    queued_at: datetime
+
+
+# --- Clock seam ----------------------------------------------------------------
+
+
+class Clock(Protocol):
+    def monotonic(self) -> float: ...
+    def now(self) -> datetime: ...
+    async def sleep(self, seconds: float) -> None: ...
+
+
+class SystemClock:
+    def monotonic(self) -> float:
+        return time.monotonic()
+
+    def now(self) -> datetime:
+        return datetime.now(UTC)
+
+    async def sleep(self, seconds: float) -> None:
+        await asyncio.sleep(seconds)

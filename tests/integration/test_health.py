@@ -1,0 +1,143 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from slskd_mcp.clients.slskd import Access
+from slskd_mcp.config import Config, PathsConfig, SlskdConfig
+from slskd_mcp.errors import AuthRejected, ConfigError, ServiceUnavailable
+from slskd_mcp.health import Check, check_setup
+from tests.fakes.clock import FakeClock
+from tests.fakes.slskd import FakeSlskd
+
+pytestmark = pytest.mark.anyio
+
+
+def setup(tmp_path: Path) -> tuple[Config, FakeSlskd]:
+    downloads = tmp_path / "downloads"
+    downloads.mkdir()
+    config = Config(
+        slskd=SlskdConfig(url="http://slskd", api_key="secret"),
+        paths=PathsConfig(slskd_downloads=str(downloads)),
+    )
+    return config, FakeSlskd(downloads, FakeClock())
+
+
+def by_name(checks: list[Check]) -> dict[str, Check]:
+    return {c.name: c for c in checks}
+
+
+async def test_a_working_setup_passes_every_check(tmp_path: Path):
+    config, slskd = setup(tmp_path)
+
+    checks = by_name(await check_setup(config, lambda _: slskd))
+
+    assert {n: c.status for n, c in checks.items()} == {
+        "config": "ok",
+        "slskd.api_key": "ok",
+        "slskd.reachable": "ok",
+        "slskd.key_role": "ok",
+        "slskd.probe_file": "ok",
+    }
+    assert checks["slskd.api_key"].reason == "set"
+
+
+async def test_the_probe_file_is_deleted_afterwards(tmp_path: Path):
+    config, slskd = setup(tmp_path)
+
+    await check_setup(config, lambda _: slskd)
+
+    [(subdir, name)] = slskd.probed
+    assert subdir == "slskd-mcp"
+    assert not (config.staging / name).exists()
+
+
+async def test_a_nested_staging_subdir_is_probed_under_slskds_downloads(tmp_path: Path):
+    config, slskd = setup(tmp_path)
+    config = config.model_copy(
+        update={"paths": config.paths.model_copy(update={"staging_subdir": "incoming/slskd-mcp"})}
+    )
+
+    checks = by_name(await check_setup(config, lambda _: slskd))
+
+    assert checks["slskd.probe_file"].status == "ok"
+    [(subdir, name)] = slskd.probed
+    assert subdir == "incoming/slskd-mcp"
+    assert not (config.staging / name).exists()
+
+
+async def test_a_downloads_path_that_isnt_slskds_fails_the_probe(tmp_path: Path):
+    config, slskd = setup(tmp_path)
+    slskd.sees_downloads_dir = tmp_path / "elsewhere"
+
+    checks = by_name(await check_setup(config, lambda _: slskd))
+
+    probe = checks["slskd.probe_file"]
+    assert probe.status == "fail"
+    assert probe.fix is not None
+    assert "paths.slskd_downloads" in probe.fix
+
+
+async def test_a_missing_downloads_folder_fails(tmp_path: Path):
+    config, slskd = setup(tmp_path)
+    config = config.model_copy(
+        update={"paths": PathsConfig(slskd_downloads=str(tmp_path / "missing"))}
+    )
+
+    checks = by_name(await check_setup(config, lambda _: slskd))
+
+    assert checks["slskd.probe_file"].status == "fail"
+    assert "doesn't exist" in checks["slskd.probe_file"].reason
+
+
+async def test_a_read_only_key_fails_the_role_check(tmp_path: Path):
+    config, slskd = setup(tmp_path)
+    slskd.access = Access.READ_ONLY
+
+    checks = by_name(await check_setup(config, lambda _: slskd))
+
+    assert checks["slskd.reachable"].status == "ok"
+    assert checks["slskd.key_role"].status == "fail"
+    assert "ReadWrite" in checks["slskd.key_role"].reason
+
+
+async def test_a_rejected_key(tmp_path: Path):
+    config, slskd = setup(tmp_path)
+    slskd.access = AuthRejected("slskd", "401: API key not accepted")
+
+    checks = by_name(await check_setup(config, lambda _: slskd))
+
+    assert checks["slskd.key_role"].status == "fail"
+    assert "401" in checks["slskd.key_role"].reason
+    assert "slskd.probe_file" not in checks
+
+
+async def test_an_unreachable_slskd(tmp_path: Path):
+    config, slskd = setup(tmp_path)
+    slskd.access = ServiceUnavailable("slskd", "can't reach slskd (ConnectError)")
+
+    checks = by_name(await check_setup(config, lambda _: slskd))
+
+    assert checks["slskd.reachable"].status == "fail"
+    assert "slskd.key_role" not in checks
+
+
+async def test_a_broken_config_is_reported_and_slskd_is_skipped(tmp_path: Path):
+    error = ConfigError("unknown key", file="/x/config.toml", key="download.qualty")
+
+    checks = by_name(await check_setup(error, lambda _: pytest.fail("no slskd without config")))
+
+    config = checks["config"]
+    assert config.status == "fail"
+    assert "download.qualty" in config.reason
+    assert config.fix is not None and "slskd-mcp setup" in config.fix
+    assert set(checks) == {"config"}
+
+
+async def test_no_check_echoes_the_secret(tmp_path: Path):
+    config, slskd = setup(tmp_path)
+
+    checks = await check_setup(config, lambda _: slskd)
+
+    assert all("secret" not in f"{c.reason} {c.fix}" for c in checks)

@@ -1,0 +1,52 @@
+[
+  {
+    "name": "@@user1\\Music\\Radiohead\\1997 - OK Computer [FLAC]",
+    "fileCount": 5,
+    "files": [
+      {
+        "filename": "01 - Airbag.flac",
+        "size": 30000000,
+        "extension": "flac",
+        "bitDepth": 16,
+        "sampleRate": 44100,
+        "length": 284,
+        "code": 1,
+        "isLocked": false
+      },
+      {
+        "filename": "02 - Paranoid Android.flac",
+        "size": 30000000,
+        "extension": "flac",
+        "bitDepth": 16,
+        "sampleRate": 44100,
+        "length": 383,
+        "code": 1,
+        "isLocked": false
+      },
+      {
+        "filename": "03 - Subterranean Homesick Alien.flac",
+        "size": 30000000,
+        "extension": "flac",
+        "bitDepth": 16,
+        "sampleRate": 44100,
+        "length": 267,
+        "code": 1,
+        "isLocked": false
+      },
+      {
+        "filename": "folder.jpg",
+        "size": 120000,
+        "extension": "jpg",
+        "code": 1,
+        "isLocked": false
+      },
+      {
+        "filename": "OK Computer.cue",
+        "size": 2000,
+        "extension": "cue",
+        "code": 1,
+        "isLocked": false
+      }
+    ]
+  }
+]

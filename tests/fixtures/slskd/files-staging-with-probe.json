@@ -1,0 +1,23 @@
+{
+  "name": "slskd-mcp",
+  "fullName": "/downloads/slskd-mcp",
+  "createdAt": "2026-12-01T12:00:00Z",
+  "modifiedAt": "2026-12-01T12:00:00Z",
+  "files": [
+    {
+      "name": ".slskd-mcp-probe-abc123",
+      "fullName": "/downloads/slskd-mcp/.slskd-mcp-probe-abc123",
+      "length": 16,
+      "createdAt": "2026-12-01T12:00:00Z",
+      "modifiedAt": "2026-12-01T12:00:00Z"
+    }
+  ],
+  "directories": [
+    {
+      "name": "Radiohead - OK Computer (1997)",
+      "fullName": "/downloads/slskd-mcp/Radiohead - OK Computer (1997)",
+      "files": [],
+      "directories": []
+    }
+  ]
+}

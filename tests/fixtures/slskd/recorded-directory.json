@@ -1,0 +1,824 @@
+[
+  {
+    "name": "@@share\\Music\\Genshin Impact - Forest of Jnana and Vidya (Original Game Soundtrack) (2022)\\CD1",
+    "fileCount": 34,
+    "files": [
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 285
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "001 - Sumeru.flac",
+        "length": 285,
+        "sampleRate": 44100,
+        "size": 25577853
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 109
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "002 - Whirling of Leaves and Petals.flac",
+        "length": 109,
+        "sampleRate": 44100,
+        "size": 9690009
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 108
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "003 - Flickering Shadows of Trees.flac",
+        "length": 108,
+        "sampleRate": 44100,
+        "size": 7177561
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 134
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "004 - For Riddles, for Wonders.flac",
+        "length": 134,
+        "sampleRate": 44100,
+        "size": 10238489
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 126
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "005 - Evergreen Wish.flac",
+        "length": 126,
+        "sampleRate": 44100,
+        "size": 9724345
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 103
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "006 - Many-Colored Smiles and Tears.flac",
+        "length": 103,
+        "sampleRate": 44100,
+        "size": 7994602
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 89
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "007 - Overnight Dew in the Woods.flac",
+        "length": 89,
+        "sampleRate": 44100,
+        "size": 6292960
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 78
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "008 - Thoughts and Prayers.flac",
+        "length": 78,
+        "sampleRate": 44100,
+        "size": 5495303
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 128
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "009 - Those Lucid Dreams.flac",
+        "length": 128,
+        "sampleRate": 44100,
+        "size": 7270458
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 87
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "010 - Silent Starry Night.flac",
+        "length": 87,
+        "sampleRate": 44100,
+        "size": 3611986
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 129
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "011 - Fresh Breezes of Dawn.flac",
+        "length": 129,
+        "sampleRate": 44100,
+        "size": 7152475
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 120
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "012 - Halcyon Times.flac",
+        "length": 120,
+        "sampleRate": 44100,
+        "size": 9765766
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 76
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "013 - Return to Trueness.flac",
+        "length": 76,
+        "sampleRate": 44100,
+        "size": 5019111
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 108
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "014 - Hustle and Bustle of Ormos.flac",
+        "length": 108,
+        "sampleRate": 44100,
+        "size": 10935258
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 116
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "015 - End of the Feast.flac",
+        "length": 116,
+        "sampleRate": 44100,
+        "size": 8231188
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 125
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "016 - Bustling Streets.flac",
+        "length": 125,
+        "sampleRate": 44100,
+        "size": 11647633
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 151
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "017 - Sleepless Night.flac",
+        "length": 151,
+        "sampleRate": 44100,
+        "size": 7473469
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 152
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "018 - Village Surrounded by Green.flac",
+        "length": 152,
+        "sampleRate": 44100,
+        "size": 12103737
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 173
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "019 - Enchanting Bedtime Stories.flac",
+        "length": 173,
+        "sampleRate": 44100,
+        "size": 8689113
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 139
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "020 - Scorching Outpost.flac",
+        "length": 139,
+        "sampleRate": 44100,
+        "size": 11501594
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 124
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "021 - Unyielding Witness.flac",
+        "length": 124,
+        "sampleRate": 44100,
+        "size": 8340369
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 112
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "022 - In Yonder Ribat.flac",
+        "length": 112,
+        "sampleRate": 44100,
+        "size": 9861827
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 88
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "023 - Vigilant Minders.flac",
+        "length": 88,
+        "sampleRate": 44100,
+        "size": 5581691
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 124
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "024 - Forest in the Light.flac",
+        "length": 124,
+        "sampleRate": 44100,
+        "size": 9646994
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 138
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "025 - Rustling of Tender Foliage.flac",
+        "length": 138,
+        "sampleRate": 44100,
+        "size": 8484083
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 73
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "026 - A Desultory Stroll.flac",
+        "length": 73,
+        "sampleRate": 44100,
+        "size": 5316681
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 74
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "027 - Chasing the Reflection.flac",
+        "length": 74,
+        "sampleRate": 44100,
+        "size": 5086858
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 74
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "028 - As the Soft Wind Blows.flac",
+        "length": 74,
+        "sampleRate": 44100,
+        "size": 5590656
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 67
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "029 - Languid and Quiet Moment.flac",
+        "length": 67,
+        "sampleRate": 44100,
+        "size": 4752370
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 67
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "030 - Moonlit Night in Sumeru.flac",
+        "length": 67,
+        "sampleRate": 44100,
+        "size": 4818502
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 108
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "031 - Vagrant Wandering.flac",
+        "length": 108,
+        "sampleRate": 44100,
+        "size": 5739521
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 108
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "032 - A Drowsy Sensation.flac",
+        "length": 108,
+        "sampleRate": 44100,
+        "size": 6554783
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 57
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "033 - Ethereal Mildness.flac",
+        "length": 57,
+        "sampleRate": 44100,
+        "size": 2974057
+      },
+      {
+        "attributeCount": 3,
+        "attributes": [
+          {
+            "type": "Length",
+            "value": 128
+          },
+          {
+            "type": "SampleRate",
+            "value": 44100
+          },
+          {
+            "type": "BitDepth",
+            "value": 16
+          }
+        ],
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "034 - Resonant Chant in the Woods.flac",
+        "length": 128,
+        "sampleRate": 44100,
+        "size": 8668920
+      }
+    ]
+  }
+]
