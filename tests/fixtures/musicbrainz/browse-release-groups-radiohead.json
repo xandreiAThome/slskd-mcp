@@ -1,0 +1,84 @@
+{
+  "release-group-count": 4,
+  "release-group-offset": 0,
+  "release-groups": [
+    {
+      "id": "c2a4e4a4-0000-4000-8000-000000000ab1",
+      "title": "Pablo Honey",
+      "primary-type": "Album",
+      "secondary-types": [],
+      "first-release-date": "1993-02-22",
+      "disambiguation": "",
+      "artist-credit": [
+        {
+          "name": "Radiohead",
+          "joinphrase": "",
+          "artist": {
+            "id": "a74b1b7f-71a5-4011-9441-d0b5e4122711",
+            "name": "Radiohead",
+            "sort-name": "Radiohead"
+          }
+        }
+      ]
+    },
+    {
+      "id": "b1392450-e666-3926-a536-22c65f834433",
+      "title": "OK Computer",
+      "primary-type": "Album",
+      "secondary-types": [],
+      "first-release-date": "1997-05-21",
+      "disambiguation": "",
+      "artist-credit": [
+        {
+          "name": "Radiohead",
+          "joinphrase": "",
+          "artist": {
+            "id": "a74b1b7f-71a5-4011-9441-d0b5e4122711",
+            "name": "Radiohead",
+            "sort-name": "Radiohead"
+          }
+        }
+      ]
+    },
+    {
+      "id": "22222222-3333-4444-8555-666666666604",
+      "title": "I Might Be Wrong: Live Recordings",
+      "primary-type": "Album",
+      "secondary-types": [
+        "Live"
+      ],
+      "first-release-date": "2001-11-12",
+      "disambiguation": "",
+      "artist-credit": [
+        {
+          "name": "Radiohead",
+          "joinphrase": "",
+          "artist": {
+            "id": "a74b1b7f-71a5-4011-9441-d0b5e4122711",
+            "name": "Radiohead",
+            "sort-name": "Radiohead"
+          }
+        }
+      ]
+    },
+    {
+      "id": "b8aef8b7-0000-4000-8000-0000000000b1",
+      "title": "Kid A",
+      "primary-type": "Album",
+      "secondary-types": [],
+      "first-release-date": "2000-10-02",
+      "disambiguation": "",
+      "artist-credit": [
+        {
+          "name": "Radiohead",
+          "joinphrase": "",
+          "artist": {
+            "id": "a74b1b7f-71a5-4011-9441-d0b5e4122711",
+            "name": "Radiohead",
+            "sort-name": "Radiohead"
+          }
+        }
+      ]
+    }
+  ]
+}

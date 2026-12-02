@@ -2,13 +2,26 @@
 
 from __future__ import annotations
 
+import re
+from collections.abc import Iterable
 from typing import Any, cast
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
 
 from slskd_mcp.clients.http import Throttle, async_client, backoff_delays, user_agent
-from slskd_mcp.domain import ArtistCredit, Clock, CreditedArtist, Release, Track
+from slskd_mcp.domain import (
+    ArtistCredit,
+    ArtistSummary,
+    Clock,
+    CreditedArtist,
+    RecordingSummary,
+    Release,
+    ReleaseGroupSummary,
+    SearchMode,
+    SearchTerms,
+    Track,
+)
 from slskd_mcp.errors import ServiceUnavailable
 
 BASE_URL = "https://musicbrainz.org/ws/2"
@@ -17,7 +30,12 @@ RETRY_DELAYS = backoff_delays(2.0, 5)  # 2, 4, 8, 16, 32 s
 PAGE_SIZE = 100
 
 _LOOKUP_INC = "artist-credits recordings media release-groups genres labels"
-_BROWSE_INC = "artist-credits media recordings"
+_BROWSE_INC = "artist-credits labels media recordings release-groups"
+SEARCH_LIMIT = 50
+_OFFICIAL_ALBUM = "status:official AND primarytype:album"
+"""Secondary types (live, compilation…) can't be excluded in the query; they are dropped
+from what comes back."""
+_LUCENE_SPECIAL = re.compile(r'([+\-&|!(){}\[\]^"~*?:\\/])')
 _NO_LABEL = "[no label]"
 """MusicBrainz's special label for a self-release: not a label name for the tags."""
 
@@ -80,6 +98,85 @@ class MusicBrainz:
             if not page.releases or offset >= page.release_count:
                 return tuple(releases)
 
+    async def search_releases(
+        self, terms: SearchTerms, mode: SearchMode
+    ) -> list[ReleaseGroupSummary]:
+        """The official album Release groups whose Releases match, best score first.
+
+        A Release group with several matching Releases counts once, at its best score."""
+        fields = [("release", terms.release), ("artist", terms.artist)]
+        response = await self._get("/release", _search_params(fields, terms.query, mode))
+        _raise_for_status(response)
+        page = _WireReleaseSearch.model_validate(response.json())
+        return _by_score(
+            _group_summary(r.release_group, _credit_name(r.artist_credit), r.score, r.date)
+            for r in page.releases
+            if r.release_group and _is_official_album(r.status, r.release_group)
+        )
+
+    async def search_recordings(
+        self, terms: SearchTerms, mode: SearchMode
+    ) -> list[RecordingSummary]:
+        """Matching recordings that are on an official album, best score first, each with
+        those albums' Release groups."""
+        fields = [
+            ("recording", terms.track),
+            ("artist", terms.artist),
+            ("release", terms.release),
+        ]
+        response = await self._get("/recording", _search_params(fields, terms.query, mode))
+        _raise_for_status(response)
+        page = _WireRecordingSearch.model_validate(response.json())
+        recordings: list[RecordingSummary] = []
+        for rec in page.recordings:
+            artist = _credit_name(rec.artist_credit)
+            groups = _by_score(
+                _group_summary(r.release_group, artist, rec.score, r.date)
+                for r in rec.releases
+                if r.release_group and _is_official_album(r.status, r.release_group)
+            )
+            if groups:
+                recordings.append(
+                    RecordingSummary(rec.id, rec.title, artist, rec.score, tuple(groups))
+                )
+        return sorted(recordings, key=lambda r: -r.score)
+
+    async def search_artists(self, name: str) -> list[ArtistSummary]:
+        """Artists named like `name`, best score first."""
+        response = await self._get("/artist", {"query": f'artist:"{_escape(name)}"', "limit": "10"})
+        _raise_for_status(response)
+        page = _WireArtistSearch.model_validate(response.json())
+        artists = [ArtistSummary(a.id, a.name, a.score) for a in page.artists]
+        return sorted(artists, key=lambda a: -a.score)
+
+    async def artist_release_groups(self, artist_id: str) -> list[ReleaseGroupSummary]:
+        """The artist's album Release groups without secondary types, in MusicBrainz's order."""
+        groups: list[ReleaseGroupSummary] = []
+        offset = 0
+        while True:
+            response = await self._get(
+                "/release-group",
+                {
+                    "artist": artist_id,
+                    "type": "album",
+                    "inc": "artist-credits",
+                    "limit": str(PAGE_SIZE),
+                    "offset": str(offset),
+                },
+            )
+            if response.status_code == 404:
+                return []
+            _raise_for_status(response)
+            page = _WireReleaseGroupBrowse.model_validate(response.json())
+            groups += [
+                _group_summary(g, _credit_name(g.artist_credit), 100, g.first_release_date)
+                for g in page.release_groups
+                if _is_official_album("official", g)
+            ]
+            offset += len(page.release_groups)
+            if not page.release_groups or offset >= page.release_group_count:
+                return groups
+
     async def _get(self, path: str, params: dict[str, str]) -> httpx.Response:
         params = {**params, "fmt": "json"}
         async with self._throttle.lock:
@@ -104,6 +201,80 @@ class MusicBrainz:
 def _raise_for_status(response: httpx.Response) -> None:
     if response.is_error:
         raise ServiceUnavailable("musicbrainz", f"HTTP {response.status_code}")
+
+
+# --- Search queries -------------------------------------------------------------------
+
+
+def _escape(text: str) -> str:
+    return _LUCENE_SPECIAL.sub(r"\\\1", text)
+
+
+def _search_params(
+    fields: list[tuple[str, str | None]], query: str | None, mode: SearchMode
+) -> dict[str, str]:
+    """Search parameters for the named fields plus any free-text `query`.
+
+    A free-text `query` goes to MusicBrainz as it is: it may hold Lucene syntax of its own.
+    """
+    present = [(name, value) for name, value in fields if value]
+    params = {"limit": str(SEARCH_LIMIT)}
+    if mode is SearchMode.DISMAX:
+        # dismax reads plain text: no fields, no filter; the filter is applied afterwards.
+        ordered = sorted(present, key=lambda f: f[0] != "artist")
+        words = [value for _, value in ordered] + ([query] if query else [])
+        return {**params, "query": " ".join(words), "dismax": "true"}
+    if mode is SearchMode.EXACT:
+        clauses = [f'{name}:"{_escape(value)}"' for name, value in present]
+    else:
+        clauses = [f"{name}:({_escape(value)})" for name, value in present]
+    if query:
+        clauses.insert(0, f"({query})")
+    return {**params, "query": " AND ".join([*clauses, _OFFICIAL_ALBUM])}
+
+
+def _is_official_album(status: str | None, group: _WireReleaseGroup) -> bool:
+    return (
+        (status or "").casefold() == "official"
+        and (group.primary_type or "").casefold() == "album"
+        and not group.secondary_types
+    )
+
+
+def _group_summary(
+    group: _WireReleaseGroup, artist: str, score: int, date: str | None
+) -> ReleaseGroupSummary:
+    return ReleaseGroupSummary(
+        id=group.id,
+        title=group.title or "",
+        artist=artist,
+        first_release_date=group.first_release_date or date or None,
+        score=score,
+    )
+
+
+def _by_score(summaries: Iterable[ReleaseGroupSummary]) -> list[ReleaseGroupSummary]:
+    """One entry per Release group, at its best score and earliest date; best score first."""
+    best: dict[str, ReleaseGroupSummary] = {}
+    for s in summaries:
+        seen = best.get(s.id)
+        if seen is None:
+            best[s.id] = s
+            continue
+        dates = [d for d in (seen.first_release_date, s.first_release_date) if d]
+        best[s.id] = ReleaseGroupSummary(
+            s.id,
+            seen.title,
+            seen.artist,
+            min(dates) if dates else None,
+            max(seen.score, s.score),
+        )
+    return sorted(best.values(), key=lambda s: -s.score)
+
+
+def _credit_name(credits: list[_WireCredit]) -> str:
+    credit = _credit(credits)
+    return credit.name if credit else ""
 
 
 # --- Wire models: raw JSON stays inside this module ----------------------------
@@ -152,6 +323,7 @@ class _WireMedium(_Wire):
 
 class _WireReleaseGroup(_Wire):
     id: str
+    title: str | None = None
     first_release_date: str | None = Field(default=None, alias="first-release-date")
     primary_type: str | None = Field(default=None, alias="primary-type")
     secondary_types: list[str] = Field(
@@ -237,3 +409,59 @@ class _WireRelease(_Wire):
 class _WireBrowse(_Wire):
     release_count: int = Field(alias="release-count")
     releases: list[_WireRelease]
+
+
+class _WireSearchRelease(_Wire):
+    id: str
+    score: int = 0
+    status: str | None = None
+    date: str | None = None
+    artist_credit: list[_WireCredit] = Field(
+        default_factory=lambda: cast(list[_WireCredit], []), alias="artist-credit"
+    )
+    release_group: _WireReleaseGroup | None = Field(default=None, alias="release-group")
+
+
+class _WireReleaseSearch(_Wire):
+    releases: list[_WireSearchRelease] = Field(
+        default_factory=lambda: cast(list[_WireSearchRelease], [])
+    )
+
+
+class _WireRecording(_Wire):
+    id: str
+    title: str
+    score: int = 0
+    artist_credit: list[_WireCredit] = Field(
+        default_factory=lambda: cast(list[_WireCredit], []), alias="artist-credit"
+    )
+    releases: list[_WireSearchRelease] = Field(
+        default_factory=lambda: cast(list[_WireSearchRelease], [])
+    )
+
+
+class _WireRecordingSearch(_Wire):
+    recordings: list[_WireRecording] = Field(default_factory=lambda: cast(list[_WireRecording], []))
+
+
+class _WireFoundArtist(_Wire):
+    id: str
+    name: str
+    score: int = 0
+
+
+class _WireArtistSearch(_Wire):
+    artists: list[_WireFoundArtist] = Field(
+        default_factory=lambda: cast(list[_WireFoundArtist], [])
+    )
+
+
+class _WireBrowsedGroup(_WireReleaseGroup):
+    artist_credit: list[_WireCredit] = Field(
+        default_factory=lambda: cast(list[_WireCredit], []), alias="artist-credit"
+    )
+
+
+class _WireReleaseGroupBrowse(_Wire):
+    release_group_count: int = Field(alias="release-group-count")
+    release_groups: list[_WireBrowsedGroup] = Field(alias="release-groups")

@@ -1,0 +1,293 @@
+{
+  "created": "2026-12-02T00:00:00.000Z",
+  "count": 8,
+  "offset": 0,
+  "releases": [
+    {
+      "id": "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29",
+      "score": 100,
+      "count": 1,
+      "title": "OK Computer",
+      "artist-credit": [
+        {
+          "name": "Radiohead",
+          "joinphrase": "",
+          "artist": {
+            "id": "a74b1b7f-71a5-4011-9441-d0b5e4122711",
+            "name": "Radiohead",
+            "sort-name": "Radiohead"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "b1392450-e666-3926-a536-22c65f834433",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "OK Computer",
+        "primary-type": "Album"
+      },
+      "date": "1997-07-01",
+      "country": "US",
+      "track-count": 12,
+      "media": [
+        {
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 12
+        }
+      ],
+      "status": "Official"
+    },
+    {
+      "id": "52709206-8816-3c12-9ff6-f957f2f1eecf",
+      "score": 100,
+      "count": 1,
+      "title": "OK Computer",
+      "artist-credit": [
+        {
+          "name": "Radiohead",
+          "joinphrase": "",
+          "artist": {
+            "id": "a74b1b7f-71a5-4011-9441-d0b5e4122711",
+            "name": "Radiohead",
+            "sort-name": "Radiohead"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "b1392450-e666-3926-a536-22c65f834433",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "OK Computer",
+        "primary-type": "Album"
+      },
+      "date": "1997-05-21",
+      "country": "GB",
+      "track-count": 12,
+      "media": [
+        {
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 12
+        }
+      ],
+      "status": "Official"
+    },
+    {
+      "id": "d2b6bd3c-2bb9-4b1f-9b7a-0d6f5a7b0a11",
+      "score": 100,
+      "count": 1,
+      "title": "OK Computer",
+      "artist-credit": [
+        {
+          "name": "Radiohead",
+          "joinphrase": "",
+          "artist": {
+            "id": "a74b1b7f-71a5-4011-9441-d0b5e4122711",
+            "name": "Radiohead",
+            "sort-name": "Radiohead"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "5c5e1b3e-2a7f-4b8e-9b5e-2b3a4c5d6e01",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "OK Computer",
+        "primary-type": "Album"
+      },
+      "date": "1998",
+      "country": "XE",
+      "track-count": 12,
+      "media": [
+        {
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 12
+        }
+      ],
+      "status": "Bootleg"
+    },
+    {
+      "id": "e3c7ce4d-3cca-4c2a-8b8b-1e7a6b8c1b22",
+      "score": 100,
+      "count": 1,
+      "title": "OK Computer",
+      "artist-credit": [
+        {
+          "name": "Radiohead",
+          "joinphrase": "",
+          "artist": {
+            "id": "a74b1b7f-71a5-4011-9441-d0b5e4122711",
+            "name": "Radiohead",
+            "sort-name": "Radiohead"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "6d6f2c4f-3b80-4c9f-8c6f-3c4b5d6e7f02",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "OK Computer",
+        "primary-type": "Album",
+        "secondary-types": [
+          "Live"
+        ]
+      },
+      "date": "2001",
+      "country": "JP",
+      "track-count": 12,
+      "media": [
+        {
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 12
+        }
+      ],
+      "status": "Official"
+    },
+    {
+      "id": "f4d8df5e-4ddb-4d3b-9c9c-2f8b7c9d2c33",
+      "score": 100,
+      "count": 1,
+      "title": "OK Computer",
+      "artist-credit": [
+        {
+          "name": "Radiohead",
+          "joinphrase": "",
+          "artist": {
+            "id": "a74b1b7f-71a5-4011-9441-d0b5e4122711",
+            "name": "Radiohead",
+            "sort-name": "Radiohead"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "7e7a3d5a-4c91-4daa-9d7a-4d5c6e7f8a03",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "OK Computer",
+        "primary-type": "Album",
+        "secondary-types": [
+          "Compilation"
+        ]
+      },
+      "date": "2009",
+      "country": "GB",
+      "track-count": 12,
+      "media": [
+        {
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 12
+        }
+      ],
+      "status": "Official"
+    },
+    {
+      "id": "a5e9e06f-5eec-4e4c-8dad-3a9c8dae3d44",
+      "score": 100,
+      "count": 1,
+      "title": "OK Computer",
+      "artist-credit": [
+        {
+          "name": "Radiohead",
+          "joinphrase": "",
+          "artist": {
+            "id": "a74b1b7f-71a5-4011-9441-d0b5e4122711",
+            "name": "Radiohead",
+            "sort-name": "Radiohead"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "8f8b4e6b-5da2-4ebb-8e8b-5e6d7f8a9b04",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "OK Computer",
+        "primary-type": "Album"
+      },
+      "date": "1997",
+      "country": "US",
+      "track-count": 12,
+      "media": [
+        {
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 12
+        }
+      ],
+      "status": "Promotion"
+    },
+    {
+      "id": "b6fafa70-6ffd-4f5d-9ebe-4bad9ebf4e55",
+      "score": 100,
+      "count": 1,
+      "title": "OK Computer",
+      "artist-credit": [
+        {
+          "name": "Radiohead",
+          "joinphrase": "",
+          "artist": {
+            "id": "a74b1b7f-71a5-4011-9441-d0b5e4122711",
+            "name": "Radiohead",
+            "sort-name": "Radiohead"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "9a9c5f7c-6eb3-4fcc-9f9c-6f7e8a9bac05",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "OK Computer",
+        "primary-type": "Single"
+      },
+      "date": "1997",
+      "country": "GB",
+      "track-count": 12,
+      "media": [
+        {
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 12
+        }
+      ],
+      "status": "Official"
+    },
+    {
+      "id": "c70b0b81-7a0e-4a6e-8fcf-5cbea0c05f66",
+      "score": 92,
+      "count": 1,
+      "title": "OK Computer",
+      "artist-credit": [
+        {
+          "name": "Easy Star All-Stars",
+          "joinphrase": "",
+          "artist": {
+            "id": "5e2c8a1d-0000-4000-8000-0000000000aa",
+            "name": "Easy Star All-Stars",
+            "sort-name": "Easy Star All-Stars"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1b0d6a8d-7fc4-4add-8a0d-7a8f9bacbd06",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "OK Computer",
+        "primary-type": "Album"
+      },
+      "date": "2006-03-01",
+      "country": "US",
+      "track-count": 12,
+      "media": [
+        {
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 12
+        }
+      ],
+      "status": "Official"
+    }
+  ]
+}

@@ -6,6 +6,7 @@ import httpx
 import pytest
 
 from slskd_mcp.clients.musicbrainz import MusicBrainz
+from slskd_mcp.domain import SearchMode, SearchTerms
 from slskd_mcp.errors import ServiceUnavailable
 from tests.fakes.clock import FakeClock
 from tests.fixtures.load import fixture
@@ -221,3 +222,154 @@ async def test_user_agent_names_the_project_and_appends_the_contact():
     assert agent.startswith("slskd-mcp/")
     assert "( https://github.com/xandreiAThome/slskd-mcp )" in agent
     assert agent.endswith("me@example.org")
+
+
+# --- Search ---------------------------------------------------------------------------
+
+RADIOHEAD = "a74b1b7f-71a5-4011-9441-d0b5e4122711"
+
+
+def empty_search() -> list[tuple[int, Any]]:
+    return [(200, fixture("musicbrainz", "search-releases-empty"))]
+
+
+async def test_release_search_ties_at_score_100_are_filtered_to_official_albums():
+    clock = FakeClock()
+    body = fixture("musicbrainz", "search-releases-ok-computer-ties")
+    server = Server(clock, {"/ws/2/release": [(200, body)]})
+
+    groups = await client(server, clock).search_releases(
+        SearchTerms(artist="Radiohead", release="OK Computer"), SearchMode.EXACT
+    )
+
+    # Bootleg, promotion, live, compilation and single Release groups are dropped; the two
+    # editions of OK Computer count once, with its earliest date.
+    assert [(g.id, g.title, g.artist, g.score) for g in groups] == [
+        (RG, "OK Computer", "Radiohead", 100),
+        ("1b0d6a8d-7fc4-4add-8a0d-7a8f9bacbd06", "OK Computer", "Easy Star All-Stars", 92),
+    ]
+    assert groups[0].first_release_date == "1997-05-21"
+    [(_, request)] = server.requests
+    query = request.url.params["query"]
+    assert 'release:"OK Computer"' in query
+    assert 'artist:"Radiohead"' in query
+    assert "status:official" in query
+    assert "primarytype:album" in query
+    assert "dismax" not in request.url.params
+
+
+async def test_an_empty_search_is_an_empty_list():
+    clock = FakeClock()
+    server = Server(clock, {"/ws/2/release": empty_search()})
+
+    groups = await client(server, clock).search_releases(
+        SearchTerms(artist="Radiohead", release="OK Computr"), SearchMode.EXACT
+    )
+
+    assert groups == []
+
+
+async def test_looser_searches_drop_the_quotes_then_use_dismax():
+    clock = FakeClock()
+    server = Server(clock, {"/ws/2/release": empty_search() * 2})
+    mb = client(server, clock)
+    terms = SearchTerms(artist="Radiohead", release="OK Computer")
+
+    await mb.search_releases(terms, SearchMode.UNQUOTED)
+    await mb.search_releases(terms, SearchMode.DISMAX)
+
+    unquoted, dismax = (r.url.params for _, r in server.requests)
+    assert "release:(OK Computer)" in unquoted["query"]
+    assert '"' not in unquoted["query"]
+    assert dismax["dismax"] == "true"
+    assert dismax["query"] == "Radiohead OK Computer"
+
+
+async def test_a_free_text_query_goes_to_search_as_is_with_the_official_album_filter():
+    clock = FakeClock()
+    server = Server(clock, {"/ws/2/release": empty_search()})
+
+    await client(server, clock).search_releases(
+        SearchTerms(query="radiohead ok computer 1997"), SearchMode.EXACT
+    )
+
+    [(_, request)] = server.requests
+    assert request.url.params["query"].startswith("(radiohead ok computer 1997) AND ")
+    assert "status:official" in request.url.params["query"]
+
+
+async def test_lucene_special_characters_are_escaped():
+    clock = FakeClock()
+    server = Server(clock, {"/ws/2/release": empty_search()})
+
+    await client(server, clock).search_releases(
+        SearchTerms(artist="AC/DC", release='Back in "Black"'), SearchMode.EXACT
+    )
+
+    [(_, request)] = server.requests
+    assert 'artist:"AC\\/DC"' in request.url.params["query"]
+    assert 'release:"Back in \\"Black\\""' in request.url.params["query"]
+
+
+async def test_recording_search_keeps_the_official_album_release_groups_of_each_recording():
+    clock = FakeClock()
+    body = fixture("musicbrainz", "search-recordings-paranoid-android")
+    server = Server(clock, {"/ws/2/recording": [(200, body)]})
+
+    recordings = await client(server, clock).search_recordings(
+        SearchTerms(artist="Radiohead", track="Paranoid Android"), SearchMode.EXACT
+    )
+
+    # The live recording appears only on a live album, so nothing of it is left.
+    [recording] = recordings
+    assert recording.id == "9f9cf187-d6f9-437f-9d98-d59cdbd52757"
+    assert recording.score == 100
+    assert [(g.id, g.title, g.artist) for g in recording.release_groups] == [
+        (RG, "OK Computer", "Radiohead")
+    ]
+    assert recording.release_groups[0].first_release_date == "1997-05-21"
+    [(_, request)] = server.requests
+    assert 'recording:"Paranoid Android"' in request.url.params["query"]
+
+
+async def test_artist_search_lists_artists_by_score():
+    clock = FakeClock()
+    body = fixture("musicbrainz", "search-artists-radiohead")
+    server = Server(clock, {"/ws/2/artist": [(200, body)]})
+
+    artists = await client(server, clock).search_artists("Radiohead")
+
+    assert [(a.id, a.name, a.score) for a in artists] == [
+        (RADIOHEAD, "Radiohead", 100),
+        ("44444444-5555-4666-8777-888888888801", "Radiohead Tribute Band", 61),
+    ]
+
+
+async def test_an_artists_release_groups_are_its_albums_without_secondary_types():
+    clock = FakeClock()
+    body = fixture("musicbrainz", "browse-release-groups-radiohead")
+    server = Server(clock, {"/ws/2/release-group@0": [(200, body)]})
+
+    groups = await client(server, clock).artist_release_groups(RADIOHEAD)
+
+    assert [g.title for g in groups] == ["Pablo Honey", "OK Computer", "Kid A"]
+    assert all(g.artist == "Radiohead" for g in groups)
+    [(_, request)] = server.requests
+    assert request.url.params["artist"] == RADIOHEAD
+    assert request.url.params["type"] == "album"
+
+
+async def test_a_release_group_browse_carries_what_the_tags_and_layout_need():
+    clock = FakeClock()
+    server = Server(
+        clock,
+        {
+            "/ws/2/release@0": [(200, fixture("musicbrainz", "browse-ok-computer-page-1"))],
+            "/ws/2/release@3": [(200, fixture("musicbrainz", "browse-ok-computer-page-2"))],
+        },
+    )
+
+    await client(server, clock).release_group_releases(RG)
+
+    inc = set(server.requests[0][1].url.params["inc"].split(" "))
+    assert inc >= {"recordings", "media", "artist-credits", "release-groups", "labels"}
