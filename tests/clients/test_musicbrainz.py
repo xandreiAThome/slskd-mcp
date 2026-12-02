@@ -412,17 +412,20 @@ async def test_looser_searches_drop_the_quotes_then_use_dismax():
     assert dismax["query"] == "Radiohead OK Computer"
 
 
-async def test_a_free_text_query_goes_to_search_as_is_with_the_official_album_filter():
+async def test_a_free_text_query_is_searched_as_words_with_the_official_album_filter():
+    # MusicBrainz answers stray Lucene syntax with a 200 of junk, not a 400: "AC/DC:" read
+    # as a field brought back albums titled "AC/DC". Escaped, every character is a word.
     clock = FakeClock()
     server = Server(clock, {"/ws/2/release": empty_search()})
 
     await client(server, clock).search_releases(
-        SearchTerms(query="radiohead ok computer 1997"), SearchMode.EXACT
+        SearchTerms(query="AC/DC: Back in Black [Remastered] OR NOT"), SearchMode.EXACT
     )
 
     [(_, request)] = server.requests
-    assert request.url.params["query"].startswith("(radiohead ok computer 1997) AND ")
-    assert "status:official" in request.url.params["query"]
+    query = request.url.params["query"]
+    assert query.startswith('(AC\\/DC\\: Back in Black \\[Remastered\\] "OR" "NOT") AND ')
+    assert "status:official" in query
 
 
 async def test_lucene_special_characters_are_escaped():

@@ -201,9 +201,9 @@ class MusicBrainz:
     ) -> list[T]:
         """What `found` keeps of a search's first page.
 
-        A 400 means MusicBrainz couldn't parse the query: this search finds nothing, so the
-        looser ones still run. dismax applies no filter, so a page can be all non-albums: it
-        pages on while a page keeps nothing, up to DISMAX_PAGES.
+        Every term is escaped, so no 400 is expected; should one come, this search finds
+        nothing and the looser ones still run. dismax applies no filter, so a page can be all
+        non-albums: it pages on while a page keeps nothing, up to DISMAX_PAGES.
         """
         pages = DISMAX_PAGES if mode is SearchMode.DISMAX else 1
         offset = 0
@@ -285,7 +285,8 @@ def _search_params(
 ) -> dict[str, str]:
     """Search parameters for the named fields plus any free-text `query`.
 
-    A free-text `query` goes to MusicBrainz as it is: it may hold Lucene syntax of its own.
+    A free-text `query` is escaped like an unquoted field: MusicBrainz answers stray Lucene
+    syntax with a 200 of unrelated matches, never a 400, so none of it may reach the parser.
     """
     present = [(name, value) for name, value in fields if value]
     params = {"limit": str(SEARCH_LIMIT)}
@@ -299,7 +300,7 @@ def _search_params(
     else:
         clauses = [f"{name}:({_words(value)})" for name, value in present]
     if query:
-        clauses.insert(0, f"({query})")
+        clauses.insert(0, f"({_words(query)})")
     return {**params, "query": " AND ".join([*clauses, _OFFICIAL_ALBUM])}
 
 
