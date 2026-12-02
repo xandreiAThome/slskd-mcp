@@ -4,12 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Protocol
 
 from slskd_mcp.config import Config
 from slskd_mcp.domain import Clock, QueuedBatch, Release, SharedFile, TransferStatus, UserResponse
-from slskd_mcp.filing import Filed, WeakMatch
+from slskd_mcp.filing import Filed, ToFile, WeakMatch
 
 
 class SlskdPort(Protocol):
@@ -26,9 +25,7 @@ class MusicBrainzPort(Protocol):
 
 
 class FilerPort(Protocol):
-    async def file(
-        self, release: Release, folder: Path, *, top_genre: str, genres: Sequence[str]
-    ) -> Filed | WeakMatch: ...
+    async def file(self, to_file: ToFile) -> Filed | WeakMatch: ...
 
 
 @dataclass(frozen=True)

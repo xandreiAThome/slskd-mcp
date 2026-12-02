@@ -1,9 +1,24 @@
-"""What filing returns."""
+"""What filing takes and returns."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+
+from slskd_mcp.domain import Release
+
+
+@dataclass(frozen=True)
+class ToFile:
+    """What to file: a staged folder, the Release it holds, and the genres it is filed under."""
+
+    release: Release
+    folder: Path
+    """The staging subfolder holding the Release's files."""
+    top_genre: str
+    """The Top-level genre: the first folder level when the Layout includes genre."""
+    genres: tuple[str, ...] = ()
+    """Up to three specific genres, written to the files' genre tag."""
 
 
 @dataclass(frozen=True)

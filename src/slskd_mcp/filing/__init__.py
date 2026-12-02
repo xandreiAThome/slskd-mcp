@@ -2,6 +2,6 @@
 
 from slskd_mcp.filing._filer import Filer
 from slskd_mcp.filing._layout import paths_config
-from slskd_mcp.filing._results import Filed, FiledFile, PathCollision, WeakMatch
+from slskd_mcp.filing._results import Filed, FiledFile, PathCollision, ToFile, WeakMatch
 
-__all__ = ["Filed", "FiledFile", "Filer", "PathCollision", "WeakMatch", "paths_config"]
+__all__ = ["Filed", "FiledFile", "Filer", "PathCollision", "ToFile", "WeakMatch", "paths_config"]

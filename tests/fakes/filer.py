@@ -2,29 +2,18 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from dataclasses import dataclass
 from pathlib import Path
 
 import anyio
 
-from slskd_mcp.domain import Release
 from slskd_mcp.errors import FilingFailed
-from slskd_mcp.filing import Filed, FiledFile, PathCollision, WeakMatch
-
-
-@dataclass(frozen=True)
-class FileCall:
-    release: Release
-    folder: Path
-    top_genre: str
-    genres: tuple[str, ...]
+from slskd_mcp.filing import Filed, FiledFile, PathCollision, ToFile, WeakMatch
 
 
 class FakeFiler:
     def __init__(self, library: Path) -> None:
         self.library = library
-        self.calls: list[FileCall] = []
+        self.calls: list[ToFile] = []
         self._weak: str | None = None
         self._failure: str | None = None
         self._leftovers: tuple[Path, ...] = ()
@@ -46,17 +35,16 @@ class FakeFiler:
 
     # --- Filer ----------------------------------------------------------------------
 
-    async def file(
-        self, release: Release, folder: Path, *, top_genre: str, genres: Sequence[str]
-    ) -> Filed | WeakMatch:
-        self.calls.append(FileCall(release, folder, top_genre, tuple(genres)))
+    async def file(self, to_file: ToFile) -> Filed | WeakMatch:
+        self.calls.append(to_file)
+        release, folder = to_file.release, to_file.folder
         if self.hold:
             await self.hold.wait()
         if self._failure:
             raise FilingFailed(self._failure, leftovers=self._leftovers)
         if self._weak:
             return WeakMatch(folder, self._weak)
-        release_folder = self.library / top_genre / release.artist / release.title
+        release_folder = self.library / to_file.top_genre / release.artist / release.title
         names = [f"{t.position:02d} {t.title}.flac" for t in release.tracks]
         files = tuple(
             FiledFile(release_folder / name, "FLAC", self.bit_depth, 44100) for name in names
