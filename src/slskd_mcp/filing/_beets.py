@@ -28,7 +28,7 @@ from beets.util import FilesystemError, prune_dirs
 from slskd_mcp.domain import Release
 from slskd_mcp.errors import FilingFailed
 from slskd_mcp.filing._layout import DISC_PREFIX_FIELD, TOP_GENRE_FIELD
-from slskd_mcp.filing._results import Filed, FiledFile, PathCollision, WeakMatch
+from slskd_mcp.filing._results import Filed, FiledFile, PathCollision, ToFile, WeakMatch
 
 BEETS_VERSION: str = beets.__version__
 PLUGINS = ("fetchart", "embedart")
@@ -88,21 +88,15 @@ def _merged(base: Mapping[str, Any], over: Mapping[str, Any]) -> dict[str, Any]:
     return merged
 
 
-def file_release(
-    config: Mapping[str, Any],
-    release: Release,
-    folder: Path,
-    *,
-    top_genre: str,
-    genres: Sequence[str],
-) -> Filed | WeakMatch:
-    """Import `folder` pinned to `release`. Blocking: run it in a worker thread.
+def file_release(config: Mapping[str, Any], to_file: ToFile) -> Filed | WeakMatch:
+    """Import the staged folder pinned to its Release. Blocking: run it in a worker thread.
 
     Any failure undoes the import (copied files and beets.db rows) before `FilingFailed`. Once
     the whole Release is in, the imported files leave Staging, and the folder too if emptied.
     """
     with _lock:
-        run = _Run(release, top_genre, tuple(genres))
+        folder = to_file.folder
+        run = _Run(to_file)
         _reset_beets(config, run)
         lib = Library(str(config["library"]), str(config["directory"]))
         try:
@@ -127,9 +121,7 @@ def file_release(
 class _Run:
     """What one import is about, and what it found."""
 
-    release: Release
-    top_genre: str
-    genres: tuple[str, ...]
+    to_file: ToFile
     files: list[FiledFile] = field(default_factory=lambda: list[FiledFile]())
     collisions: list[PathCollision] = field(default_factory=lambda: list[PathCollision]())
     weak_reason: str | None = None
@@ -183,8 +175,8 @@ class _Run:
     def on_apply(self, session: ImportSession, task: ImportTask) -> None:
         self.task = task
         for item in task.items:
-            item.genres = list(self.genres)
-            item[TOP_GENRE_FIELD] = self.top_genre
+            item.genres = list(self.to_file.genres)
+            item[TOP_GENRE_FIELD] = self.to_file.top_genre
 
     def on_copied(self, item: Item, source: bytes, destination: bytes) -> None:
         self.copied.append((_path(source), _path(destination)))
@@ -348,7 +340,7 @@ def _reset_beets(config: Mapping[str, Any], run: _Run) -> None:
     beets.config.clear()
     beets.config.read(user=False, defaults=True)  # never the user's own beets config
     beets.config.set(dict(config))
-    beets.config["import"]["search_ids"] = [run.release.id]
+    beets.config["import"]["search_ids"] = [run.to_file.release.id]
     # One task for the whole staged folder, subfolders included, so the Release is filed or
     # held as a whole: never one subfolder filed and another held.
     beets.config["import"]["flat"] = True
@@ -361,7 +353,7 @@ def _reset_beets(config: Mapping[str, Any], run: _Run) -> None:
     beets.metadata_plugins.get_penalty.cache_clear()
     beets.plugins.load_plugins()
 
-    source = _ReleaseSource(run.release)
+    source = _ReleaseSource(run.to_file.release)
     source.template_fields[DISC_PREFIX_FIELD] = _disc_prefix
     _listen(source, "import_task_apply", run.on_apply)
     _listen(source, "item_copied", run.on_copied)
