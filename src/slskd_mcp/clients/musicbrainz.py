@@ -8,7 +8,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field
 
 from slskd_mcp.clients.http import Throttle, async_client, backoff_delays, user_agent
-from slskd_mcp.domain import Clock, Release, Track
+from slskd_mcp.domain import ArtistCredit, Clock, CreditedArtist, Release, Track
 from slskd_mcp.errors import ServiceUnavailable
 
 BASE_URL = "https://musicbrainz.org/ws/2"
@@ -16,8 +16,10 @@ MIN_INTERVAL = 1.0
 RETRY_DELAYS = backoff_delays(2.0, 5)  # 2, 4, 8, 16, 32 s
 PAGE_SIZE = 100
 
-_LOOKUP_INC = "artist-credits recordings media release-groups genres"
+_LOOKUP_INC = "artist-credits recordings media release-groups genres labels"
 _BROWSE_INC = "artist-credits media recordings"
+_NO_LABEL = "[no label]"
+"""MusicBrainz's special label for a self-release: not a label name for the tags."""
 
 
 class MusicBrainz:
@@ -111,9 +113,25 @@ class _Wire(BaseModel):
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
 
 
+class _WireArtist(_Wire):
+    id: str
+    sort_name: str = Field(alias="sort-name")
+
+
 class _WireCredit(_Wire):
     name: str
     joinphrase: str = ""
+    artist: _WireArtist
+
+
+def _credit(credits: list[_WireCredit]) -> ArtistCredit | None:
+    if not credits:
+        return None
+    return ArtistCredit(
+        tuple(
+            CreditedArtist(c.artist.id, c.name, c.artist.sort_name, c.joinphrase) for c in credits
+        )
+    )
 
 
 class _WireTrack(_Wire):
@@ -121,16 +139,38 @@ class _WireTrack(_Wire):
     title: str
     length: int | None = None
     recording: dict[str, Any] = Field(default_factory=lambda: cast(dict[str, Any], {}))
+    artist_credit: list[_WireCredit] = Field(
+        default_factory=lambda: cast(list[_WireCredit], []), alias="artist-credit"
+    )
 
 
 class _WireMedium(_Wire):
     position: int
+    format: str | None = None
     tracks: list[_WireTrack] = Field(default_factory=lambda: cast(list[_WireTrack], []))
 
 
 class _WireReleaseGroup(_Wire):
     id: str
     first_release_date: str | None = Field(default=None, alias="first-release-date")
+    primary_type: str | None = Field(default=None, alias="primary-type")
+    secondary_types: list[str] = Field(
+        default_factory=lambda: cast(list[str], []), alias="secondary-types"
+    )
+
+
+class _WireLabel(_Wire):
+    name: str | None = None
+
+
+class _WireLabelInfo(_Wire):
+    catalog_number: str | None = Field(default=None, alias="catalog-number")
+    label: _WireLabel | None = None
+
+
+class _WireTextRepresentation(_Wire):
+    script: str | None = None
+    language: str | None = None
 
 
 class _WireRelease(_Wire):
@@ -138,14 +178,23 @@ class _WireRelease(_Wire):
     title: str
     date: str | None = None
     country: str | None = None
+    status: str | None = None
+    barcode: str | None = None
     artist_credit: list[_WireCredit] = Field(
         default_factory=lambda: cast(list[_WireCredit], []), alias="artist-credit"
     )
     release_group: _WireReleaseGroup | None = Field(default=None, alias="release-group")
     media: list[_WireMedium] = Field(default_factory=lambda: cast(list[_WireMedium], []))
+    label_info: list[_WireLabelInfo] = Field(
+        default_factory=lambda: cast(list[_WireLabelInfo], []), alias="label-info"
+    )
+    text_representation: _WireTextRepresentation = Field(
+        default_factory=_WireTextRepresentation, alias="text-representation"
+    )
 
     def to_domain(self, release_group_id: str | None) -> Release:
-        group_id = release_group_id or (self.release_group.id if self.release_group else "")
+        group = self.release_group
+        group_id = release_group_id or (group.id if group else "")
         tracks = tuple(
             Track(
                 medium=medium.position,
@@ -153,22 +202,35 @@ class _WireRelease(_Wire):
                 title=track.title,
                 length_ms=track.length,
                 recording_id=str(track.recording.get("id", "")),
+                credit=_credit(track.artist_credit),
+                media=medium.format,
             )
             for medium in sorted(self.media, key=lambda m: m.position)
             for track in sorted(medium.tracks, key=lambda t: t.position)
         )
+        # Like beets' own MusicBrainz plugin: the first label and its catalogue number.
+        first_label = self.label_info[0] if self.label_info else None
+        label = first_label.label.name if first_label and first_label.label else None
+        credit = _credit(self.artist_credit)
         return Release(
             id=self.id,
             title=self.title,
-            artist="".join(c.name + c.joinphrase for c in self.artist_credit),
+            artist=credit.name if credit else "",
             date=self.date or None,
             country=self.country,
             release_group_id=group_id,
             medium_count=len(self.media),
             tracks=tracks,
-            original_date=(self.release_group.first_release_date or None)
-            if self.release_group
-            else None,
+            original_date=(group.first_release_date or None) if group else None,
+            credit=credit,
+            label=label if label != _NO_LABEL else None,
+            catalog_number=(first_label.catalog_number or None) if first_label else None,
+            primary_type=group.primary_type if group else None,
+            secondary_types=tuple(group.secondary_types) if group else (),
+            status=self.status or None,
+            barcode=self.barcode or None,
+            script=self.text_representation.script or None,
+            language=self.text_representation.language or None,
         )
 
 

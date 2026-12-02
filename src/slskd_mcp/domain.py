@@ -13,6 +13,36 @@ from typing import Protocol
 
 
 @dataclass(frozen=True)
+class CreditedArtist:
+    """One artist in an artist credit, with the phrase joining it to the next."""
+
+    artist_id: str
+    name: str
+    """The name as credited, which can differ from the artist's own name."""
+    sort_name: str
+    joinphrase: str = ""
+
+
+@dataclass(frozen=True)
+class ArtistCredit:
+    """Who a Release or Track is credited to, as MusicBrainz lists them."""
+
+    artists: tuple[CreditedArtist, ...]
+
+    @property
+    def name(self) -> str:
+        return "".join(a.name + a.joinphrase for a in self.artists)
+
+    @property
+    def sort_name(self) -> str:
+        return "".join(a.sort_name + a.joinphrase for a in self.artists)
+
+    @property
+    def artist_ids(self) -> tuple[str, ...]:
+        return tuple(a.artist_id for a in self.artists)
+
+
+@dataclass(frozen=True)
 class Track:
     """One Track on a Release, in tracklist order."""
 
@@ -21,11 +51,18 @@ class Track:
     title: str
     length_ms: int | None
     recording_id: str
+    credit: ArtistCredit | None = None
+    media: str | None = None
+    """The format of the Track's medium: `CD`, `12" Vinyl`, `Digital Media`…"""
 
 
 @dataclass(frozen=True)
 class Release:
-    """One edition of a Release group, with its full tracklist."""
+    """One edition of a Release group, with its full tracklist.
+
+    The fields after `original_date` are for tags only; the release-group browse leaves most
+    of them unset.
+    """
 
     id: str
     title: str
@@ -37,6 +74,22 @@ class Release:
     tracks: tuple[Track, ...]
     original_date: str | None = None
     """The Release group's first release date: what a Layout's year shows."""
+    credit: ArtistCredit | None = None
+    label: str | None = None
+    catalog_number: str | None = None
+    # The type and status fields are plain `str`, not `Literal`s: MusicBrainz adds to these
+    # vocabularies, and the values only pass through to tags.
+    primary_type: str | None = None
+    """The Release group's type: `Album`, `Single`, `EP`…"""
+    secondary_types: tuple[str, ...] = ()
+    """`Compilation`, `Live`, `Soundtrack`…"""
+    status: str | None = None
+    """`Official`, `Promotion`, `Bootleg`…"""
+    barcode: str | None = None
+    script: str | None = None
+    """ISO 15924 code of the tracklist's script: `Latn`."""
+    language: str | None = None
+    """ISO 639-3 code of the tracklist's language: `eng`."""
 
     @property
     def track_count(self) -> int:

@@ -26,7 +26,7 @@ from beets.metadata_plugins import MetadataSourcePlugin
 from beets.util import FilesystemError, prune_dirs, samefile, unique_path
 from beetsplug.fetchart import IMAGE_EXTENSIONS
 
-from slskd_mcp.domain import Release
+from slskd_mcp.domain import ArtistCredit, Release
 from slskd_mcp.errors import FilingFailed
 from slskd_mcp.filing._layout import DISC_PREFIX_FIELD, TOP_GENRE_FIELD
 from slskd_mcp.filing._results import Filed, FiledFile, PathCollision, ToFile, WeakMatch
@@ -74,6 +74,9 @@ def generated_config(
         "fetchart": {
             "sources": ["coverart", "filesystem", "itunes", "amazon", "albumart"],
         },
+        # The import is pinned to the Release by MBID, so the edition is already chosen: a rip
+        # tagged with another edition's label, catalogue number or media is no weaker a match.
+        "match": {"distance_weights": {"label": 0.0, "catalognum": 0.0, "media": 0.0}},
         "paths": dict(paths),
     }
     return _merged(ours, passthrough)
@@ -341,30 +344,62 @@ def _album_info(release: Release) -> AlbumInfo:
             medium=t.medium,
             medium_index=t.position,
             medium_total=per_medium[t.medium],
-            artist=release.artist,
+            media=t.media,
             data_source=DATA_SOURCE,
+            **_credit_fields(t.credit or release.credit, release.artist),
         )
         for i, t in enumerate(release.tracks)
     ]
     year, month, day = _date_parts(release.date)
     original_year, original_month, original_day = _date_parts(release.original_date)
+    albumtypes = [t.lower() for t in (release.primary_type, *release.secondary_types) if t]
     return AlbumInfo(
         tracks,
         album=release.title,
         album_id=release.id,
-        artist=release.artist,
         releasegroup_id=release.release_group_id or None,
         country=release.country,
         mediums=release.medium_count,
+        media=_media(release),
         year=year,
         month=month,
         day=day,
         original_year=original_year,
         original_month=original_month,
         original_day=original_day,
+        label=release.label,
+        catalognum=release.catalog_number,
+        albumtype=albumtypes[0] if release.primary_type else None,
+        albumtypes=albumtypes or None,
+        albumstatus=release.status,
+        barcode=release.barcode,
+        script=release.script,
+        language=release.language,
         va=release.artist.casefold() == "various artists",
         data_source=DATA_SOURCE,
+        **_credit_fields(release.credit, release.artist),
     )
+
+
+def _credit_fields(credit: ArtistCredit | None, artist: str) -> dict[str, Any]:
+    """beets' artist fields; on an `AlbumInfo` they become the album artist's."""
+    if credit is None:
+        return {"artist": artist}
+    return {
+        "artist": credit.name,
+        "artists": [a.name for a in credit.artists],
+        "artist_id": credit.artist_ids[0],
+        "artists_ids": list(credit.artist_ids),
+        "artist_sort": credit.sort_name,
+        "artists_sort": [a.sort_name for a in credit.artists],
+    }
+
+
+def _media(release: Release) -> str | None:
+    """The media of every Track, or `Media` when any differ (an unknown one included), as
+    beets' own MusicBrainz plugin."""
+    media = {t.media for t in release.tracks}
+    return media.pop() if len(media) == 1 else "Media"
 
 
 def _date_parts(date: str | None) -> tuple[int | None, int | None, int | None]:

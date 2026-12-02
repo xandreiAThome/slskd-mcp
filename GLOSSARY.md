@@ -18,6 +18,10 @@ _Avoid_: Album (when the edition matters)
 The abstract album that groups all its editions (e.g. "OK Computer").
 _Avoid_: Album (when the edition doesn't matter)
 
+**Artist credit**:
+Who a Release or Track is credited to, as MusicBrainz lists it: one or more artists, each with the name as credited (which can differ from the artist's own name) and the phrase joining it to the next (e.g. "Kanye West feat. Kid Cudi & Raekwon").
+_Avoid_: Artist string, artist list
+
 **Top-level genre**:
 One of the user's configured broad genres; specific genres (e.g. "art rock") are fitted into one, and it forms the first folder level of the Library when the Layout includes genre.
 _Avoid_: Genre folder, main genre, category
