@@ -145,8 +145,12 @@ class ReleaseGroupSummary:
     title: str
     artist: str
     first_release_date: str | None
+    """Known only for a browsed Release group: a search lists Releases, whose dates are
+    those of editions, not of the Release group."""
     score: int
     """MusicBrainz's search score, 0 to 100; 100 for a browsed Release group."""
+    disambiguation: str | None = None
+    """What tells Release groups of one title apart, e.g. "Blue Album"."""
 
     @property
     def year(self) -> str | None:

@@ -116,7 +116,7 @@ class MusicBrainz:
 
         def found(page: _WireReleaseSearch) -> list[ReleaseGroupSummary]:
             return _by_score(
-                _group_summary(r.release_group, _credit_name(r.artist_credit), r.score, r.date)
+                _group_summary(r.release_group, _credit_name(r.artist_credit), r.score)
                 for r in page.releases
                 if r.release_group and _is_official_album(r.status, r.release_group)
             )
@@ -140,7 +140,7 @@ class MusicBrainz:
             for rec in page.recordings:
                 artist = _credit_name(rec.artist_credit)
                 groups = _by_score(
-                    _group_summary(r.release_group, artist, rec.score, r.date)
+                    _group_summary(r.release_group, artist, rec.score)
                     for r in rec.releases
                     if r.release_group and _is_official_album(r.status, r.release_group)
                 )
@@ -183,9 +183,7 @@ class MusicBrainz:
             _raise_for_status(response)
             page = _WireReleaseGroupBrowse.model_validate(response.json())
             groups += [
-                _group_summary(
-                    g, _credit_name(g.artist_credit), _BROWSED_SCORE, g.first_release_date
-                )
+                _group_summary(g, _credit_name(g.artist_credit), _BROWSED_SCORE)
                 for g in page.release_groups
                 if _is_official_album("official", g)
             ]
@@ -313,34 +311,25 @@ def _is_official_album(status: str | None, group: _WireReleaseGroup) -> bool:
     )
 
 
-def _group_summary(
-    group: _WireReleaseGroup, artist: str, score: int, date: str | None
-) -> ReleaseGroupSummary:
+def _group_summary(group: _WireReleaseGroup, artist: str, score: int) -> ReleaseGroupSummary:
+    """A search's Release group has no first-release-date: only a browse gives one."""
     return ReleaseGroupSummary(
         id=group.id,
         title=group.title or "",
         artist=artist,
-        first_release_date=group.first_release_date or date or None,
+        first_release_date=group.first_release_date or None,
         score=score,
+        disambiguation=group.disambiguation or None,
     )
 
 
 def _by_score(summaries: Iterable[ReleaseGroupSummary]) -> list[ReleaseGroupSummary]:
-    """One entry per Release group, at its best score and earliest date; best score first."""
+    """One entry per Release group, at its best score; best score first."""
     best: dict[str, ReleaseGroupSummary] = {}
     for s in summaries:
         seen = best.get(s.id)
-        if seen is None:
+        if seen is None or s.score > seen.score:
             best[s.id] = s
-            continue
-        dates = [d for d in (seen.first_release_date, s.first_release_date) if d]
-        best[s.id] = ReleaseGroupSummary(
-            s.id,
-            seen.title,
-            seen.artist,
-            min(dates) if dates else None,
-            max(seen.score, s.score),
-        )
     return sorted(best.values(), key=lambda s: -s.score)
 
 
@@ -400,6 +389,7 @@ class _WireReleaseGroup(_Wire):
     id: str
     title: str | None = None
     first_release_date: str | None = Field(default=None, alias="first-release-date")
+    disambiguation: str | None = None
     primary_type: str | None = Field(default=None, alias="primary-type")
     secondary_types: list[str] = Field(
         default_factory=lambda: cast(list[str], []), alias="secondary-types"

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from slskd_mcp.domain import (
     ArtistSummary,
@@ -47,10 +47,11 @@ class FakeMusicBrainz:
         found_by: SearchMode | None = SearchMode.EXACT,
         score: int = 100,
         artist_id: str | None = None,
+        disambiguation: str | None = None,
     ) -> ReleaseGroupSummary:
         """An official album Release group with these editions, found by search from
         `found_by` on, and always by browsing its artist. Artists are told apart by
-        `artist_id`, by default one per name."""
+        `artist_id`, by default one per name. Only browsing gives its first release date."""
         self.add(*releases)
         first = releases[0]
         summary = ReleaseGroupSummary(
@@ -59,6 +60,7 @@ class FakeMusicBrainz:
             artist=first.artist,
             first_release_date=min((r.date for r in releases if r.date), default=None),
             score=score,
+            disambiguation=disambiguation,
         )
         self.groups[summary.id] = _Group(summary, found_by, artist_id or f"artist-{first.artist}")
         return summary
@@ -77,7 +79,7 @@ class FakeMusicBrainz:
     ) -> list[ReleaseGroupSummary]:
         self.searches.append(("release", mode))
         return [
-            g.summary
+            _searched(g.summary)
             for g in self._searchable(mode)
             if _matches(terms, g.summary.artist, g.summary.title)
         ]
@@ -102,8 +104,8 @@ class FakeMusicBrainz:
                         continue
                     seen = found.get(t.recording_id)
                     groups = seen.release_groups if seen else ()
-                    if g.summary not in groups:
-                        groups = (*groups, g.summary)
+                    if _searched(g.summary) not in groups:
+                        groups = (*groups, _searched(g.summary))
                     found[t.recording_id] = RecordingSummary(
                         t.recording_id, t.title, release.artist, g.summary.score, groups
                     )
@@ -127,6 +129,11 @@ class FakeMusicBrainz:
             for g in self.groups.values()
             if g.found_by is not None and _STRICTNESS.index(g.found_by) <= _STRICTNESS.index(mode)
         ]
+
+
+def _searched(summary: ReleaseGroupSummary) -> ReleaseGroupSummary:
+    """As a search lists it: without a first release date."""
+    return replace(summary, first_release_date=None)
 
 
 def _norm(text: str) -> str:

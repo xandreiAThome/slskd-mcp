@@ -260,7 +260,7 @@ async def test_a_single_item_has_no_combined_table(tmp_path: Path):
 
 async def test_a_release_group_choice_continues_to_the_candidates(tmp_path: Path):
     fakes = Fakes(tmp_path)
-    fakes.mb.add_group(ok_computer())
+    fakes.mb.add_group(ok_computer(), disambiguation="original")
     fakes.mb.add_group(
         replace(ok_computer(KID_A), release_group_id="0f0f0f0f-1111-4222-8333-444444444444")
     )
@@ -277,6 +277,8 @@ async def test_a_release_group_choice_continues_to_the_candidates(tmp_path: Path
         first = item["choices"][0]
         assert first["title"] == "OK Computer"
         assert first["artist"] == "Radiohead"
+        assert first["disambiguation"] == "original"
+        assert first["first_release_date"] is None, "a search knows no first release"
         chosen = await call(client, "choose", {"choice_id": first["choice_id"]})
 
     assert chosen["result"]["status"] == "needs_choice"

@@ -1,0 +1,1906 @@
+{
+ "count": 5739627,
+ "offset": 0,
+ "releases": [
+  {
+   "id": "cc63e36f-63ec-4998-ab3f-035bc4bd1f79",
+   "score": 100,
+   "count": 1,
+   "title": "AC/DC",
+   "status": "Official",
+   "text-representation": {
+    "language": "por",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Cabal",
+     "artist": {
+      "id": "67f57895-94e4-469b-9791-836db6b2e27e",
+      "name": "C4bal",
+      "sort-name": "Cabal"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "45e56819-6485-424d-996a-56d77a212102",
+    "title": "AC/DC",
+    "primary-type": "Album"
+   },
+   "date": "2010-08-04",
+   "country": "BR",
+   "label-info": [
+    {
+     "label": {
+      "id": "157afde4-4bf5-4039-8ad2-5a15acc85176",
+      "name": "[no label]"
+     }
+    }
+   ]
+  },
+  {
+   "id": "3c77f755-a554-4022-92c3-d44a6b081b4a",
+   "score": 100,
+   "count": 1,
+   "title": "AC/DC",
+   "status": "Official",
+   "text-representation": {
+    "language": "ita",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Sentieri Selvaggi",
+     "artist": {
+      "id": "f67f34c4-3209-4f29-b422-369983c90a1b",
+      "name": "Sentieri Selvaggi",
+      "sort-name": "Sentieri Selvaggi"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "b9150dbf-7a75-353a-8eab-e437dde0a47e",
+    "title": "AC/DC",
+    "primary-type": "Album"
+   },
+   "date": "2006-01-09",
+   "country": "US",
+   "label-info": [
+    {
+     "catalog-number": "CA21030",
+     "label": {
+      "id": "3044afdb-c895-4f60-8e69-5796b3887c21",
+      "name": "Cantaloupe Music"
+     }
+    }
+   ]
+  },
+  {
+   "id": "0ba2024b-4f50-48ed-a239-c0ee72282b19",
+   "score": 100,
+   "count": 1,
+   "title": "AC/DC",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "joinphrase": " with ",
+     "name": "Decoy",
+     "artist": {
+      "id": "f2a45d17-eec5-4210-be80-884018a89685",
+      "name": "Decoy",
+      "sort-name": "Decoy"
+     }
+    },
+    {
+     "name": "Joe McPhee",
+     "artist": {
+      "id": "e8a6ad5b-bfe0-49cf-9de0-71dc78300300",
+      "name": "Joe McPhee",
+      "sort-name": "McPhee, Joe"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "f21955ec-4c01-4821-a291-c253641c4895",
+    "title": "AC / DC",
+    "primary-type": "Album"
+   },
+   "date": "2020-02-14",
+   "country": "GB",
+   "label-info": [
+    {
+     "catalog-number": "ROKU023CD",
+     "label": {
+      "id": "9f66376b-1769-4f40-81e0-0f49c4beeea0",
+      "name": "OTOroku"
+     }
+    }
+   ]
+  },
+  {
+   "id": "f91f2b32-3fcb-4a46-b32b-6510007d84c4",
+   "score": 100,
+   "count": 3,
+   "title": "AC/DC",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "301900ef-42b8-41d2-bce8-031411d574f7",
+    "title": "AC/DC",
+    "primary-type": "Album",
+    "secondary-types": [
+     "Compilation"
+    ]
+   },
+   "date": "1994",
+   "country": "DE",
+   "barcode": "075679181923",
+   "label-info": [
+    {
+     "catalog-number": "7567-91819-2",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "379f6f6c-a8db-4469-a204-302f51e2acd3",
+   "score": 100,
+   "count": 16,
+   "title": "AC/DC",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "e13a1634-fd73-4338-a914-4c2ca2e2b97b",
+    "title": "Box Set",
+    "primary-type": "Album",
+    "secondary-types": [
+     "Compilation"
+    ]
+   },
+   "date": "2003",
+   "country": "US",
+   "barcode": "827969064313",
+   "label-info": [
+    {
+     "catalog-number": "90643",
+     "label": {
+      "id": "ff70518a-f935-4b34-9f04-c099c644554b",
+      "name": "Albert Productions"
+     }
+    },
+    {
+     "catalog-number": "90643",
+     "label": {
+      "id": "8f638ddb-131a-4cc3-b3d4-7ebdac201b55",
+      "name": "Epic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "c3e6df69-06f1-485b-a0c2-0001bb55baf7",
+   "score": 100,
+   "count": 1,
+   "title": "AC/DC",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "joinphrase": " with ",
+     "name": "Decoy",
+     "artist": {
+      "id": "f2a45d17-eec5-4210-be80-884018a89685",
+      "name": "Decoy",
+      "sort-name": "Decoy"
+     }
+    },
+    {
+     "name": "Joe McPhee",
+     "artist": {
+      "id": "e8a6ad5b-bfe0-49cf-9de0-71dc78300300",
+      "name": "Joe McPhee",
+      "sort-name": "McPhee, Joe"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "f21955ec-4c01-4821-a291-c253641c4895",
+    "title": "AC / DC",
+    "primary-type": "Album"
+   },
+   "date": "2020-03-06",
+   "country": "XW",
+   "barcode": "",
+   "label-info": [
+    {
+     "catalog-number": "ROKU023",
+     "label": {
+      "id": "9f66376b-1769-4f40-81e0-0f49c4beeea0",
+      "name": "OTOroku"
+     }
+    }
+   ]
+  },
+  {
+   "id": "9ff5f7c5-26cb-4bed-94df-9be95226c92e",
+   "score": 98,
+   "count": 1,
+   "title": "AC/DC",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "763d0710-7112-4be1-b3d0-4842be416c33",
+    "title": "AC/DC",
+    "primary-type": "Other",
+    "secondary-types": [
+     "Compilation",
+     "Live"
+    ]
+   },
+   "date": "1987",
+   "country": "AU",
+   "label-info": [
+    {
+     "catalog-number": "VM 60057",
+     "label": {
+      "id": "ff70518a-f935-4b34-9f04-c099c644554b",
+      "name": "Albert Productions"
+     }
+    }
+   ]
+  },
+  {
+   "id": "d415202b-ee4d-4361-bfb5-11fbafc642bb",
+   "score": 98,
+   "count": 1,
+   "title": "AC/DC",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "X‐Press 2",
+     "artist": {
+      "id": "96edeebb-d173-41e9-a1c2-5ae52959ab41",
+      "name": "X‐Press 2",
+      "sort-name": "X‐Press 2"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "eb09fd7a-e00f-3910-878f-782c5372655b",
+    "title": "AC/DC",
+    "primary-type": "Single"
+   },
+   "date": "2000-09-18",
+   "country": "GB",
+   "label-info": [
+    {
+     "catalog-number": "SKINT 57",
+     "label": {
+      "id": "6445787b-52aa-4d52-a0f9-20ca3136b4cd",
+      "name": "Skint Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "7de5a122-8a9b-492c-8357-210b62db4bdd",
+   "score": 98,
+   "count": 1,
+   "title": "AC/DC",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Alex Mofa Gang",
+     "artist": {
+      "id": "eb0c4cd1-fd41-4022-99c8-6e5373668d03",
+      "name": "Alex Mofa Gang",
+      "sort-name": "Alex Mofa Gang"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "3b7e076e-312b-4845-8663-8ee0daf092f6",
+    "title": "AC/DC",
+    "primary-type": "Single"
+   },
+   "date": "2017-08-11",
+   "country": "XW",
+   "barcode": "886446675756",
+   "label-info": [
+    {
+     "label": {
+      "id": "ada97a35-9c18-4fd8-ae8e-8f9c7fe11a47",
+      "name": "People Like You Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "94c1bfea-523b-496a-b3c1-4756898b7eca",
+   "score": 98,
+   "count": 1,
+   "title": "AC/DC",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Shok Güzel",
+     "artist": {
+      "id": "f67b9d70-f8d4-42cd-90c7-34979829bcab",
+      "name": "Shok Güzel",
+      "sort-name": "Shok Güzel"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "e4c7cd57-911d-4788-835c-32a0938a6179",
+    "title": "AC/DC",
+    "primary-type": "Single"
+   },
+   "date": "2024-12-13",
+   "country": "XW"
+  },
+  {
+   "id": "8579dccb-ec80-443e-9dab-374afa736567",
+   "score": 98,
+   "count": 1,
+   "title": "AC/DC",
+   "status": "Promotion",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "X-Press 2",
+     "artist": {
+      "id": "96edeebb-d173-41e9-a1c2-5ae52959ab41",
+      "name": "X‐Press 2",
+      "sort-name": "X‐Press 2"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "2c3028f0-695a-4541-9987-c6b10b49929d",
+    "title": "AC/DC",
+    "primary-type": "Single"
+   },
+   "date": "2000-09",
+   "country": "GB",
+   "barcode": "",
+   "label-info": [
+    {
+     "catalog-number": "BRG 010",
+     "label": {
+      "id": "6445787b-52aa-4d52-a0f9-20ca3136b4cd",
+      "name": "Skint Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "3a634153-04ae-4770-94bf-bde94b8e3626",
+   "score": 98,
+   "count": 1,
+   "title": "AC/DC",
+   "artist-credit": [
+    {
+     "name": "X-Press 2",
+     "artist": {
+      "id": "96edeebb-d173-41e9-a1c2-5ae52959ab41",
+      "name": "X‐Press 2",
+      "sort-name": "X‐Press 2"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "eb09fd7a-e00f-3910-878f-782c5372655b",
+    "title": "AC/DC",
+    "primary-type": "Single"
+   },
+   "barcode": "5099767061022",
+   "label-info": [
+    {
+     "catalog-number": "6706102000",
+     "label": {
+      "id": "6445787b-52aa-4d52-a0f9-20ca3136b4cd",
+      "name": "Skint Records"
+     }
+    },
+    {
+     "catalog-number": "670610 2",
+     "label": {
+      "id": "6445787b-52aa-4d52-a0f9-20ca3136b4cd",
+      "name": "Skint Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "b69ffec3-c4d0-4292-aa10-7a4db612750a",
+   "score": 96,
+   "count": 1,
+   "title": "AC/DC & Axl Rose in Washington DC",
+   "status": "Bootleg",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "joinphrase": " & ",
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    },
+    {
+     "name": "Axl Rose",
+     "artist": {
+      "id": "db4da9ba-c52b-4df9-876f-7c6db3582256",
+      "name": "Axl Rose",
+      "sort-name": "Rose, Axl"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "bd75d36b-c64b-4041-b1ab-feb0365e1840",
+    "title": "AC/DC & Axl Rose",
+    "primary-type": "Album",
+    "secondary-types": [
+     "Live"
+    ]
+   },
+   "date": "2016-09-17",
+   "country": "XW",
+   "barcode": ""
+  },
+  {
+   "id": "47515e37-d542-4a25-b65d-ec88967a1793",
+   "score": 96,
+   "count": 1,
+   "title": "AC/DC CD",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "The Chats",
+     "artist": {
+      "id": "aafe3816-2d68-4528-adda-d68514c940d4",
+      "name": "The Chats",
+      "sort-name": "Chats, The"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "3fa8ee5e-c294-43dc-85b3-2eab010233ba",
+    "title": "AC/DC CD",
+    "primary-type": "Single"
+   },
+   "date": "2020-11-08",
+   "country": "XW",
+   "barcode": "195497523047",
+   "label-info": [
+    {
+     "catalog-number": "[none]",
+     "label": {
+      "id": "c0aa2b25-2506-4cf0-8196-336fcbcaa2d6",
+      "name": "Bargain Bin Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ab27b9d2-547e-477b-bdc1-32cda837a93f",
+   "score": 95,
+   "count": 1,
+   "title": "Back in Black: A Tribute to AC/DC",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Various Artists",
+     "artist": {
+      "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+      "name": "Various Artists",
+      "sort-name": "Various Artists"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "1527c4de-f4cd-3e47-b1e7-90e41519b443",
+    "title": "Remixed to Hell: AC/DC Tribute",
+    "primary-type": "Album",
+    "secondary-types": [
+     "Compilation",
+     "Remix"
+    ]
+   },
+   "date": "2000-08",
+   "country": "GB",
+   "barcode": "5013929401624",
+   "label-info": [
+    {
+     "catalog-number": "CDM ZEB 16",
+     "label": {
+      "id": "b9aac6a5-155b-40f3-bf9d-4f152601e15b",
+      "name": "Zebra"
+     }
+    }
+   ]
+  },
+  {
+   "id": "49c540f3-2d82-4321-bb4a-76c089958db7",
+   "score": 94,
+   "count": 1,
+   "title": "Backed in Black: AC/DC Tribute",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Various Artists",
+     "artist": {
+      "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+      "name": "Various Artists",
+      "sort-name": "Various Artists"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "00152242-089a-3c02-8658-72314994f3fb",
+    "title": "Backed in Black: AC/DC Tribute",
+    "primary-type": "Album",
+    "secondary-types": [
+     "Compilation"
+    ]
+   },
+   "date": "2002-08-13",
+   "country": "DE",
+   "barcode": "780163371727",
+   "label-info": [
+    {
+     "catalog-number": "RVB 33717",
+     "label": {
+      "id": "237b94de-8646-44d1-8048-a4649c56506c",
+      "name": "Reverberations"
+     }
+    }
+   ]
+  },
+  {
+   "id": "9c9ea4d7-22cd-42db-86a2-e0678e1030b8",
+   "score": 89,
+   "count": 1,
+   "title": "Back in Black Redux: A Tribute to AC/DC",
+   "status": "Promotion",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Various Artists",
+     "artist": {
+      "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+      "name": "Various Artists",
+      "sort-name": "Various Artists"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "1aa5106b-3f35-4a0a-8351-de65dd573c0a",
+    "title": "Back in Black Redux: A Tribute to AC/DC",
+    "primary-type": "Album",
+    "secondary-types": [
+     "Compilation"
+    ]
+   },
+   "date": "2010-06",
+   "country": "GB",
+   "barcode": "",
+   "label-info": [
+    {
+     "catalog-number": "ROC146-06-10",
+     "label": {
+      "id": "ba1dd390-4c20-42b0-8465-341ff2da0ab2",
+      "name": "Classic Rock"
+     }
+    }
+   ]
+  },
+  {
+   "id": "4bcd1268-3d8e-488c-924b-a191b4caebcb",
+   "score": 87,
+   "count": 1,
+   "title": "AC vs. DC",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "PPS Project",
+     "artist": {
+      "id": "b78473d9-7b7a-45ec-989e-be9c5559d9f0",
+      "name": "PPS Project",
+      "sort-name": "Project, PPS"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "7da61402-2e52-3a3c-8b6e-46cf20fd2dac",
+    "title": "AC vs. DC",
+    "primary-type": "Album"
+   },
+   "date": "2003-07",
+   "country": "DE",
+   "barcode": "4031345502504",
+   "label-info": [
+    {
+     "catalog-number": "HADSHCD23",
+     "label": {
+      "id": "733c78f1-1ab9-4c51-9c23-54bc9ef86128",
+      "name": "Hadshot Haheizar"
+     }
+    }
+   ]
+  },
+  {
+   "id": "8cd39d51-6ded-4874-950d-98ae596ba34d",
+   "score": 87,
+   "count": 1,
+   "title": "AC / DC",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "joinphrase": " with ",
+     "name": "Decoy",
+     "artist": {
+      "id": "f2a45d17-eec5-4210-be80-884018a89685",
+      "name": "Decoy",
+      "sort-name": "Decoy"
+     }
+    },
+    {
+     "name": "Joe McPhee",
+     "artist": {
+      "id": "e8a6ad5b-bfe0-49cf-9de0-71dc78300300",
+      "name": "Joe McPhee",
+      "sort-name": "McPhee, Joe"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "f21955ec-4c01-4821-a291-c253641c4895",
+    "title": "AC / DC",
+    "primary-type": "Album"
+   },
+   "date": "2023-06-06",
+   "country": "XW",
+   "label-info": [
+    {
+     "catalog-number": "ROKU023",
+     "label": {
+      "id": "9f66376b-1769-4f40-81e0-0f49c4beeea0",
+      "name": "OTOroku"
+     }
+    }
+   ]
+  },
+  {
+   "id": "82f5a4c8-31bc-4625-9d73-3172e7780220",
+   "score": 87,
+   "count": 2,
+   "title": "AC‐DC Current",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Charlie Christian",
+     "artist": {
+      "id": "98607588-f641-4d2b-b10b-03152c8dbc13",
+      "name": "Charlie Christian",
+      "sort-name": "Christian, Charlie"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "3a07bfd6-fc8e-477f-a96b-efa1a391bf0a",
+    "title": "AC‐DC Current",
+    "primary-type": "Album",
+    "secondary-types": [
+     "Compilation"
+    ]
+   },
+   "date": "2009-07-10",
+   "country": "XW",
+   "barcode": "8026575129221",
+   "label-info": [
+    {
+     "label": {
+      "id": "2405712f-273a-4cf1-b4b9-c69009918529",
+      "name": "Universe"
+     }
+    }
+   ]
+  },
+  {
+   "id": "c12d4577-6634-401a-9856-7eaf10f80dd2",
+   "score": 87,
+   "count": 1,
+   "title": "AC/DC Sampler",
+   "status": "Promotion",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "1570b697-58cc-43fe-86c2-87160329713e",
+    "title": "AC/DC Sampler",
+    "primary-type": "Album",
+    "secondary-types": [
+     "Compilation"
+    ]
+   },
+   "date": "2008",
+   "country": "US",
+   "barcode": "",
+   "label-info": [
+    {
+     "catalog-number": "88697 37283 2",
+     "label": {
+      "id": "011d1192-6f65-45bd-85c4-0400dd45693e",
+      "name": "Columbia"
+     }
+    }
+   ]
+  },
+  {
+   "id": "19d1f235-d894-4c8d-a9c9-cd375e612ea8",
+   "score": 87,
+   "count": 1,
+   "title": "AC/DC Interview",
+   "status": "Promotion",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "d831aaf2-2b00-4dd4-884f-dc3e5aac6e63",
+    "title": "AC/DC Interview",
+    "primary-type": "Album",
+    "secondary-types": [
+     "Interview"
+    ]
+   },
+   "date": "1990",
+   "country": "DE",
+   "label-info": [
+    {
+     "catalog-number": "AC/DC I",
+     "label": {
+      "id": "a9de694a-2e5b-4a1d-8d7a-a7ca620e3f80",
+      "name": "ATCO Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "f6201eb7-9d83-4fab-ae48-0ff044cb59a1",
+   "score": 86,
+   "count": 1,
+   "title": "AC or DC",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Matthew Tyas",
+     "artist": {
+      "id": "78ba71d3-8400-4c73-87d1-a6a58587a022",
+      "name": "Matthew Tyas",
+      "sort-name": "Tyas, Matthew"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "bb49cef6-1987-40a8-845b-612f72aa0614",
+    "title": "AC or DC",
+    "primary-type": "Single"
+   },
+   "date": "2001-03-09",
+   "country": "FI",
+   "label-info": [
+    {
+     "catalog-number": "commie 032",
+     "label": {
+      "id": "b3137fcd-7c9f-4ce0-a51b-6494565aa7bc",
+      "name": "Commie"
+     }
+    }
+   ]
+  },
+  {
+   "id": "3d0babdf-040d-4cef-8c3f-fb233d48d8f1",
+   "score": 86,
+   "count": 1,
+   "title": "AC/DC CD",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "The Chats",
+     "artist": {
+      "id": "aafe3816-2d68-4528-adda-d68514c940d4",
+      "name": "The Chats",
+      "sort-name": "Chats, The"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "3fa8ee5e-c294-43dc-85b3-2eab010233ba",
+    "title": "AC/DC CD",
+    "primary-type": "Single"
+   },
+   "date": "2020-11-08",
+   "country": "AU"
+  },
+  {
+   "id": "f57f3019-d614-4f5d-b467-96d4f1ded3cb",
+   "score": 84,
+   "count": 1,
+   "title": "Back in Black",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Sershen & Zarítskaya",
+     "artist": {
+      "id": "0c76e4b4-42da-4319-bcc1-b0f4826afe73",
+      "name": "NOAPOLOGY",
+      "sort-name": "NOAPOLOGY"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "396e7900-6772-43e0-9556-c7ff64756100",
+    "title": "Back in Black",
+    "primary-type": "Single"
+   },
+   "barcode": "194937742536",
+   "label-info": [
+    {
+     "label": {
+      "id": "157afde4-4bf5-4039-8ad2-5a15acc85176",
+      "name": "[no label]"
+     }
+    }
+   ]
+  },
+  {
+   "id": "d7e315d0-3cd3-4420-8803-21a15cd1f838",
+   "score": 83,
+   "count": 1,
+   "title": "Come Back in Black: Punk Rock Tribute to AC/DC",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Various Artists",
+     "artist": {
+      "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+      "name": "Various Artists",
+      "sort-name": "Various Artists"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "af7e2f53-c3ad-3a14-9dc8-6283c60edfb1",
+    "title": "Come Back in Black: Punk Rock Tribute to AC/DC",
+    "primary-type": "Album",
+    "secondary-types": [
+     "Compilation"
+    ]
+   },
+   "date": "2002",
+   "country": "IT",
+   "barcode": "5033197199726",
+   "label-info": [
+    {
+     "catalog-number": "VVR 1019972",
+     "label": {
+      "id": "a4c245fe-b9f4-41ac-b579-b5c6aecddb03",
+      "name": "Ammonia Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "fdabb997-b984-4097-bd3b-89fafd5e2e75",
+   "score": 83,
+   "count": 1,
+   "title": "Back in Black",
+   "status": "Official",
+   "disambiguation": "price code CA 835",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "d3bc1a64-7561-3787-b680-0003aa50f8f1",
+    "title": "Back in Black",
+    "primary-type": "Album"
+   },
+   "date": "1990",
+   "country": "XE",
+   "barcode": "075678147227",
+   "label-info": [
+    {
+     "catalog-number": "7567-81472-2 YS",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    },
+    {
+     "catalog-number": "7567-81472-2",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    },
+    {
+     "catalog-number": "250 735",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    },
+    {
+     "catalog-number": "16018-2",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "9cf38c35-fa18-49fc-9fc2-5af31f0b9d1b",
+   "score": 82,
+   "count": 1,
+   "title": "Back in Black",
+   "status": "Official",
+   "text-representation": {
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Tony & The Kiki",
+     "artist": {
+      "id": "5991407f-0e25-41f3-8083-ec215532f5df",
+      "name": "Tony & The Kiki",
+      "sort-name": "Tony & The Kiki"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "8c98c1bd-19f7-495f-8c3e-061aa5827abd",
+    "title": "Back in Black",
+    "primary-type": "Single",
+    "secondary-types": [
+     "Live"
+    ]
+   },
+   "date": "2022-05-13",
+   "country": "XW",
+   "barcode": "709401128787",
+   "label-info": [
+    {
+     "label": {
+      "id": "e9c7ecc9-889c-43d9-a9bc-8891996c4c2f",
+      "name": "Head Bitch Music"
+     }
+    }
+   ]
+  },
+  {
+   "id": "55ebea82-adc8-4177-a933-312168db4916",
+   "score": 82,
+   "count": 1,
+   "title": "Back & Black",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Superchrist",
+     "artist": {
+      "id": "b3b262a3-b318-4c11-8a29-38bb547a50e3",
+      "name": "Superchrist",
+      "sort-name": "Superchrist"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "ddb28cf6-d341-41ff-81cb-3ed06f1111e1",
+    "title": "Back & Black",
+    "primary-type": "Album"
+   },
+   "date": "2003-03-23",
+   "country": "US",
+   "barcode": "",
+   "label-info": [
+    {
+     "label": {
+      "id": "93cc4878-4fb7-428a-a884-de0ce6c4fc7d",
+      "name": "Black Planet"
+     }
+    }
+   ]
+  },
+  {
+   "id": "e695fab7-bf18-46f5-b52a-d1a32b5ac64a",
+   "score": 81,
+   "count": 1,
+   "title": "Back in Black",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng"
+   },
+   "artist-credit": [
+    {
+     "name": "Archie Powell & The Exports",
+     "artist": {
+      "id": "75918513-610a-4795-9956-2015f19869a0",
+      "name": "Archie Powell & The Exports",
+      "sort-name": "Powell, Archie & Exports, The"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "29634fff-d5cd-4751-96b0-7c9ce2eec886",
+    "title": "Back in Black",
+    "primary-type": "Album"
+   },
+   "date": "2014-04-28",
+   "country": "US"
+  },
+  {
+   "id": "d02e97d6-68be-40a3-b31e-f81d6582508e",
+   "score": 81,
+   "count": 1,
+   "title": "Back in Black",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Archie Powell & The Exports",
+     "artist": {
+      "id": "75918513-610a-4795-9956-2015f19869a0",
+      "name": "Archie Powell & The Exports",
+      "sort-name": "Powell, Archie & Exports, The"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "29634fff-d5cd-4751-96b0-7c9ce2eec886",
+    "title": "Back in Black",
+    "primary-type": "Album"
+   },
+   "date": "2014-04-28",
+   "country": "XW"
+  },
+  {
+   "id": "ebcb34b3-303d-3316-b3fa-a34beff5338b",
+   "score": 81,
+   "count": 1,
+   "title": "AC Black",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC Black",
+     "artist": {
+      "id": "02133eba-09a9-4803-a13f-c3cdf56d261b",
+      "name": "AC Black",
+      "sort-name": "AC Black"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "1f778717-6a9d-4dc3-b406-8ea1a1812621",
+    "title": "AC Black",
+    "primary-type": "Album"
+   },
+   "date": "1989",
+   "country": "US",
+   "barcode": "050109627615",
+   "label-info": [
+    {
+     "catalog-number": "MOT-6276",
+     "label": {
+      "id": "8e479e57-ef44-490c-b75d-cd28df89bf1b",
+      "name": "Motown"
+     }
+    }
+   ]
+  },
+  {
+   "id": "9411e291-93d4-31de-84f4-3be0fea8bea4",
+   "score": 81,
+   "count": 1,
+   "title": "AC Black",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC Black",
+     "artist": {
+      "id": "02133eba-09a9-4803-a13f-c3cdf56d261b",
+      "name": "AC Black",
+      "sort-name": "AC Black"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "1f778717-6a9d-4dc3-b406-8ea1a1812621",
+    "title": "AC Black",
+    "primary-type": "Album"
+   },
+   "date": "1989",
+   "country": "US",
+   "label-info": [
+    {
+     "catalog-number": "6276",
+     "label": {
+      "id": "8e479e57-ef44-490c-b75d-cd28df89bf1b",
+      "name": "Motown"
+     }
+    }
+   ]
+  },
+  {
+   "id": "67726269-c785-4c71-8db8-9ab8874052e8",
+   "score": 81,
+   "count": 1,
+   "title": "AC Black",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC Black",
+     "artist": {
+      "id": "02133eba-09a9-4803-a13f-c3cdf56d261b",
+      "name": "AC Black",
+      "sort-name": "AC Black"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "1f778717-6a9d-4dc3-b406-8ea1a1812621",
+    "title": "AC Black",
+    "primary-type": "Album"
+   },
+   "date": "1989",
+   "country": "US",
+   "label-info": [
+    {
+     "catalog-number": "6276",
+     "label": {
+      "id": "8e479e57-ef44-490c-b75d-cd28df89bf1b",
+      "name": "Motown"
+     }
+    }
+   ]
+  },
+  {
+   "id": "abba5b93-7f1e-4de9-9580-aced5d7c2052",
+   "score": 81,
+   "count": 1,
+   "title": "The Ultimate Best of AC/DC (Remastered)",
+   "status": "Bootleg",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "b8751a68-a693-4d26-8c24-71ff65c0a48c",
+    "title": "The Ultimate Best of AC/DC (Remastered)",
+    "primary-type": "Album",
+    "secondary-types": [
+     "Compilation"
+    ]
+   },
+   "barcode": ""
+  },
+  {
+   "id": "1e9019a8-fb83-4cc5-8445-14f7b07b5bc1",
+   "score": 78,
+   "count": 1,
+   "title": "Babies Go AC/DC",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Sweet Little Band",
+     "artist": {
+      "id": "f18ed420-f81a-43f6-83ff-9c021d5ef1c9",
+      "name": "Sweet Little Band",
+      "sort-name": "Sweet Little Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "aa0b0a2f-82aa-4e81-9d9a-37e4b4663fff",
+    "title": "Babies Go AC/DC",
+    "primary-type": "Album"
+   }
+  },
+  {
+   "id": "b0ab6c2f-0e84-4938-a206-b89a19384262",
+   "score": 78,
+   "count": 1,
+   "title": "RSO Performs AC/DC",
+   "status": "Official",
+   "text-representation": {
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Roma Symphony Orchestra",
+     "artist": {
+      "id": "22dc95d5-2aa9-446f-9648-8a89341f40f0",
+      "name": "Roma Symphony Orchestra",
+      "sort-name": "Roma Symphony Orchestra"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "22530283-1517-474c-93cc-794d77990fc9",
+    "title": "RSO Performs AC/DC",
+    "primary-type": "Album"
+   },
+   "date": "2021-04-02",
+   "country": "XW",
+   "barcode": "192641698279",
+   "label-info": [
+    {
+     "label": {
+      "id": "412e7319-ec35-4e97-a8c0-efd3d16ba224",
+      "name": "Roma Music Group"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ad908ccd-8ea2-4b26-ba55-91fb4a8258d3",
+   "score": 78,
+   "count": 2,
+   "title": "AC/DC Gold 2000",
+   "status": "Bootleg",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "ff9403ec-064e-36d7-9449-7b585e5a1efc",
+    "title": "AC/DC Gold 2000",
+    "primary-type": "Album",
+    "secondary-types": [
+     "Compilation"
+    ]
+   }
+  },
+  {
+   "id": "575be11b-79c7-43bf-82d5-ffd0dd42019a",
+   "score": 77,
+   "count": 1,
+   "title": "Bland in D.C.",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Puff Pieces",
+     "artist": {
+      "id": "bbb53e69-c593-4900-bd8c-c4359a941cea",
+      "name": "Puff Pieces",
+      "sort-name": "Puff Pieces"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "017041e9-acb4-41ce-afe0-f54f035135e7",
+    "title": "Bland in D.C.",
+    "primary-type": "EP"
+   },
+   "date": "2016-04-08",
+   "country": "US",
+   "label-info": [
+    {
+     "catalog-number": "LOV 81",
+     "label": {
+      "id": "6f196b63-94d8-4f41-9781-4d1ea44cd679",
+      "name": "Lovitt Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "5b08d256-7cab-4ac2-ad98-d006537d80eb",
+   "score": 77,
+   "count": 1,
+   "title": "Wing Sings AC/DC",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Wing",
+     "artist": {
+      "id": "109394b5-5a82-4cff-aec5-2015e06d3e16",
+      "name": "Wing",
+      "sort-name": "Wing"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "ac5db8b5-e1b1-3f1f-9a22-77f969f1468e",
+    "title": "Wing Sings AC/DC",
+    "primary-type": "Single"
+   },
+   "date": "2003",
+   "country": "NZ"
+  },
+  {
+   "id": "fb2469c9-6395-345f-acea-2139091a7ff8",
+   "score": 76,
+   "count": 1,
+   "title": "The AC/DC Remasters",
+   "status": "Promotion",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "257d72e0-329b-31ba-a2b8-e90357cad8f0",
+    "title": "The AC/DC Remasters",
+    "primary-type": "EP",
+    "secondary-types": [
+     "Compilation"
+    ]
+   },
+   "date": "2003",
+   "country": "XE",
+   "label-info": [
+    {
+     "catalog-number": "SAMPCD 12705 2",
+     "label": {
+      "id": "8f638ddb-131a-4cc3-b3d4-7ebdac201b55",
+      "name": "Epic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "0e0778a8-cc52-4e04-9d44-643beb353249",
+   "score": 76,
+   "count": 1,
+   "title": "The AC/DC Remasters",
+   "status": "Promotion",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "257d72e0-329b-31ba-a2b8-e90357cad8f0",
+    "title": "The AC/DC Remasters",
+    "primary-type": "EP",
+    "secondary-types": [
+     "Compilation"
+    ]
+   },
+   "date": "2003",
+   "country": "US",
+   "label-info": [
+    {
+     "catalog-number": "ESK 59524",
+     "label": {
+      "id": "8f638ddb-131a-4cc3-b3d4-7ebdac201b55",
+      "name": "Epic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "bb56b1bc-5f23-461a-a003-0a1c36d7eeed",
+   "score": 76,
+   "count": 1,
+   "title": "Rare & Greatest",
+   "status": "Bootleg",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "70a57478-f310-34b1-b8f5-2216bfcd4bd9",
+    "title": "Rare & Greatest",
+    "primary-type": "Album",
+    "secondary-types": [
+     "Compilation"
+    ]
+   },
+   "date": "2001-09",
+   "country": "RU"
+  },
+  {
+   "id": "fa5ba6cb-3ae9-430a-b38b-e603a082d318",
+   "score": 75,
+   "count": 1,
+   "title": "Rough and Tough",
+   "status": "Bootleg",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "d7e44af6-b1cb-3607-ad51-d47998d34a75",
+    "title": "Rough and Tough",
+    "primary-type": "Other",
+    "secondary-types": [
+     "Compilation",
+     "Live"
+    ]
+   },
+   "date": "2005-12-16",
+   "country": "DE",
+   "barcode": "4047181021062",
+   "label-info": [
+    {
+     "catalog-number": "2106",
+     "label": {
+      "id": "9bed0d3a-3cb6-431e-a172-29d9a18837e4",
+      "name": "Veo Star"
+     }
+    }
+   ]
+  },
+  {
+   "id": "6e0f6c0e-f381-45da-bd5e-5e3a790a0b78",
+   "score": 74,
+   "count": 1,
+   "title": "Back in Baroque: The String Tribute to AC/DC",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Vitamin String Quartet",
+     "artist": {
+      "id": "56cfe6aa-b464-43d2-bec7-8ec52f313e7d",
+      "name": "Vitamin String Quartet",
+      "sort-name": "Vitamin String Quartet"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "bf1ec914-ecad-33d6-8ff6-f666c181fb24",
+    "title": "Back in Baroque: The String Tribute to AC/DC",
+    "primary-type": "Album"
+   },
+   "date": "2003-07-22",
+   "country": "US",
+   "barcode": "027297846722",
+   "label-info": [
+    {
+     "catalog-number": "CD-8467",
+     "label": {
+      "id": "88a12c3e-4dcf-440c-9a89-c2f4036cfba0",
+      "name": "Vitamin Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "45c3e216-755a-4ea8-b99d-788609409a72",
+   "score": 74,
+   "count": 1,
+   "title": "Back in Bluegrass: The Bluegrass Tribute to AC/DC",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Pickin’ On Project",
+     "artist": {
+      "id": "a2e48b1e-62a3-470e-bddc-2fe167148e0b",
+      "name": "Pickin’ On Project",
+      "sort-name": "Pickin’ On Project"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "98871048-a56f-3681-8afa-2067b078d91c",
+    "title": "Back in Bluegrass: The Bluegrass Tribute to AC/DC",
+    "primary-type": "Album"
+   },
+   "date": "2005-05-10",
+   "country": "US",
+   "barcode": "027297883222",
+   "label-info": [
+    {
+     "catalog-number": "CD-8832",
+     "label": {
+      "id": "9311b139-862e-476b-95e9-f46de04953de",
+      "name": "CMH Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a1f64d52-4b75-47ba-8c80-8c36e0352ebd",
+   "score": 74,
+   "count": 1,
+   "title": "Back in Bluegrass: The Bluegrass Tribute to AC/DC",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Pickin’ On Project",
+     "artist": {
+      "id": "a2e48b1e-62a3-470e-bddc-2fe167148e0b",
+      "name": "Pickin’ On Project",
+      "sort-name": "Pickin’ On Project"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "98871048-a56f-3681-8afa-2067b078d91c",
+    "title": "Back in Bluegrass: The Bluegrass Tribute to AC/DC",
+    "primary-type": "Album"
+   },
+   "date": "2005-05-31",
+   "country": "XW",
+   "barcode": "027297883222",
+   "label-info": [
+    {
+     "label": {
+      "id": "9311b139-862e-476b-95e9-f46de04953de",
+      "name": "CMH Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ef7c0523-71c4-4e75-8028-80d8ce086460",
+   "score": 74,
+   "count": 1,
+   "title": "Covered in Black: An Industrial Tribute to AC/DC",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Various Artists",
+     "artist": {
+      "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+      "name": "Various Artists",
+      "sort-name": "Various Artists"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "4483653f-7ae9-3502-87f2-c9932c47c6a6",
+    "title": "Covered in Black: An Industrial Tribute to the Kings of High Voltage AC/DC",
+    "primary-type": "Album",
+    "secondary-types": [
+     "Compilation"
+    ]
+   },
+   "date": "2023-12-22",
+   "country": "XW",
+   "label-info": [
+    {
+     "label": {
+      "id": "29d910ca-3210-4ecc-89fb-7f349092ddfc",
+      "name": "Cleopatra"
+     }
+    }
+   ]
+  },
+  {
+   "id": "51e706c0-a404-4be3-9d77-57c95c6b4aab",
+   "score": 73,
+   "count": 3,
+   "title": "Sight & Sound Collection",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "f241944e-a0a9-44dc-9226-7aded16fe576",
+    "title": "Sight & Sound Collection",
+    "primary-type": "Album",
+    "secondary-types": [
+     "Compilation"
+    ]
+   },
+   "date": "2007",
+   "country": "US",
+   "label-info": [
+    {
+     "catalog-number": "88697 17326 0",
+     "label": {
+      "id": "011d1192-6f65-45bd-85c4-0400dd45693e",
+      "name": "Columbia"
+     }
+    }
+   ]
+  },
+  {
+   "id": "1375842e-e443-4a3b-b2e2-78e794b5cb20",
+   "score": 72,
+   "count": 1,
+   "title": "Black & White World (Remastered)",
+   "status": "Official",
+   "text-representation": {
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "joinphrase": ", ",
+     "name": "Estas Tonne",
+     "artist": {
+      "id": "70b2bb3e-873e-4e32-bbc7-a401b4c88d48",
+      "name": "Estas Tonne",
+      "sort-name": "Tonne, Estas"
+     }
+    },
+    {
+     "name": "Michael Shulman",
+     "artist": {
+      "id": "d1a691e7-74ef-4b11-9219-07a4fe1b993e",
+      "name": "Michael Shulman",
+      "sort-name": "Shulman, Michael"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "256d29e7-86d0-421f-926d-b7bb7cd80cb9",
+    "title": "Black and White World",
+    "primary-type": "Album"
+   },
+   "label-info": [
+    {
+     "catalog-number": "[none]",
+     "label": {
+      "id": "157afde4-4bf5-4039-8ad2-5a15acc85176",
+      "name": "[no label]"
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,2082 @@
+{
+ "count": 125,
+ "offset": 0,
+ "releases": [
+  {
+   "id": "149f160f-4b61-4c17-839e-7e688c14f0e1",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "Red Album, deluxe",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "9b8af98f-8214-32ee-9b05-96b8c557f7f0",
+    "title": "Weezer",
+    "disambiguation": "Red Album",
+    "primary-type": "Album"
+   },
+   "date": "2008-06-16",
+   "country": "GB",
+   "barcode": "602517744967",
+   "label-info": [
+    {
+     "catalog-number": "1774496",
+     "label": {
+      "id": "2182a316-c4bd-4605-936a-5e2fac52bdd2",
+      "name": "Interscope Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a22e488b-3814-437a-a523-1bf56983e619",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "White Album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "18fa1fe1-1cfd-431f-906d-a335f245d220",
+    "title": "Weezer",
+    "disambiguation": "White Album",
+    "primary-type": "Album"
+   },
+   "date": "2016-04-01",
+   "country": "XW",
+   "barcode": "075679912787",
+   "label-info": [
+    {
+     "label": {
+      "id": "1550cc00-ab45-45d3-90e0-0202103c8906",
+      "name": "Crush Music"
+     }
+    },
+    {
+     "catalog-number": "075679912787",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "b282fc16-31e0-4d40-99ec-3f1a7d161c97",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "Red Album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "9b8af98f-8214-32ee-9b05-96b8c557f7f0",
+    "title": "Weezer",
+    "disambiguation": "Red Album",
+    "primary-type": "Album"
+   },
+   "date": "2008-06-03",
+   "country": "US"
+  },
+  {
+   "id": "b7010567-ec13-4d03-8bda-0bdf84ea5e27",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "White Album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "18fa1fe1-1cfd-431f-906d-a335f245d220",
+    "title": "Weezer",
+    "disambiguation": "White Album",
+    "primary-type": "Album"
+   },
+   "date": "2016-04-01",
+   "country": "JP",
+   "barcode": "4943674230884",
+   "label-info": [
+    {
+     "catalog-number": "WPCR-17221",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "063c1db6-cda6-4872-8916-d3102c8b20ef",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "Red Album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "9b8af98f-8214-32ee-9b05-96b8c557f7f0",
+    "title": "Weezer",
+    "disambiguation": "Red Album",
+    "primary-type": "Album"
+   },
+   "date": "2008-06-16",
+   "country": "GB",
+   "barcode": "602517744936",
+   "label-info": [
+    {
+     "catalog-number": "1774493",
+     "label": {
+      "id": "2182a316-c4bd-4605-936a-5e2fac52bdd2",
+      "name": "Interscope Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56bcac07-7360-452b-aaf3-ddbc5e68e9eb",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "White Album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "18fa1fe1-1cfd-431f-906d-a335f245d220",
+    "title": "Weezer",
+    "disambiguation": "White Album",
+    "primary-type": "Album"
+   },
+   "date": "2016-04-01",
+   "country": "US",
+   "barcode": "075678665318",
+   "label-info": [
+    {
+     "catalog-number": "554625-1",
+     "label": {
+      "id": "1550cc00-ab45-45d3-90e0-0202103c8906",
+      "name": "Crush Music"
+     }
+    }
+   ]
+  },
+  {
+   "id": "92cc339a-56df-4368-95ba-8637125dbc4f",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "White Album, deluxe edition, 24bit/96kHz / Mastered for iTunes",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "18fa1fe1-1cfd-431f-906d-a335f245d220",
+    "title": "Weezer",
+    "disambiguation": "White Album",
+    "primary-type": "Album"
+   },
+   "date": "2016-10-07",
+   "country": "XW",
+   "barcode": "075679905338",
+   "label-info": [
+    {
+     "label": {
+      "id": "1550cc00-ab45-45d3-90e0-0202103c8906",
+      "name": "Crush Music"
+     }
+    }
+   ]
+  },
+  {
+   "id": "425b60b9-f518-4185-b650-b0cfb4ca505e",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "White Album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "18fa1fe1-1cfd-431f-906d-a335f245d220",
+    "title": "Weezer",
+    "disambiguation": "White Album",
+    "primary-type": "Album"
+   },
+   "date": "2016-04-01",
+   "country": "XE",
+   "barcode": "075678665325",
+   "label-info": [
+    {
+     "catalog-number": "7567-86653-2",
+     "label": {
+      "id": "1550cc00-ab45-45d3-90e0-0202103c8906",
+      "name": "Crush Music"
+     }
+    }
+   ]
+  },
+  {
+   "id": "aa794e8c-57c0-4299-b9c4-9014018619ea",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "Teal Album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "c27987a9-d3bb-4929-8526-d3507e92a041",
+    "title": "Weezer",
+    "disambiguation": "Teal Album",
+    "primary-type": "Album"
+   },
+   "date": "2019-03-08",
+   "country": "CA",
+   "barcode": "075678653322",
+   "label-info": [
+    {
+     "catalog-number": "2-587378",
+     "label": {
+      "id": "1550cc00-ab45-45d3-90e0-0202103c8906",
+      "name": "Crush Music"
+     }
+    }
+   ]
+  },
+  {
+   "id": "30b7c1cf-5a4b-498b-880b-404a770d0583",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "Teal Album, Mastered for iTunes",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "c27987a9-d3bb-4929-8526-d3507e92a041",
+    "title": "Weezer",
+    "disambiguation": "Teal Album",
+    "primary-type": "Album"
+   },
+   "date": "2019-01-24",
+   "country": "XW",
+   "barcode": "075679854247",
+   "label-info": [
+    {
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    },
+    {
+     "label": {
+      "id": "1550cc00-ab45-45d3-90e0-0202103c8906",
+      "name": "Crush Music"
+     }
+    }
+   ]
+  },
+  {
+   "id": "5861eeb0-7d8a-4437-8bd8-b3ee8aece199",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "1a5ae023-9cd4-431d-8176-d93515e63549",
+    "title": "Weezer",
+    "disambiguation": "Black Album",
+    "primary-type": "Album"
+   },
+   "date": "2019-03-01",
+   "country": "XE",
+   "barcode": "075678653797",
+   "label-info": [
+    {
+     "catalog-number": "7567-86537-9",
+     "label": {
+      "id": "1550cc00-ab45-45d3-90e0-0202103c8906",
+      "name": "Crush Music"
+     }
+    },
+    {
+     "catalog-number": "7567-86537-9",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "2986d3f3-9be1-4c15-93bb-9a5a08f7e64a",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "Black Album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "1a5ae023-9cd4-431d-8176-d93515e63549",
+    "title": "Weezer",
+    "disambiguation": "Black Album",
+    "primary-type": "Album"
+   },
+   "date": "2019-03-01",
+   "country": "XW",
+   "barcode": "075679858108",
+   "label-info": [
+    {
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    },
+    {
+     "label": {
+      "id": "1550cc00-ab45-45d3-90e0-0202103c8906",
+      "name": "Crush Music"
+     }
+    }
+   ]
+  },
+  {
+   "id": "e5b5ffe4-c7bb-4ffd-bf90-f10d7ea3bf79",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "Teal Album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "c27987a9-d3bb-4929-8526-d3507e92a041",
+    "title": "Weezer",
+    "disambiguation": "Teal Album",
+    "primary-type": "Album"
+   },
+   "date": "2019-01-24",
+   "country": "XW",
+   "barcode": "075679855053",
+   "label-info": [
+    {
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    },
+    {
+     "label": {
+      "id": "1550cc00-ab45-45d3-90e0-0202103c8906",
+      "name": "Crush Music"
+     }
+    }
+   ]
+  },
+  {
+   "id": "95f46701-8876-395e-9fc6-a864179db413",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "green album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "923d5ba6-7eee-3bce-bcb2-c913b2bd69d4",
+    "title": "Weezer",
+    "disambiguation": "Green Album",
+    "primary-type": "Album"
+   },
+   "date": "2008-12-03",
+   "country": "JP",
+   "barcode": "4988005537690",
+   "label-info": [
+    {
+     "catalog-number": "UICY-91231",
+     "label": {
+      "id": "4ef2a03c-57ae-4571-b23a-3fb29b9caa11",
+      "name": "Universal International"
+     }
+    }
+   ]
+  },
+  {
+   "id": "07e67951-0e67-4471-aa44-ee07e2a4a54e",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "White Album, 24bit/96kHz / Mastered for iTunes",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "18fa1fe1-1cfd-431f-906d-a335f245d220",
+    "title": "Weezer",
+    "disambiguation": "White Album",
+    "primary-type": "Album"
+   },
+   "date": "2016-04-01",
+   "country": "XW",
+   "barcode": "075679912770",
+   "label-info": [
+    {
+     "label": {
+      "id": "1550cc00-ab45-45d3-90e0-0202103c8906",
+      "name": "Crush Music"
+     }
+    },
+    {
+     "catalog-number": "075679912770",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "728c6b1e-067d-44ff-bef1-0ecb686175dd",
+   "score": 100,
+   "count": 2,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "Red Album, deluxe",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "9b8af98f-8214-32ee-9b05-96b8c557f7f0",
+    "title": "Weezer",
+    "disambiguation": "Red Album",
+    "primary-type": "Album"
+   },
+   "date": "2009-04",
+   "country": "US",
+   "barcode": "",
+   "label-info": [
+    {
+     "catalog-number": "[none]",
+     "label": {
+      "id": "157afde4-4bf5-4039-8ad2-5a15acc85176",
+      "name": "[no label]"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a75cc477-937d-340f-85de-9d6756472aec",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "green album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "923d5ba6-7eee-3bce-bcb2-c913b2bd69d4",
+    "title": "Weezer",
+    "disambiguation": "Green Album",
+    "primary-type": "Album"
+   },
+   "date": "2003-11-21",
+   "country": "JP",
+   "barcode": "4988005348777",
+   "label-info": [
+    {
+     "catalog-number": "UICY-2423",
+     "label": {
+      "id": "4ef2a03c-57ae-4571-b23a-3fb29b9caa11",
+      "name": "Universal International"
+     }
+    }
+   ]
+  },
+  {
+   "id": "3f9068bb-d4c1-4d2c-84ff-8c0851ec3af4",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "Red Album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "9b8af98f-8214-32ee-9b05-96b8c557f7f0",
+    "title": "Weezer",
+    "disambiguation": "Red Album",
+    "primary-type": "Album"
+   },
+   "date": "2008-06-03",
+   "country": "US"
+  },
+  {
+   "id": "7a9a2617-28a7-4afd-9993-1b6a40cf6f25",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "green album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "923d5ba6-7eee-3bce-bcb2-c913b2bd69d4",
+    "title": "Weezer",
+    "disambiguation": "Green Album",
+    "primary-type": "Album"
+   },
+   "date": "2001",
+   "country": "ZA",
+   "barcode": "6001210278931",
+   "label-info": [
+    {
+     "catalog-number": "STARCD 6647",
+     "label": {
+      "id": "1391bdc7-a22c-48a4-a5fb-e7b8ef6ce143",
+      "name": "Universal"
+     }
+    }
+   ]
+  },
+  {
+   "id": "e0c63063-a4f4-4a0a-b91e-355f2decbe21",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "blue album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "c7b245c9-8099-32ea-af95-893acedde2cf",
+    "title": "Weezer",
+    "disambiguation": "Blue Album",
+    "primary-type": "Album"
+   },
+   "date": "2012-10-02",
+   "country": "US",
+   "barcode": "821797139014",
+   "label-info": [
+    {
+     "catalog-number": "MFSL 1-390",
+     "label": {
+      "id": "edd54e2f-2eef-46b1-a9b5-bedfe5ed33be",
+      "name": "Mobile Fidelity Sound Lab"
+     }
+    }
+   ]
+  },
+  {
+   "id": "3222f0a7-c244-4451-ba0e-c432d072c502",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "Black Album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "1a5ae023-9cd4-431d-8176-d93515e63549",
+    "title": "Weezer",
+    "disambiguation": "Black Album",
+    "primary-type": "Album"
+   },
+   "date": "2019-03-01",
+   "country": "US",
+   "barcode": "075678653810",
+   "label-info": [
+    {
+     "catalog-number": "7567-86538-1",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    },
+    {
+     "catalog-number": "585330-2",
+     "label": {
+      "id": "1550cc00-ab45-45d3-90e0-0202103c8906",
+      "name": "Crush Music"
+     }
+    }
+   ]
+  },
+  {
+   "id": "7f9da690-5d1e-459d-8749-aff09f3014d6",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "White Album, deluxe edition",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "18fa1fe1-1cfd-431f-906d-a335f245d220",
+    "title": "Weezer",
+    "disambiguation": "White Album",
+    "primary-type": "Album"
+   },
+   "date": "2016-10-07",
+   "country": "XW",
+   "barcode": "075679905345",
+   "label-info": [
+    {
+     "label": {
+      "id": "1550cc00-ab45-45d3-90e0-0202103c8906",
+      "name": "Crush Music"
+     }
+    }
+   ]
+  },
+  {
+   "id": "32e0ac35-8b85-4115-afff-0040cf6ea1d8",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "Teal Album, translucent teal vinyl",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "c27987a9-d3bb-4929-8526-d3507e92a041",
+    "title": "Weezer",
+    "disambiguation": "Teal Album",
+    "primary-type": "Album"
+   },
+   "date": "2019-04-13",
+   "country": "US",
+   "barcode": "075678653315",
+   "label-info": [
+    {
+     "catalog-number": "587378-1",
+     "label": {
+      "id": "1550cc00-ab45-45d3-90e0-0202103c8906",
+      "name": "Crush Music"
+     }
+    }
+   ]
+  },
+  {
+   "id": "7e1f2070-93dc-438d-80d5-d3a764c5ecb6",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "green album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "923d5ba6-7eee-3bce-bcb2-c913b2bd69d4",
+    "title": "Weezer",
+    "disambiguation": "Green Album",
+    "primary-type": "Album"
+   },
+   "date": "2001-05-15",
+   "country": "US",
+   "label-info": [
+    {
+     "label": {
+      "id": "2182a316-c4bd-4605-936a-5e2fac52bdd2",
+      "name": "Interscope Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "3b13c436-c63f-4c91-a61f-1b0237fbc0e5",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "Red Album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "9b8af98f-8214-32ee-9b05-96b8c557f7f0",
+    "title": "Weezer",
+    "disambiguation": "Red Album",
+    "primary-type": "Album"
+   },
+   "date": "2008-06-20",
+   "country": "DE",
+   "barcode": "602517744950",
+   "label-info": [
+    {
+     "catalog-number": "0602517744950",
+     "label": {
+      "id": "2182a316-c4bd-4605-936a-5e2fac52bdd2",
+      "name": "Interscope Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "67c41c1f-599f-381f-8efc-10d91927f8ef",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "green album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "923d5ba6-7eee-3bce-bcb2-c913b2bd69d4",
+    "title": "Weezer",
+    "disambiguation": "Green Album",
+    "primary-type": "Album"
+   },
+   "date": "2006-05-17",
+   "country": "JP",
+   "barcode": "4988005429629",
+   "label-info": [
+    {
+     "catalog-number": "UICY-6157",
+     "label": {
+      "id": "4ef2a03c-57ae-4571-b23a-3fb29b9caa11",
+      "name": "Universal International"
+     }
+    }
+   ]
+  },
+  {
+   "id": "e5baab1c-27b3-4747-9da2-532e56967416",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "blue album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "c7b245c9-8099-32ea-af95-893acedde2cf",
+    "title": "Weezer",
+    "disambiguation": "Blue Album",
+    "primary-type": "Album"
+   },
+   "date": "1995-03-24",
+   "country": "JP",
+   "barcode": "4988067018953",
+   "label-info": [
+    {
+     "catalog-number": "MVCG-172",
+     "label": {
+      "id": "bb146c4f-6621-4ed8-8b23-f80539dc2348",
+      "name": "MCA Victor, Inc."
+     }
+    }
+   ]
+  },
+  {
+   "id": "59fa3549-6599-49c8-bba7-5db783d5895b",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "White Album, deluxe edition",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "18fa1fe1-1cfd-431f-906d-a335f245d220",
+    "title": "Weezer",
+    "disambiguation": "White Album",
+    "primary-type": "Album"
+   },
+   "date": "2016-12-14",
+   "country": "JP",
+   "barcode": "4943674253135",
+   "label-info": [
+    {
+     "catalog-number": "WPCR-17591",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "7162070a-eb2d-4e16-a4a9-488a6149d3a5",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "Teal Album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "c27987a9-d3bb-4929-8526-d3507e92a041",
+    "title": "Weezer",
+    "disambiguation": "Teal Album",
+    "primary-type": "Album"
+   },
+   "date": "2019-03-08",
+   "country": "JP",
+   "barcode": "4943674295593",
+   "label-info": [
+    {
+     "catalog-number": "WPCR-18195",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "5f0922e6-c2a3-4644-8eb8-f383347033dd",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "Teal Album, black vinyl",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "c27987a9-d3bb-4929-8526-d3507e92a041",
+    "title": "Weezer",
+    "disambiguation": "Teal Album",
+    "primary-type": "Album"
+   },
+   "date": "2019-05-17",
+   "country": "US",
+   "barcode": "075678652691",
+   "label-info": [
+    {
+     "catalog-number": "587378-1",
+     "label": {
+      "id": "1550cc00-ab45-45d3-90e0-0202103c8906",
+      "name": "Crush Music"
+     }
+    }
+   ]
+  },
+  {
+   "id": "93631999-5699-49a0-9835-5586f5bae8a5",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "1a5ae023-9cd4-431d-8176-d93515e63549",
+    "title": "Weezer",
+    "disambiguation": "Black Album",
+    "primary-type": "Album"
+   },
+   "date": "2019-03-01",
+   "country": "CA",
+   "barcode": "075678653810",
+   "label-info": [
+    {
+     "catalog-number": "2-585330",
+     "label": {
+      "id": "1550cc00-ab45-45d3-90e0-0202103c8906",
+      "name": "Crush Music"
+     }
+    },
+    {
+     "catalog-number": "2-585330",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ac97331b-1bf9-4f7e-a5fe-1f6c4c00d8bb",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "Red Album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "9b8af98f-8214-32ee-9b05-96b8c557f7f0",
+    "title": "Weezer",
+    "disambiguation": "Red Album",
+    "primary-type": "Album"
+   },
+   "date": "2008-06-09",
+   "country": "XW",
+   "barcode": "602517766440",
+   "label-info": [
+    {
+     "label": {
+      "id": "2182a316-c4bd-4605-936a-5e2fac52bdd2",
+      "name": "Interscope Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "41082860-5346-3d1d-87c2-29ed4cc053af",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "green album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "923d5ba6-7eee-3bce-bcb2-c913b2bd69d4",
+    "title": "Weezer",
+    "disambiguation": "Green Album",
+    "primary-type": "Album"
+   },
+   "date": "2004-10-21",
+   "country": "JP",
+   "barcode": "4988005374288",
+   "label-info": [
+    {
+     "catalog-number": "UICY-9725",
+     "label": {
+      "id": "4ef2a03c-57ae-4571-b23a-3fb29b9caa11",
+      "name": "Universal International"
+     }
+    }
+   ]
+  },
+  {
+   "id": "26bb5cbe-bbac-40d0-83fe-1e571f068293",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "Black Album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "1a5ae023-9cd4-431d-8176-d93515e63549",
+    "title": "Weezer",
+    "disambiguation": "Black Album",
+    "primary-type": "Album"
+   },
+   "date": "2019-03-01",
+   "country": "JP",
+   "barcode": "4943674295043",
+   "label-info": [
+    {
+     "catalog-number": "WPCR-18183",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "f7ac483b-f993-4c10-86d8-586ed8eeee9a",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "Black Album, Mastered for iTunes",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "1a5ae023-9cd4-431d-8176-d93515e63549",
+    "title": "Weezer",
+    "disambiguation": "Black Album",
+    "primary-type": "Album"
+   },
+   "date": "2019-03-01",
+   "country": "XW",
+   "barcode": "075679858115",
+   "label-info": [
+    {
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    },
+    {
+     "label": {
+      "id": "1550cc00-ab45-45d3-90e0-0202103c8906",
+      "name": "Crush Music"
+     }
+    }
+   ]
+  },
+  {
+   "id": "c3d2a022-f427-4a3b-a65b-22a90ae0412e",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "Teal Album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "c27987a9-d3bb-4929-8526-d3507e92a041",
+    "title": "Weezer",
+    "disambiguation": "Teal Album",
+    "primary-type": "Album"
+   },
+   "date": "2022-12-30",
+   "country": "KR",
+   "barcode": "8809768171111",
+   "label-info": [
+    {
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    },
+    {
+     "label": {
+      "id": "1550cc00-ab45-45d3-90e0-0202103c8906",
+      "name": "Crush Music"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a6386b40-5135-4782-a0df-1ad4463525ab",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "green album, MFSL remastered",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "923d5ba6-7eee-3bce-bcb2-c913b2bd69d4",
+    "title": "Weezer",
+    "disambiguation": "Green Album",
+    "primary-type": "Album"
+   },
+   "date": "2013-07",
+   "country": "US",
+   "barcode": "821797139410",
+   "label-info": [
+    {
+     "catalog-number": "MFSL 1-394",
+     "label": {
+      "id": "edd54e2f-2eef-46b1-a9b5-bedfe5ed33be",
+      "name": "Mobile Fidelity Sound Lab"
+     }
+    }
+   ]
+  },
+  {
+   "id": "c40cb0b3-eb3e-4e8e-b372-1b043ab4674d",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "White Album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "18fa1fe1-1cfd-431f-906d-a335f245d220",
+    "title": "Weezer",
+    "disambiguation": "White Album",
+    "primary-type": "Album"
+   },
+   "date": "2016-04-01",
+   "country": "US",
+   "barcode": "075678665325",
+   "label-info": [
+    {
+     "catalog-number": "554625-2",
+     "label": {
+      "id": "1550cc00-ab45-45d3-90e0-0202103c8906",
+      "name": "Crush Music"
+     }
+    }
+   ]
+  },
+  {
+   "id": "4e2dd34f-53fe-4d54-b564-b14a2871505e",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "Teal Album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "c27987a9-d3bb-4929-8526-d3507e92a041",
+    "title": "Weezer",
+    "disambiguation": "Teal Album",
+    "primary-type": "Album"
+   },
+   "date": "2019-03-08",
+   "country": "US",
+   "barcode": "075678653322",
+   "label-info": [
+    {
+     "catalog-number": "587378-2",
+     "label": {
+      "id": "1550cc00-ab45-45d3-90e0-0202103c8906",
+      "name": "Crush Music"
+     }
+    }
+   ]
+  },
+  {
+   "id": "57ccfdde-08db-4aa6-ad3a-6cebd33d1b93",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "1a5ae023-9cd4-431d-8176-d93515e63549",
+    "title": "Weezer",
+    "disambiguation": "Black Album",
+    "primary-type": "Album"
+   },
+   "date": "2019-03-01",
+   "country": "US",
+   "barcode": "075678653780",
+   "label-info": [
+    {
+     "catalog-number": "585330-4",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    },
+    {
+     "catalog-number": "585330-4",
+     "label": {
+      "id": "1550cc00-ab45-45d3-90e0-0202103c8906",
+      "name": "Crush Music"
+     }
+    }
+   ]
+  },
+  {
+   "id": "b533e3f3-83ed-41da-b739-911bef4052bc",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "171245fd-a5ff-4551-857c-710ce0967f8f",
+    "title": "Weezer",
+    "disambiguation": "Gold Album",
+    "primary-type": "Album"
+   },
+   "date": "2026-08-21",
+   "country": "XW",
+   "barcode": "093624819394",
+   "label-info": [
+    {
+     "catalog-number": "093624819394",
+     "label": {
+      "id": "af6d6f49-2b4d-40fe-86d4-241906772b59",
+      "name": "Reprise Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "c409a0a5-7a31-4f37-804d-ded43faeff87",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "171245fd-a5ff-4551-857c-710ce0967f8f",
+    "title": "Weezer",
+    "disambiguation": "Gold Album",
+    "primary-type": "Album"
+   },
+   "date": "2026-08-21",
+   "country": "US",
+   "barcode": "093624817963",
+   "label-info": [
+    {
+     "catalog-number": "093624817963",
+     "label": {
+      "id": "af6d6f49-2b4d-40fe-86d4-241906772b59",
+      "name": "Reprise Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "4cd23160-9f84-4626-ba7f-87b9ba5fc81a",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "blue album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "c7b245c9-8099-32ea-af95-893acedde2cf",
+    "title": "Weezer",
+    "disambiguation": "Blue Album",
+    "primary-type": "Album"
+   },
+   "date": "1994",
+   "country": "CA",
+   "barcode": "720642462928",
+   "label-info": [
+    {
+     "catalog-number": "DGCSD 24629",
+     "label": {
+      "id": "68803e28-86fe-4a95-985f-8e493795ab31",
+      "name": "DGC Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "51d34c4e-312e-4462-b754-9c0dc482002a",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "blue album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "c7b245c9-8099-32ea-af95-893acedde2cf",
+    "title": "Weezer",
+    "disambiguation": "Blue Album",
+    "primary-type": "Album"
+   },
+   "date": "1994",
+   "country": "US",
+   "barcode": "020831101622",
+   "label-info": [
+    {
+     "label": {
+      "id": "0b6073f1-78a5-4078-bc01-22d7b05d0b7a",
+      "name": "Columbia House"
+     }
+    },
+    {
+     "catalog-number": "DGCD-24629",
+     "label": {
+      "id": "68803e28-86fe-4a95-985f-8e493795ab31",
+      "name": "DGC Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "c250e5fd-cac8-4223-977e-ebad0b5e3cc1",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "Red Album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "9b8af98f-8214-32ee-9b05-96b8c557f7f0",
+    "title": "Weezer",
+    "disambiguation": "Red Album",
+    "primary-type": "Album"
+   },
+   "date": "2008-06-03",
+   "country": "US",
+   "barcode": "602517671836",
+   "label-info": [
+    {
+     "catalog-number": "B0011135-02",
+     "label": {
+      "id": "2182a316-c4bd-4605-936a-5e2fac52bdd2",
+      "name": "Interscope Records"
+     }
+    },
+    {
+     "catalog-number": "B0011135-02",
+     "label": {
+      "id": "68803e28-86fe-4a95-985f-8e493795ab31",
+      "name": "DGC Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "5a90bd38-62b6-46f5-9c39-cfceba169019",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "blue album, BMG club release",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "c7b245c9-8099-32ea-af95-893acedde2cf",
+    "title": "Weezer",
+    "disambiguation": "Blue Album",
+    "primary-type": "Album"
+   },
+   "date": "1994-05-10",
+   "country": "US",
+   "barcode": "",
+   "label-info": [
+    {
+     "catalog-number": "D 105943",
+     "label": {
+      "id": "9a7d39a4-a887-40f3-a645-a9a136d1f13f",
+      "name": "BMG Direct Marketing, Inc."
+     }
+    },
+    {
+     "catalog-number": "DGCD-24629",
+     "label": {
+      "id": "68803e28-86fe-4a95-985f-8e493795ab31",
+      "name": "DGC Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "1e477f68-c407-4eae-ad01-518528cedc2c",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "blue album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "c7b245c9-8099-32ea-af95-893acedde2cf",
+    "title": "Weezer",
+    "disambiguation": "Blue Album",
+    "primary-type": "Album"
+   },
+   "date": "1994-05-10",
+   "country": "US",
+   "barcode": "720642462928",
+   "label-info": [
+    {
+     "catalog-number": "DGCD 24629",
+     "label": {
+      "id": "68803e28-86fe-4a95-985f-8e493795ab31",
+      "name": "DGC Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "951fcd42-abcf-46da-9da8-08e0cb604728",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "Red Album, Deluxe Edition",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "9b8af98f-8214-32ee-9b05-96b8c557f7f0",
+    "title": "Weezer",
+    "disambiguation": "Red Album",
+    "primary-type": "Album"
+   },
+   "date": "2008-06-03",
+   "country": "US",
+   "barcode": "602517726451",
+   "label-info": [
+    {
+     "catalog-number": "B0011336-02",
+     "label": {
+      "id": "2182a316-c4bd-4605-936a-5e2fac52bdd2",
+      "name": "Interscope Records"
+     }
+    },
+    {
+     "catalog-number": "B0011336-02",
+     "label": {
+      "id": "68803e28-86fe-4a95-985f-8e493795ab31",
+      "name": "DGC Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "cbb2d024-4102-48c8-af24-25e50a699520",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "Red Album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "9b8af98f-8214-32ee-9b05-96b8c557f7f0",
+    "title": "Weezer",
+    "disambiguation": "Red Album",
+    "primary-type": "Album"
+   },
+   "date": "2008-06-24",
+   "country": "US",
+   "barcode": "602517730748",
+   "label-info": [
+    {
+     "catalog-number": "B0011135-01",
+     "label": {
+      "id": "68803e28-86fe-4a95-985f-8e493795ab31",
+      "name": "DGC Records"
+     }
+    },
+    {
+     "catalog-number": "B0011135-01",
+     "label": {
+      "id": "2182a316-c4bd-4605-936a-5e2fac52bdd2",
+      "name": "Interscope Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "e8d11be0-c799-48c6-9878-35cc4d8fa662",
+   "score": 100,
+   "count": 1,
+   "title": "Weezer",
+   "status": "Official",
+   "disambiguation": "Red Album",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Weezer",
+     "artist": {
+      "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "sort-name": "Weezer"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "9b8af98f-8214-32ee-9b05-96b8c557f7f0",
+    "title": "Weezer",
+    "disambiguation": "Red Album",
+    "primary-type": "Album"
+   },
+   "date": "2008-06-06",
+   "country": "DE",
+   "barcode": "602517744929",
+   "label-info": [
+    {
+     "catalog-number": "0602517744929",
+     "label": {
+      "id": "2182a316-c4bd-4605-936a-5e2fac52bdd2",
+      "name": "Interscope Records"
+     }
+    },
+    {
+     "catalog-number": "0602517744929",
+     "label": {
+      "id": "68803e28-86fe-4a95-985f-8e493795ab31",
+      "name": "DGC Records"
+     }
+    }
+   ]
+  }
+ ]
+}

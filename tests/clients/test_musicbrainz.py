@@ -17,6 +17,9 @@ US = "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29"
 RG = "b1392450-e666-3926-a536-22c65f834433"
 
 
+type Reply = tuple[int, Any] | httpx.Response | Exception
+
+
 class Server:
     """Answers each path from a queue of (status, body) replies or whole responses, or raises
     a queued exception; records request times."""
@@ -24,7 +27,7 @@ class Server:
     def __init__(
         self,
         clock: FakeClock,
-        replies: dict[str, list[tuple[int, Any] | httpx.Response | Exception]],
+        replies: dict[str, list[Reply]],
     ) -> None:
         self.clock = clock
         self.replies = replies
@@ -281,30 +284,70 @@ async def test_user_agent_names_the_project_and_appends_the_contact():
 RADIOHEAD = "a74b1b7f-71a5-4011-9441-d0b5e4122711"
 
 
-def empty_search() -> list[tuple[int, Any]]:
+def empty_search() -> list[Reply]:
     return [(200, fixture("musicbrainz", "search-releases-empty"))]
 
 
-async def test_release_search_ties_at_score_100_are_filtered_to_official_albums():
+WEEZER_GROUPS = [
+    ("9b8af98f-8214-32ee-9b05-96b8c557f7f0", "Red Album"),
+    ("18fa1fe1-1cfd-431f-906d-a335f245d220", "White Album"),
+    ("c27987a9-d3bb-4929-8526-d3507e92a041", "Teal Album"),
+    ("1a5ae023-9cd4-431d-8176-d93515e63549", "Black Album"),
+    ("923d5ba6-7eee-3bce-bcb2-c913b2bd69d4", "Green Album"),
+    ("c7b245c9-8099-32ea-af95-893acedde2cf", "Blue Album"),
+    ("171245fd-a5ff-4551-857c-710ce0967f8f", "Gold Album"),
+]
+
+
+async def test_a_searched_release_group_has_no_first_release_date():
+    # A search lists Releases, not their Release group's first release: the earliest
+    # matching Release's date would pass a reissue off as the album's year.
     clock = FakeClock()
-    body = fixture("musicbrainz", "search-releases-ok-computer-ties")
+    body = fixture("musicbrainz", "recorded-search-releases-weezer")
     server = Server(clock, {"/ws/2/release": [(200, body)]})
 
     groups = await client(server, clock).search_releases(
-        SearchTerms(artist="Radiohead", release="OK Computer"), SearchMode.EXACT
+        SearchTerms(artist="Weezer", release="Weezer"), SearchMode.EXACT
     )
 
-    # Bootleg, promotion, live, compilation and single Release groups are dropped; the two
-    # editions of OK Computer count once, with its earliest date.
-    assert [(g.id, g.title, g.artist, g.score) for g in groups] == [
-        (RG, "OK Computer", "Radiohead", 100),
-        ("1b0d6a8d-7fc4-4add-8a0d-7a8f9bacbd06", "OK Computer", "Easy Star All-Stars", 92),
+    assert {g.first_release_date for g in groups} == {None}
+
+
+async def test_release_search_keeps_only_official_albums_without_secondary_types():
+    clock = FakeClock()
+    body = fixture("musicbrainz", "recorded-search-releases-acdc-free-text")
+    server = Server(clock, {"/ws/2/release": [(200, body)]})
+
+    groups = await client(server, clock).search_releases(
+        SearchTerms(query="AC/DC: Back in Black [Remastered]"), SearchMode.EXACT
+    )
+
+    # Compilations, live albums, singles, promotions and bootlegs are dropped; Decoy's three
+    # Releases count once, at their best score.
+    assert [(g.title, g.artist, g.score) for g in groups][:5] == [
+        ("AC/DC", "Cabal", 100),
+        ("AC/DC", "Sentieri Selvaggi", 100),
+        ("AC / DC", "Decoy with Joe McPhee", 100),
+        ("AC vs. DC", "PPS Project", 87),
+        ("Back in Black", "AC/DC", 83),
     ]
-    assert groups[0].first_release_date == "1997-05-21"
+
+
+async def test_release_groups_tied_at_score_100_count_once_told_apart_by_disambiguation():
+    clock = FakeClock()
+    body = fixture("musicbrainz", "recorded-search-releases-weezer")
+    server = Server(clock, {"/ws/2/release": [(200, body)]})
+
+    groups = await client(server, clock).search_releases(
+        SearchTerms(artist="Weezer", release="Weezer"), SearchMode.EXACT
+    )
+
+    assert [(g.id, g.disambiguation) for g in groups] == WEEZER_GROUPS
+    assert {(g.title, g.artist, g.score) for g in groups} == {("Weezer", "Weezer", 100)}
     [(_, request)] = server.requests
     query = request.url.params["query"]
-    assert 'release:"OK Computer"' in query
-    assert 'artist:"Radiohead"' in query
+    assert 'release:"Weezer"' in query
+    assert 'artist:"Weezer"' in query
     assert "status:official" in query
     assert "primarytype:album" in query
     assert "dismax" not in request.url.params
@@ -379,7 +422,7 @@ async def test_recording_search_keeps_the_official_album_release_groups_of_each_
     assert [(g.id, g.title, g.artist) for g in recording.release_groups] == [
         (RG, "OK Computer", "Radiohead")
     ]
-    assert recording.release_groups[0].first_release_date == "1997-05-21"
+    assert recording.release_groups[0].first_release_date is None
     [(_, request)] = server.requests
     assert 'recording:"Paranoid Android"' in request.url.params["query"]
 
@@ -453,15 +496,15 @@ async def test_unquoted_search_reads_and_or_not_in_a_title_as_words():
     assert 'artist:(Simon "AND" Garfunkel)' in query
 
 
-def ok_computer_ties(*, official: bool, total: int) -> dict[str, Any]:
-    """A page of the recorded ties: only the official albums, or only everything else."""
-    body = fixture("musicbrainz", "search-releases-ok-computer-ties")
+def acdc_page(*, official: bool, total: int) -> dict[str, Any]:
+    """A page of a recorded search: only its official albums, or only everything else."""
+    body = fixture("musicbrainz", "recorded-search-releases-acdc-free-text")
     keep = [
         r
         for r in body["releases"]
         if (
-            r["status"] == "Official"
-            and r["release-group"]["primary-type"] == "Album"
+            r.get("status") == "Official"
+            and r["release-group"].get("primary-type") == "Album"
             and not r["release-group"].get("secondary-types")
         )
         == official
@@ -469,27 +512,36 @@ def ok_computer_ties(*, official: bool, total: int) -> dict[str, Any]:
     return {**body, "count": total, "releases": keep}
 
 
+BACK_IN_BLACK = "d3bc1a64-7561-3787-b680-0003aa50f8f1"
+
+
 async def test_dismax_pages_on_while_a_page_holds_no_official_album():
     clock = FakeClock()
-    first = ok_computer_ties(official=False, total=9)
-    second = ok_computer_ties(official=True, total=9)
-    server = Server(clock, {"/ws/2/release": [(200, first)], "/ws/2/release@5": [(200, second)]})
-
-    groups = await client(server, clock).search_releases(
-        SearchTerms(artist="Radiohead", release="OK Computer"), SearchMode.DISMAX
+    first = acdc_page(official=False, total=100)
+    second = acdc_page(official=True, total=100)
+    server = Server(
+        clock,
+        {
+            "/ws/2/release": [(200, first)],
+            f"/ws/2/release@{len(first['releases'])}": [(200, second)],
+        },
     )
 
-    assert [g.id for g in groups][:1] == [RG]
+    groups = await client(server, clock).search_releases(
+        SearchTerms(artist="AC/DC", release="Back in Black"), SearchMode.DISMAX
+    )
+
+    assert BACK_IN_BLACK in [g.id for g in groups]
     assert len(server.requests) == 2
 
 
 async def test_dismax_stops_paging_once_every_match_is_seen():
     clock = FakeClock()
-    only = ok_computer_ties(official=False, total=5)
+    only = acdc_page(official=False, total=5)
     server = Server(clock, {"/ws/2/release": [(200, only)]})
 
     groups = await client(server, clock).search_releases(
-        SearchTerms(artist="Radiohead", release="OK Computer"), SearchMode.DISMAX
+        SearchTerms(artist="AC/DC", release="Back in Black"), SearchMode.DISMAX
     )
 
     assert groups == []
