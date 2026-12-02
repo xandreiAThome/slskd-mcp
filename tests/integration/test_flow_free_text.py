@@ -1,0 +1,246 @@
+"""Requests by fields and free text, the Release group choice, and single Tracks."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from slskd_mcp.domain import SearchMode
+from slskd_mcp.flow import (
+    ChoiceExpired,
+    Flagged,
+    NeedsChoice,
+    NeedsReleaseGroupChoice,
+    NotFoundItem,
+    Queued,
+    RequestItem,
+    Unavailable,
+)
+from tests.fakes.releases import JP, TRACKS, US, ok_computer
+from tests.fakes.slskd import folder_of
+from tests.integration.test_flow import World, share_flac, world
+
+pytestmark = pytest.mark.anyio
+
+OK_COMPUTER = RequestItem(artist="Radiohead", release="OK Computer")
+OTHER_GROUP = "0f0f0f0f-1111-4222-8333-444444444444"
+
+
+def free_text_world(tmp_path: Path, **kwargs: object) -> World:
+    w = world(tmp_path, **kwargs)  # type: ignore[arg-type]
+    w.mb.releases.clear()
+    return w
+
+
+async def test_a_release_by_artist_and_title_resolves_through_its_release_group(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    w.mb.add_group(ok_computer())
+    share_flac(w, "u")
+
+    [result] = await w.flow.request([OK_COMPUTER])
+
+    assert isinstance(result, NeedsChoice)
+    assert result.release.id == US
+    assert w.mb.searches == [("release", SearchMode.EXACT)]
+    assert w.slskd.searches == ["Radiohead OK Computer"]
+
+
+async def test_a_candidate_may_fit_any_edition_of_the_release_group(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    jp = ok_computer(JP, tracks=(*TRACKS, ("Lucky", 259)))
+    w.mb.add_group(ok_computer(), jp)
+    share_flac(w, "u", tracks=(*TRACKS, ("Lucky", 259)))
+
+    [result] = await w.flow.request([OK_COMPUTER])
+
+    assert isinstance(result, NeedsChoice)
+    assert result.choices[0].candidate.release.id == JP
+
+
+async def test_release_groups_tied_at_the_top_score_are_a_release_group_choice(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    w.mb.add_group(ok_computer())
+    reissue = replace(ok_computer(JP), release_group_id=OTHER_GROUP, date="2017-06-23")
+    w.mb.add_group(reissue)
+    share_flac(w, "u")
+
+    [result] = await w.flow.request([OK_COMPUTER])
+
+    assert isinstance(result, NeedsReleaseGroupChoice)
+    assert [c.release_group.id for c in result.choices] == [
+        ok_computer().release_group_id,
+        OTHER_GROUP,
+    ]
+    assert w.slskd.searches == [], "nothing is searched on Soulseek before the choice"
+
+    chosen = await w.flow.choose(result.choices[0].choice_id)
+
+    assert isinstance(chosen, NeedsChoice)
+    assert chosen.release.id == US
+    assert isinstance(await w.flow.choose(result.choices[1].choice_id), ChoiceExpired)
+
+
+async def test_a_lower_scored_release_group_is_not_offered(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    w.mb.add_group(ok_computer())
+    w.mb.add_group(replace(ok_computer(JP), release_group_id=OTHER_GROUP), score=80)
+    share_flac(w, "u")
+
+    [result] = await w.flow.request([OK_COMPUTER])
+
+    assert isinstance(result, NeedsChoice)
+
+
+async def test_an_empty_search_retries_unquoted_then_dismax(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    w.mb.add_group(ok_computer(), found_by=SearchMode.DISMAX)
+    share_flac(w, "u")
+
+    [result] = await w.flow.request([OK_COMPUTER])
+
+    assert isinstance(result, NeedsChoice)
+    assert w.mb.searches == [
+        ("release", SearchMode.EXACT),
+        ("release", SearchMode.UNQUOTED),
+        ("release", SearchMode.DISMAX),
+    ]
+
+
+async def test_browsing_the_artists_release_groups_comes_after_every_search(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    w.mb.add_group(ok_computer(), found_by=None)
+    share_flac(w, "u")
+
+    [result] = await w.flow.request([OK_COMPUTER])
+
+    assert isinstance(result, NeedsChoice)
+    assert len(w.mb.searches) == 3
+    assert w.mb.browsed_artists == ["artist-Radiohead"]
+
+
+async def test_a_release_missing_after_every_retry_is_flagged_and_nothing_downloads(
+    tmp_path: Path,
+):
+    w = free_text_world(tmp_path)
+    w.mb.add_group(replace(ok_computer(), title="Kid A", release_group_id=OTHER_GROUP))
+    share_flac(w, "u")
+
+    [result] = await w.flow.request([OK_COMPUTER])
+
+    assert isinstance(result, Flagged)
+    assert result.flag == "missing-release"
+    assert "Radiohead" in result.input
+    assert "web" in result.hint
+    assert [mode for _, mode in w.mb.searches] == list(SearchMode)
+    assert w.mb.browsed_artists == ["artist-Radiohead"]
+    assert w.slskd.searches == []
+
+
+async def test_a_free_text_query_is_searched(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    w.mb.add_group(ok_computer())
+    share_flac(w, "u")
+
+    [result] = await w.flow.request([RequestItem(query="radiohead - ok computer (1997)")])
+
+    assert isinstance(result, NeedsChoice)
+    assert result.release.id == US
+
+
+async def test_an_item_naming_no_release_track_or_query_is_not_found(tmp_path: Path):
+    w = free_text_world(tmp_path)
+
+    [result] = await w.flow.request([RequestItem(artist="Radiohead")])
+
+    assert isinstance(result, NotFoundItem)
+    assert w.mb.searches == []
+
+
+# --- Single Tracks -----------------------------------------------------------------
+
+
+PARANOID = RequestItem(artist="Radiohead", track="Paranoid Android")
+
+
+async def test_a_single_track_is_searched_by_its_own_title_first(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    w.mb.add_group(ok_computer())
+    share_flac(w, "u")
+
+    [result] = await w.flow.request([PARANOID])
+
+    assert isinstance(result, NeedsChoice)
+    assert result.track is not None
+    assert result.track.title == "Paranoid Android"
+    assert w.mb.searches == [("recording", SearchMode.EXACT)]
+    assert w.slskd.searches == ["Radiohead Paranoid Android"]
+
+
+async def test_a_single_track_falls_back_to_the_album_query(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    w.mb.add_group(ok_computer())
+    # The uploader's file names don't carry the Track title the search looks for.
+    renamed = [(f"Track {i + 1}", length) for i, (_, length) in enumerate(TRACKS)]
+    w.slskd.share("u", folder_of(*renamed, folder="@@u\\Radiohead\\OK Computer (1997)"))
+
+    [result] = await w.flow.request([PARANOID])
+
+    assert isinstance(result, NeedsChoice)
+    assert w.slskd.searches == ["Radiohead Paranoid Android", "Radiohead OK Computer"]
+
+
+async def test_only_the_single_tracks_file_is_queued_and_it_files_into_its_release(
+    tmp_path: Path,
+):
+    w = free_text_world(tmp_path, auto_download=True)
+    w.mb.add_group(ok_computer())
+    share_flac(w, "u")
+
+    [result] = await w.flow.request([PARANOID])
+
+    assert isinstance(result, Queued)
+    assert result.download.track is not None
+    [(batch, call)] = w.slskd.queued.items()
+    assert [f.basename for f in call.files] == ["02 - Paranoid Android.flac"]
+
+    w.slskd.complete(batch)
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "filed"
+    [to_file] = w.filer.calls
+    assert to_file.track is not None and to_file.track.title == "Paranoid Android"
+    assert [p.relative_to(w.filer.library).as_posix() for p in report.library_paths] == [
+        "Unsorted/Radiohead/OK Computer/02 Paranoid Android.flac"
+    ]
+
+
+async def test_a_single_track_nobody_shares_is_unavailable(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    w.mb.add_group(ok_computer())
+
+    [result] = await w.flow.request([PARANOID])
+
+    assert isinstance(result, Unavailable)
+    assert result.track is not None
+
+
+async def test_a_single_track_missing_from_musicbrainz_is_flagged(tmp_path: Path):
+    w = free_text_world(tmp_path)
+
+    [result] = await w.flow.request([PARANOID])
+
+    assert isinstance(result, Flagged)
+    assert [kind for kind, _ in w.mb.searches] == ["recording"] * 3
+
+
+async def test_twenty_items_each_get_a_result(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    w.mb.add_group(ok_computer())
+    share_flac(w, "u")
+
+    results = await w.flow.request([OK_COMPUTER] * 20)
+
+    assert len(results) == 20
+    assert all(isinstance(r, NeedsChoice) for r in results)

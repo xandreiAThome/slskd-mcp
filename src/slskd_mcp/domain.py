@@ -394,6 +394,9 @@ class Download:
     arrived: tuple[TransferStatus, ...] = ()
     """Files that succeeded in an earlier batch of this Download; `batch_id` is the latest,
     holding only the files that were retried."""
+    track: Track | None = None
+    """Set for a single Track: only its file was queued, and it files into its Release's
+    folder."""
 
 
 # --- Library -------------------------------------------------------------------

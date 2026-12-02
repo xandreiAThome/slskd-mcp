@@ -254,5 +254,12 @@ def _near_miss(judged: Sequence[_Judged]) -> NearMiss | None:
     return NearMiss(j.folder.user.username, j.folder.folder, reason)
 
 
+def track_file(candidate: Candidate, track: Track) -> SharedFile:
+    """The file in a complete Candidate that holds `track` of the Candidate's Release, paired
+    the way completeness pairs files with Tracks."""
+    audio = sorted((f for f in candidate.files if is_audio(f)), key=lambda f: _natural(f.filename))
+    return audio[candidate.release.tracks.index(track)]
+
+
 def _natural(text: str) -> list[int | str]:
     return [int(part) if part.isdigit() else part.lower() for part in re.split(r"(\d+)", text)]

@@ -45,7 +45,8 @@ class FakeFiler:
         if self._weak:
             return WeakMatch(folder, self._weak)
         release_folder = self.library / to_file.top_genre / release.artist / release.title
-        names = [f"{t.position:02d} {t.title}.flac" for t in release.tracks]
+        tracks = (to_file.track,) if to_file.track else release.tracks
+        names = [f"{t.position:02d} {t.title}.flac" for t in tracks]
         files = tuple(
             FiledFile(release_folder / name, "FLAC", self.bit_depth, 44100) for name in names
         )

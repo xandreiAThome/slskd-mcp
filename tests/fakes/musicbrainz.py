@@ -1,19 +1,141 @@
-"""In-memory MusicBrainz: Releases grouped into Release groups."""
+"""In-memory MusicBrainz: Releases grouped into Release groups, found by search or browse."""
 
 from __future__ import annotations
 
-from slskd_mcp.domain import Release
+import re
+from dataclasses import dataclass
+
+from slskd_mcp.domain import (
+    ArtistSummary,
+    RecordingSummary,
+    Release,
+    ReleaseGroupSummary,
+    SearchMode,
+    SearchTerms,
+)
+
+_STRICTNESS = list(SearchMode)
+
+
+@dataclass
+class _Group:
+    summary: ReleaseGroupSummary
+    found_by: SearchMode | None
+    """The strictest search that finds it; None when only browsing the artist does."""
 
 
 class FakeMusicBrainz:
     def __init__(self) -> None:
         self.releases: dict[str, Release] = {}
+        self.groups: dict[str, _Group] = {}
         self.lookups: list[str] = []
+        self.searches: list[tuple[str, SearchMode]] = []
+        """(`release` or `recording`, mode) of each search, in order."""
+        self.browsed_artists: list[str] = []
+
+    # --- Scenario setup -------------------------------------------------------------
 
     def add(self, *releases: Release) -> None:
+        """Releases that can be looked up by MBID only."""
         for r in releases:
             self.releases[r.id] = r
+
+    def add_group(
+        self,
+        *releases: Release,
+        found_by: SearchMode | None = SearchMode.EXACT,
+        score: int = 100,
+    ) -> ReleaseGroupSummary:
+        """An official album Release group with these editions, found by search from
+        `found_by` on, and always by browsing its artist."""
+        self.add(*releases)
+        first = releases[0]
+        summary = ReleaseGroupSummary(
+            id=first.release_group_id,
+            title=first.title,
+            artist=first.artist,
+            first_release_date=min((r.date for r in releases if r.date), default=None),
+            score=score,
+        )
+        self.groups[summary.id] = _Group(summary, found_by)
+        return summary
+
+    # --- The MusicBrainz interface ---------------------------------------------------
 
     async def lookup_release(self, mbid: str) -> Release | None:
         self.lookups.append(mbid)
         return self.releases.get(mbid)
+
+    async def release_group_releases(self, release_group_id: str) -> tuple[Release, ...]:
+        return tuple(r for r in self.releases.values() if r.release_group_id == release_group_id)
+
+    async def search_releases(
+        self, terms: SearchTerms, mode: SearchMode
+    ) -> list[ReleaseGroupSummary]:
+        self.searches.append(("release", mode))
+        return [
+            g.summary
+            for g in self._searchable(mode)
+            if _matches(terms, g.summary.artist, g.summary.title)
+        ]
+
+    async def search_recordings(
+        self, terms: SearchTerms, mode: SearchMode
+    ) -> list[RecordingSummary]:
+        self.searches.append(("recording", mode))
+        found: dict[str, RecordingSummary] = {}
+        for g in self._searchable(mode):
+            if terms.release and not _same(terms.release, g.summary.title):
+                continue
+            for release in self.releases.values():
+                if release.release_group_id != g.summary.id:
+                    continue
+                for t in release.tracks:
+                    if not _matches(
+                        SearchTerms(artist=terms.artist, release=terms.track),
+                        release.artist,
+                        t.title,
+                    ):
+                        continue
+                    seen = found.get(t.recording_id)
+                    groups = seen.release_groups if seen else ()
+                    if g.summary not in groups:
+                        groups = (*groups, g.summary)
+                    found[t.recording_id] = RecordingSummary(
+                        t.recording_id, t.title, release.artist, g.summary.score, groups
+                    )
+        return list(found.values())
+
+    async def search_artists(self, name: str) -> list[ArtistSummary]:
+        names = {g.summary.artist for g in self.groups.values() if _same(name, g.summary.artist)}
+        return [ArtistSummary(f"artist-{n}", n, 100) for n in sorted(names)]
+
+    async def artist_release_groups(self, artist_id: str) -> list[ReleaseGroupSummary]:
+        self.browsed_artists.append(artist_id)
+        return [
+            g.summary for g in self.groups.values() if f"artist-{g.summary.artist}" == artist_id
+        ]
+
+    def _searchable(self, mode: SearchMode) -> list[_Group]:
+        return [
+            g
+            for g in self.groups.values()
+            if g.found_by is not None and _STRICTNESS.index(g.found_by) <= _STRICTNESS.index(mode)
+        ]
+
+
+def _norm(text: str) -> str:
+    return " ".join(re.sub(r"[^\w\s]", " ", text.casefold()).split())
+
+
+def _same(a: str, b: str) -> bool:
+    return _norm(a) == _norm(b)
+
+
+def _matches(terms: SearchTerms, artist: str, title: str) -> bool:
+    if terms.query:
+        q = _norm(terms.query)
+        return _norm(title) in q and (_norm(artist) in q or not terms.artist)
+    if terms.artist and not _same(terms.artist, artist):
+        return False
+    return bool(terms.release) and _same(terms.release or "", title)

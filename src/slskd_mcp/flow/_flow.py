@@ -17,12 +17,21 @@ from slskd_mcp.domain import (
     RankingPrefs,
     Release,
     ReleaseGroup,
+    ReleaseGroupSummary,
     SharedFile,
+    Track,
     TransferStatus,
     remote_basename,
 )
 from slskd_mcp.errors import AuthRejected, FilingFailed, NotFound, ServiceUnavailable
 from slskd_mcp.filing import Filed, ToFile, WeakMatch
+from slskd_mcp.flow._resolve import (
+    Wanted,
+    editions,
+    find_release_groups,
+    find_track,
+    track_on,
+)
 from slskd_mcp.flow._results import (
     UNDERWAY,
     CandidateChoice,
@@ -32,19 +41,22 @@ from slskd_mcp.flow._results import (
     DownloadState,
     FileFailure,
     FilingNote,
+    Flagged,
     FlagKind,
     ItemError,
     ItemResult,
     NeedsChoice,
+    NeedsReleaseGroupChoice,
     NotFoundItem,
     Queued,
     QueueFailed,
+    ReleaseGroupChoice,
     RequestItem,
     Unavailable,
 )
 from slskd_mcp.flow._services import Services
 from slskd_mcp.ids import new_id
-from slskd_mcp.ranking import rank, unaccepted_tier
+from slskd_mcp.ranking import rank, track_file, unaccepted_tier
 
 PLACEHOLDER_TOP_GENRE = "Unsorted"
 """Every Download's Top-level genre until genres are decided (#45); see docs/spec/filing.md."""
@@ -62,6 +74,12 @@ _RELEASE_URL = re.compile(
 _UNSAFE_PATH_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 
+MISSING_HINT = (
+    "No Discogs check ran. Search the web for it: if it exists, it can be added to "
+    "MusicBrainz and requested again."
+)
+
+
 @dataclass(frozen=True)
 class _Requeued:
     """The failed files are queued again; `download` now follows the new batch."""
@@ -75,10 +93,23 @@ class _UploaderUnreachable:
 
 
 @dataclass(frozen=True)
+class _QueueCandidate:
+    candidate: Candidate
+    track: Track | None
+
+
+@dataclass(frozen=True)
+class _ContinueWithGroup:
+    release_group: ReleaseGroupSummary
+    wanted: Wanted
+    auto: bool
+
+
+@dataclass(frozen=True)
 class _PendingChoice:
     offer_id: str
     """Choices offered together; choosing one withdraws the rest."""
-    candidate: Candidate
+    then: _QueueCandidate | _ContinueWithGroup
     expires_at: float
 
 
@@ -113,31 +144,83 @@ class Flow:
             try:
                 results.append(await self._request_one(s, item, auto))
             except (ServiceUnavailable, AuthRejected) as e:
-                results.append(ItemError(item.mbid, e.service, str(e)))
+                results.append(ItemError(item.describe(), e.service, str(e)))
         return results
 
     async def _request_one(self, s: Services, item: RequestItem, auto: bool) -> ItemResult:
+        if item.mbid:
+            return await self._request_by_mbid(s, item.mbid, auto)
+        wanted = Wanted(item.describe(), item.terms)
+        if not (item.release or item.track or item.query):
+            return NotFoundItem(wanted.input, "name a release, a track or a free-text query")
+
         # 1. Resolve
-        mbid = _parse_release_id(item.mbid)
+        if item.track:
+            groups, wanted = await find_track(s.musicbrainz, wanted)
+        else:
+            groups = await find_release_groups(s.musicbrainz, wanted)
+        if not groups:
+            # Saving it as a Flag, and the Discogs check, come later.
+            return Flagged(
+                wanted.input,
+                "MusicBrainz has no official album matching this, after exact, unquoted and "
+                "dismax searches and a look through the artist's Release groups",
+                MISSING_HINT,
+            )
+        if len(groups) > 1:
+            return NeedsReleaseGroupChoice(
+                wanted.input,
+                f"Which of these did you mean by {wanted.input}?",
+                self._offer_groups(s, groups, wanted, auto),
+            )
+        return await self._with_release_group(s, groups[0], wanted, auto)
+
+    async def _request_by_mbid(self, s: Services, text: str, auto: bool) -> ItemResult:
+        mbid = _parse_release_id(text)
         if mbid is None:
-            return NotFoundItem(item.mbid, "not a MusicBrainz Release ID or release URL")
+            return NotFoundItem(text, "not a MusicBrainz Release ID or release URL")
         release = await s.musicbrainz.lookup_release(mbid)
         if release is None:
-            return NotFoundItem(item.mbid, "MusicBrainz has no Release with this ID")
+            return NotFoundItem(text, "MusicBrainz has no Release with this ID")
         # A Release MBID names an edition, so it must match exactly: no other edition is
         # ranked, and the Release group's editions aren't browsed.
         group = ReleaseGroup(release.release_group_id, release.title, release.artist, (release,))
+        return await self._find_on_soulseek(s, group, release, None, auto, exact_edition=True)
 
+    async def _with_release_group(
+        self, s: Services, summary: ReleaseGroupSummary, wanted: Wanted, auto: bool
+    ) -> ItemResult:
+        found = await editions(s.musicbrainz, summary, wanted)
+        if found is None:
+            what = "with this Track " if wanted.terms.track else ""
+            return NotFoundItem(
+                wanted.input,
+                f"MusicBrainz lists no Release {what}in {summary.artist} - {summary.title}",
+            )
+        return await self._find_on_soulseek(
+            s, found.group, found.target, found.track, auto, exact_edition=False
+        )
+
+    async def _find_on_soulseek(
+        self,
+        s: Services,
+        group: ReleaseGroup,
+        release: Release,
+        track: Track | None,
+        auto: bool,
+        *,
+        exact_edition: bool,
+    ) -> ItemResult:
         # 4. Search and 5. Rank
         prefs = RankingPrefs(
             quality=s.config.download.quality,
             duration_tolerance_s=s.config.download.duration_tolerance,
-            exact_edition=True,
+            exact_edition=exact_edition,
         )
         searched: list[str] = []
         candidates: tuple[Candidate, ...] = ()
         near_miss = None
-        for text in _search_texts(release):
+        for text in _search_texts(release, track):
             searched.append(text)
             responses = await s.slskd.search(text)
             ranking = await rank(group, release.id, responses, prefs, s.slskd.list_folder)
@@ -146,24 +229,42 @@ class Flow:
             if candidates:
                 break
         if not candidates:
-            return Unavailable(release, near_miss, tuple(searched))
+            return Unavailable(release, near_miss, tuple(searched), track)
 
         # 6. Confirm, or queue the top Candidate
         if auto:
-            return await self._queue(s, candidates[0])
+            return await self._queue(s, candidates[0], track)
         shortlist = candidates[: s.config.download.shortlist_size]
-        return NeedsChoice(release, _question(release), self._offer(s, shortlist))
+        held = self._hold(s, [_QueueCandidate(c, track) for c in shortlist])
+        choices = tuple(
+            CandidateChoice(choice_id, c, recommended=i == 0)
+            for i, (choice_id, c) in enumerate(zip(held, shortlist, strict=True))
+        )
+        return NeedsChoice(release, _question(release, track), choices, track)
 
-    def _offer(self, s: Services, candidates: Sequence[Candidate]) -> tuple[CandidateChoice, ...]:
+    def _offer_groups(
+        self,
+        s: Services,
+        groups: Sequence[ReleaseGroupSummary],
+        wanted: Wanted,
+        auto: bool,
+    ) -> tuple[ReleaseGroupChoice, ...]:
+        held = self._hold(s, [_ContinueWithGroup(g, wanted, auto) for g in groups])
+        return tuple(ReleaseGroupChoice(c, g) for c, g in zip(held, groups, strict=True))
+
+    def _hold(
+        self, s: Services, options: Sequence[_QueueCandidate | _ContinueWithGroup]
+    ) -> list[str]:
+        """Keep `options` as one set of choices; return the choice ID of each."""
         self._drop_expired(s)
         offer_id = new_id("c")
         expires_at = s.clock.monotonic() + CHOICE_TTL
-        offered: list[CandidateChoice] = []
-        for i, candidate in enumerate(candidates):
+        choice_ids: list[str] = []
+        for option in options:
             choice_id = new_id("c")
-            self._choices[choice_id] = _PendingChoice(offer_id, candidate, expires_at)
-            offered.append(CandidateChoice(choice_id, candidate, recommended=i == 0))
-        return tuple(offered)
+            self._choices[choice_id] = _PendingChoice(offer_id, option, expires_at)
+            choice_ids.append(choice_id)
+        return choice_ids
 
     def _drop_expired(self, s: Services) -> None:
         now = s.clock.monotonic()
@@ -180,14 +281,26 @@ class Flow:
             return ChoiceExpired(choice_id)
         for sibling in [c for c, p in self._choices.items() if p.offer_id == pending.offer_id]:
             del self._choices[sibling]
-        return await self._queue(s, pending.candidate)
+        match pending.then:
+            case _QueueCandidate(candidate, track):
+                return await self._queue(s, candidate, track)
+            case _ContinueWithGroup(group, wanted, auto):
+                return await self._with_release_group(s, group, wanted, auto)
 
     # --- 7. Queue ------------------------------------------------------------------
 
-    async def _queue(self, s: Services, candidate: Candidate) -> Queued | QueueFailed:
+    async def _queue(
+        self, s: Services, candidate: Candidate, track: Track | None = None
+    ) -> Queued | QueueFailed:
         release = candidate.release
         subfolder = self._staging_subfolder(s, release)
-        batch = await _queue_files(s, candidate, candidate.files, subfolder)
+        if track is not None:
+            # The folder fits the Release; only the one file is downloaded from it.
+            track = track_on(release, track)
+            files: Sequence[SharedFile] = (track_file(candidate, track),)
+        else:
+            files = candidate.files
+        batch = await _queue_files(s, candidate, files, subfolder)
         if isinstance(batch, QueueFailed):
             return batch
         download = Download(
@@ -199,6 +312,7 @@ class Flow:
             enqueue_failures=batch.failures,
             queued_at=s.clock.now(),
             top_genre=PLACEHOLDER_TOP_GENRE,
+            track=track,
         )
         s.store.save_download(download)
         return Queued(download)
@@ -366,7 +480,13 @@ class Flow:
     async def _file_unlocked(self, s: Services, d: Download, folder: Path) -> DownloadReport:
         try:
             outcome = await s.filer.file(
-                ToFile(release=d.release, folder=folder, top_genre=d.top_genre, genres=d.genres)
+                ToFile(
+                    release=d.release,
+                    folder=folder,
+                    top_genre=d.top_genre,
+                    genres=d.genres,
+                    track=d.track,
+                )
             )
         except FilingFailed as e:
             if not e.leftovers:
@@ -519,8 +639,10 @@ def _parse_release_id(text: str) -> str | None:
     return None
 
 
-def _search_texts(release: Release) -> list[str]:
-    texts = [_plain(f"{release.artist} {release.title}")]
+def _search_texts(release: Release, track: Track | None = None) -> list[str]:
+    """A single Track is searched by its own title first, then like its Release."""
+    texts = [_plain(f"{release.artist} {track.title}")] if track else []
+    texts.append(_plain(f"{release.artist} {release.title}"))
     if release.year:
         texts.append(_plain(f"{release.title} {release.year}"))
     return texts
@@ -531,7 +653,12 @@ def _plain(text: str) -> str:
     return " ".join(re.sub(r"[^\w\s]", " ", text).split())
 
 
-def _question(release: Release) -> str:
+def _question(release: Release, track: Track | None = None) -> str:
+    if track is not None:
+        return (
+            f"Which Soulseek folder should {track.title} be downloaded from "
+            f"(it files into {release.display_name})?"
+        )
     return f"Which Soulseek folder should be downloaded for {release.display_name}?"
 
 

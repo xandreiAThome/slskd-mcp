@@ -8,7 +8,19 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from slskd_mcp.config import Config
-from slskd_mcp.domain import Clock, QueuedBatch, Release, SharedFile, TransferStatus, UserResponse
+from slskd_mcp.domain import (
+    ArtistSummary,
+    Clock,
+    QueuedBatch,
+    RecordingSummary,
+    Release,
+    ReleaseGroupSummary,
+    SearchMode,
+    SearchTerms,
+    SharedFile,
+    TransferStatus,
+    UserResponse,
+)
 from slskd_mcp.filing import Filed, ToFile, WeakMatch
 from slskd_mcp.state import Store
 
@@ -24,6 +36,15 @@ class SlskdPort(Protocol):
 
 class MusicBrainzPort(Protocol):
     async def lookup_release(self, mbid: str) -> Release | None: ...
+    async def release_group_releases(self, release_group_id: str) -> tuple[Release, ...]: ...
+    async def search_releases(
+        self, terms: SearchTerms, mode: SearchMode
+    ) -> list[ReleaseGroupSummary]: ...
+    async def search_recordings(
+        self, terms: SearchTerms, mode: SearchMode
+    ) -> list[RecordingSummary]: ...
+    async def search_artists(self, name: str) -> list[ArtistSummary]: ...
+    async def artist_release_groups(self, artist_id: str) -> list[ReleaseGroupSummary]: ...
 
 
 class FilerPort(Protocol):

@@ -6,13 +6,49 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from slskd_mcp.domain import Candidate, Download, NearMiss, Release
+from slskd_mcp.domain import (
+    Candidate,
+    Download,
+    NearMiss,
+    Release,
+    ReleaseGroupSummary,
+    SearchTerms,
+    Track,
+)
 
 
 @dataclass(frozen=True)
 class RequestItem:
-    mbid: str
+    """One wanted Release or Track: by `mbid`, by fields, or by free-text `query`."""
+
+    mbid: str | None = None
     """A MusicBrainz Release ID, or a musicbrainz.org/release/… URL."""
+    artist: str | None = None
+    release: str | None = None
+    track: str | None = None
+    """Set for a single Track."""
+    query: str | None = None
+    """Free text the model couldn't split into fields; goes to MusicBrainz search as is."""
+
+    @property
+    def terms(self) -> SearchTerms:
+        return SearchTerms(self.artist, self.release, self.track, self.query)
+
+    def describe(self) -> str:
+        """The item as the user would recognise it, for results that have no Release."""
+        if self.mbid:
+            return self.mbid
+        named = [
+            f"{label}: {value}"
+            for label, value in (
+                ("artist", self.artist),
+                ("release", self.release),
+                ("track", self.track),
+                ("query", self.query),
+            )
+            if value
+        ]
+        return ", ".join(named) or "(empty item)"
 
 
 @dataclass(frozen=True)
@@ -27,8 +63,40 @@ class NeedsChoice:
     release: Release
     question: str
     choices: tuple[CandidateChoice, ...]
+    track: Track | None = None
+    """Set for a single Track: only its file is downloaded from the chosen folder."""
     status: Literal["needs_choice"] = "needs_choice"
     kind: Literal["candidate"] = "candidate"
+
+
+@dataclass(frozen=True)
+class ReleaseGroupChoice:
+    choice_id: str
+    release_group: ReleaseGroupSummary
+
+
+@dataclass(frozen=True)
+class NeedsReleaseGroupChoice:
+    """More than one Release group fits a request by fields or free text equally well."""
+
+    input: str
+    question: str
+    choices: tuple[ReleaseGroupChoice, ...]
+    status: Literal["needs_choice"] = "needs_choice"
+    kind: Literal["release_group"] = "release_group"
+
+
+@dataclass(frozen=True)
+class Flagged:
+    """MusicBrainz has no such Release, even after the looser searches. Nothing downloads.
+
+    Interim: reported, not saved, until Flags are kept in state.db."""
+
+    input: str
+    reason: str
+    hint: str
+    flag: Literal["missing-release"] = "missing-release"
+    status: Literal["flagged"] = "flagged"
 
 
 @dataclass(frozen=True)
@@ -42,6 +110,7 @@ class Unavailable:
     release: Release
     near_miss: NearMiss | None
     searched: tuple[str, ...]
+    track: Track | None = None
     status: Literal["unavailable"] = "unavailable"
 
 
@@ -66,7 +135,16 @@ class QueueFailed:
     status: Literal["queue_failed"] = "queue_failed"
 
 
-ItemResult = NeedsChoice | Queued | QueueFailed | Unavailable | NotFoundItem | ItemError
+ItemResult = (
+    NeedsChoice
+    | NeedsReleaseGroupChoice
+    | Queued
+    | QueueFailed
+    | Unavailable
+    | Flagged
+    | NotFoundItem
+    | ItemError
+)
 
 
 @dataclass(frozen=True)
@@ -75,7 +153,8 @@ class ChoiceExpired:
     status: Literal["expired"] = "expired"
 
 
-ChooseOutcome = Queued | ChoiceExpired | QueueFailed
+ChooseOutcome = ItemResult | ChoiceExpired
+"""A Candidate choice queues; a Release group choice continues the request from there."""
 
 
 @dataclass(frozen=True)
