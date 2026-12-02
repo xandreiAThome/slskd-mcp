@@ -25,8 +25,7 @@ from tests.fakes.clock import FakeClock
 from tests.fakes.filer import FakeFiler
 from tests.fakes.musicbrainz import FakeMusicBrainz
 from tests.fakes.releases import JP, TRACKS, US, ok_computer
-from tests.fakes.slskd import FakeSlskd, folder_of
-from tests.fixtures.load import fixture
+from tests.fakes.slskd import ACCESS_DENIED, FakeSlskd, folder_of
 
 pytestmark = pytest.mark.anyio
 
@@ -498,17 +497,11 @@ async def test_succeeded_waits_for_the_files_to_reach_staging(tmp_path: Path):
     assert w.clock.sleeps, "re-checks briefly before giving up"
 
 
-def access_denied() -> str:
-    """The `exception` slskd leaves on a Succeeded transfer it could not move into Staging."""
-    _, unmoved = fixture("slskd", "batch-status-succeeded-access-denied")["transfers"]
-    return unmoved["exception"]
-
-
 async def test_a_succeeded_file_slskd_could_not_move_fails_with_slskds_reason(tmp_path: Path):
     w = world(tmp_path)
     await settled(w)
     [batch] = w.slskd.queued
-    w.slskd.succeed_unmoved(batch, "02 - Paranoid Android.flac", access_denied())
+    w.slskd.succeed_unmoved(batch, "02 - Paranoid Android.flac", ACCESS_DENIED)
 
     [report] = await w.flow.check_downloads()
     [again] = await w.flow.check_downloads()
@@ -516,7 +509,7 @@ async def test_a_succeeded_file_slskd_could_not_move_fails_with_slskds_reason(tm
     assert report.state == "failed"
     [failure] = report.failures
     assert failure.filename == "02 - Paranoid Android.flac"
-    assert access_denied() in failure.reason
+    assert ACCESS_DENIED in failure.reason
     assert report.flag is None
     assert again.state == "failed"
     assert w.filer.calls == [], "never filed"
@@ -658,13 +651,15 @@ async def test_one_failure_that_is_not_retryable_means_nothing_is_retried(tmp_pa
     assert len(w.slskd.queued) == 1
 
 
-async def test_a_file_slskd_could_not_move_is_not_kept_as_arrived_by_a_retry(tmp_path: Path):
+async def test_a_file_slskd_could_not_move_fails_the_download_unretried_beside_a_retryable_failure(
+    tmp_path: Path,
+):
     """A permissions error would fail again from any uploader, so it fails the Download
     straight away, even beside a failure that could be retried."""
     w = world(tmp_path)
     await failed_once(w, TransferPhase.ERRORED, "Remote connection closed")
     [batch] = w.slskd.queued
-    w.slskd.succeed_unmoved(batch, "01 - Airbag.flac", access_denied())
+    w.slskd.succeed_unmoved(batch, "01 - Airbag.flac", ACCESS_DENIED)
 
     [report] = await w.flow.check_downloads()
 

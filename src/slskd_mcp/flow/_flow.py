@@ -255,8 +255,6 @@ class Flow:
             for f in d.enqueue_failures
         ]
         failures += [_transfer_failure(t) for t in failed]
-        # A Succeeded file slskd couldn't move into Staging (a permissions error, say) would
-        # fail again from any uploader, so it fails the Download without a retry.
         succeeded = [*d.arrived, *(t for t in latest if t.is_succeeded)]
         unmoved = await self._missing_from_staging(s, folder, succeeded)
         failures += unmoved

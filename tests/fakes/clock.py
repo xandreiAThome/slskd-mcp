@@ -25,9 +25,9 @@ class FakeClock:
 
     def advance(self, seconds: float) -> None:
         self.t += seconds
-        for due in [d for d in self._due if d[0] <= self.t]:
-            self._due.remove(due)
-            due[1]()
+        for when, action in [(w, a) for w, a in self._due if w <= self.t]:
+            self._due.remove((when, action))
+            action()
 
     def at(self, monotonic: float, action: Callable[[], None]) -> None:
         """Run `action` once time reaches `monotonic`, as something outside would happen."""
