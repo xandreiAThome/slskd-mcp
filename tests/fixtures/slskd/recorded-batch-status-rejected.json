@@ -1,0 +1,31 @@
+{
+  "id": "0ffe35df-3e6c-45fc-8fc8-de003ef6e821",
+  "username": "uploader-3",
+  "direction": "Download",
+  "createdAt": "2026-12-02T08:10:54.868434Z",
+  "transfers": [
+    {
+      "batchId": "0ffe35df-3e6c-45fc-8fc8-de003ef6e821",
+      "id": "504dc103-cec6-44f1-8441-5feb0a4f9bf0",
+      "username": "uploader-3",
+      "direction": "Download",
+      "filename": "@@share\\Lidroot\\kessoku band\\Kessoku Band\\99. slskd-mcp verify 6 (not shared).flac",
+      "size": 1234567,
+      "state": "Completed, Rejected",
+      "requestedAt": "2026-12-02T08:10:55.0241736",
+      "startedAt": "2026-12-02T08:10:55.450049Z",
+      "endedAt": "2026-12-02T08:10:55.450049Z",
+      "bytesTransferred": 0,
+      "averageSpeed": 0,
+      "exception": "Transfer rejected: File not shared.",
+      "attempts": 1,
+      "removed": false,
+      "bytesRemaining": 1234567,
+      "elapsedTime": "00:00:00",
+      "percentComplete": 0
+    }
+  ],
+  "options": {
+    "destination": "slskd-mcp/verify-6"
+  }
+}
