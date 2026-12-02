@@ -121,7 +121,7 @@ token = ''
 Rock = ['rock']
 
 [beets]
-threaded = true
+asciify_paths = true
 """
     config = load(write(tmp_path, MINIMAL + later))
 

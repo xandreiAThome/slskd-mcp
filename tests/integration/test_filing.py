@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import shutil
 import sqlite3
@@ -15,8 +16,9 @@ import mutagen.flac
 import pytest
 from beets.util import FilesystemError
 
+from slskd_mcp.config import load
 from slskd_mcp.domain import Layout, Release, Track
-from slskd_mcp.errors import FilingFailed
+from slskd_mcp.errors import ConfigError, FilingFailed
 from slskd_mcp.filing import Filed, Filer, WeakMatch
 from tests.fakes.audio import TRACK_LENGTH_MS, stage_release
 
@@ -445,3 +447,44 @@ async def test_a_weak_match_with_a_subfolder_leaves_everything_in_staging(tmp_pa
     assert isinstance(outcome, WeakMatch)
     assert f.library_files() == []
     assert all(p.exists() for p in [*staged, extra])
+
+
+# Keys the generated config sets that a user may still change through [beets]: fetchart's
+# sources are a documented passthrough, and an import log is harmless.
+_OVERRIDABLE = {"fetchart", "import.log"}
+
+_CONFIG = """
+[slskd]
+url = 'http://slskd.lan:5030'
+api_key = 'k'
+
+[paths]
+slskd_downloads = '/music/unsorted'
+library = '/music/library'
+
+"""
+
+
+def _generated_keys(tmp_path: Path) -> list[str]:
+    Filer.create(data_dir=tmp_path / "data", library=tmp_path / "lib", layout=Layout.ARTIST_ALBUM)
+    text = (tmp_path / "data" / "beets.yaml").read_text(encoding="utf-8")
+    generated = json.loads("".join(line for line in text.splitlines() if not line.startswith("#")))
+    return [
+        *(k for k in generated if k != "import"),
+        *(f"import.{k}" for k in generated["import"]),
+    ]
+
+
+def test_every_key_the_generated_config_owns_is_refused_in_the_beets_passthrough(tmp_path: Path):
+    config_file = tmp_path / "config.toml"
+    accepted: list[str] = []
+    for key in _generated_keys(tmp_path):
+        if key in _OVERRIDABLE:
+            continue
+        table, _, name = key.rpartition(".")
+        config_file.write_text(_CONFIG + f"[beets{'.' + table if table else ''}]\n{name} = 'x'\n")
+        error = load(config_file)
+        if not (isinstance(error, ConfigError) and error.key == f"beets.{key}"):
+            accepted.append(key)
+
+    assert accepted == []

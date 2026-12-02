@@ -97,6 +97,8 @@ Rules on top of the order:
 
 CI enforces the order with `import-linter` contracts in `pyproject.toml`. The "only X imports Y" rules are about direct imports (`allow_indirect_imports`); the layer contract is transitive. Fix a broken contract by moving code, not by editing the contract.
 
+A new package joins the contracts in the same change: add it to the layer contract, and to the `source_modules` of every "only X imports Y" contract except its own. Those contracts list packages by name, so one left out may import anything.
+
 ## Seams and adapters
 
 A seam exists only where something actually varies:

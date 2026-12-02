@@ -60,7 +60,7 @@ def load(path: Path) -> Config | ConfigError:
 _BEETS_OWNED = frozenset(
     {
         "library", "directory", "statefile", "paths", "plugins", "pluginpath",
-        "per_disc_numbering", "match",
+        "per_disc_numbering", "match", "threaded", "create_backup_before_migrations",
     }
 )  # fmt: skip
 _BEETS_IMPORT_OWNED = frozenset(
