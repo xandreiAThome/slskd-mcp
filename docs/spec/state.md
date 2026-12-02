@@ -6,6 +6,8 @@ From [Saving and retrying Flags and Unavailables](https://github.com/xandreiATho
 
 - One SQLite file, `state.db`, in the data folder. Separate from `beets.db`; never in Staging or the Library.
 - SQLAlchemy 2.0 typed models; Alembic migrations applied automatically at server start.
+- **Backup before migrating:** when a migration is pending, `state.db` is first copied to `state.db.bak-<old revision>`. Only the latest backup is kept.
+- **Newer than this build:** if `state.db` is at an Alembic revision this build doesn't know (a downgrade), the server refuses to start with "state.db was written by a newer slskd-mcp (revision X); upgrade, or restore a backup". `check_setup` reports the same as a `fail`. See [`releases.md`](releases.md).
 - Staging paths are stored **relative to the Staging root**, so a changed mount or path doesn't break records.
 - **No history:** a cleared or dismissed entry is deleted.
 

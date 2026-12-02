@@ -8,6 +8,7 @@ All genre logic lives in slskd-mcp; beets' genre plugins are off.
 
 - `[genres]` in config lists the **Top-level genres**, each with the MusicBrainz genres that belong under it. A default table ships with the tool; a `[genres]` section replaces it entirely.
 - **Learned mappings:** when the user confirms a fit for a specific genre the table didn't cover (e.g. `hyperpop → Electronic`), it is saved in a learned-mappings file in the data folder (via `choose(…, remember: true)`). Config entries take precedence over learned ones. The config file is never written for this.
+- **Format version:** the learned-mappings file has a top-level `version = 1`; a missing `version` is read as 1. A `version` newer than the build knows is an error reported by `check_setup`, learned mappings are not used, and the file is never overwritten. See [`releases.md`](releases.md).
 - Matching is by normalised name: lowercase, hyphens and spaces treated the same.
 
 ## Sources, in order

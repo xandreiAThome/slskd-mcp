@@ -89,6 +89,7 @@ Electronic = ['techno', 'house', 'ambient', 'idm']
 
 - **The server always starts.** With a missing or invalid config, every tool except `check_setup` returns the shared config-error shape (file, key, problem) plus a pointer to `slskd-mcp setup`.
 - **Unknown keys are errors**, with a "did you mean" suggestion. Keys inside `[beets]` are exempt; only the denylist applies.
+- **Retired keys:** a key that a release renamed or removed stays in a table of retired keys, and the unknown-key error names what replaced it ("`x` was renamed to `y` in 0.4; update your config"). The old key is never accepted as an alias, the config is never rewritten, and entries are never pruned. See [`releases.md`](releases.md).
 - **Hot reload:** at the start of each tool call, if the file's mtime changed, reload it. An invalid edit is reported; never fall back silently to the last good config.
 
 ## MusicBrainz User-Agent

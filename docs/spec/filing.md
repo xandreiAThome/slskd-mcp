@@ -8,6 +8,7 @@ From [Tagging and filing engine: beets vs. direct API vs. Picard](https://github
 - Pinned to one minor version (`beets==2.14.*`). **Every beets import lives in the `filing` module.** A beets upgrade is a deliberate, tested change.
 - **Private instance:** slskd-mcp generates its own beets config into the data folder on every config load. It never reads or changes a beets setup the user already has.
 - `beets.db` lives in the data folder, never in the Library (SQLite over NFS/SMB is unreliable). It only knows Releases slskd-mcp filed, so it is not the duplicate index.
+- **beets version marker:** a `beets.version` file next to `beets.db` records the beets version that last opened it. When the running beets version differs, `beets.db` is first copied to `beets.db.bak-<old version>` (beets migrates its own schema, which can't be undone), then the marker is updated. Only the latest backup is kept. A release that moves the beets pin says so under its Upgrade notes ([`releases.md`](releases.md)).
 
 ### Generated config
 
