@@ -77,6 +77,8 @@ class Release:
     credit: ArtistCredit | None = None
     label: str | None = None
     catalog_number: str | None = None
+    # The type and status fields are plain `str`, not `Literal`s: MusicBrainz adds to these
+    # vocabularies, and the values only pass through to tags.
     primary_type: str | None = None
     """The Release group's type: `Album`, `Single`, `EP`…"""
     secondary_types: tuple[str, ...] = ()
