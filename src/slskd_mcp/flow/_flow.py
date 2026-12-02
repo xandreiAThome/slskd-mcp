@@ -94,6 +94,9 @@ class Flow:
         self._settled_reports: dict[str, DownloadReport] = {}
         """The final report of each Download no longer followed, for a call that overlapped
         the one that settled it. Until state.db, kept for the life of the process."""
+        self._unmoved: dict[str, tuple[FileFailure, ...]] = {}
+        """By batch ID: the Succeeded files of a settled batch found missing from Staging after
+        the brief re-check. A settled batch doesn't change, so the re-check runs once."""
 
     # --- request_release -----------------------------------------------------------
 
@@ -256,7 +259,11 @@ class Flow:
         ]
         failures += [_transfer_failure(t) for t in failed]
         succeeded = [*d.arrived, *(t for t in latest if t.is_succeeded)]
-        unmoved = await self._missing_from_staging(s, folder, succeeded)
+        unmoved = self._unmoved.get(d.batch_id)
+        if unmoved is None:
+            unmoved = tuple(await self._missing_from_staging(s, folder, succeeded))
+            if unmoved:
+                self._unmoved[d.batch_id] = unmoved
         failures += unmoved
         if (
             failed

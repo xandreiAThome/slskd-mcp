@@ -516,6 +516,23 @@ async def test_a_succeeded_file_slskd_could_not_move_fails_with_slskds_reason(tm
     assert len(w.slskd.queued) == 1, "never retried"
 
 
+async def test_a_download_failed_for_a_file_slskd_could_not_move_is_not_re_checked(
+    tmp_path: Path,
+):
+    w = world(tmp_path)
+    await settled(w)
+    [batch] = w.slskd.queued
+    w.slskd.succeed_unmoved(batch, PARANOID, ACCESS_DENIED)
+    await w.flow.check_downloads()
+    waited = len(w.clock.sleeps)
+
+    [again] = await w.flow.check_downloads()
+
+    assert again.state == "failed"
+    assert [f.filename for f in again.failures] == [PARANOID]
+    assert len(w.clock.sleeps) == waited, "the brief re-check runs once, not on every check"
+
+
 async def test_a_file_that_reaches_staging_during_the_re_check_is_filed(tmp_path: Path):
     w = world(tmp_path)
     await queued(w)
