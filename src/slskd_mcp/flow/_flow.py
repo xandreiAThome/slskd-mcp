@@ -255,9 +255,15 @@ class Flow:
             for f in d.enqueue_failures
         ]
         failures += [_transfer_failure(t) for t in failed]
+        # A Succeeded file slskd couldn't move into Staging (a permissions error, say) would
+        # fail again from any uploader, so it fails the Download without a retry.
+        succeeded = [*d.arrived, *(t for t in latest if t.is_succeeded)]
+        unmoved = await self._missing_from_staging(s, folder, succeeded)
+        failures += unmoved
         if (
             failed
             and not d.enqueue_failures
+            and not unmoved
             and all(t.is_retryable for t in failed)
             and d.retries < s.config.download.retry_failed_files
         ):
@@ -271,8 +277,6 @@ class Flow:
                     path=folder,
                     failures=tuple(failures),
                 )
-        if not failures:
-            failures = await self._missing_from_staging(s, folder, every_file)
         if failures:
             return DownloadReport(
                 d, "failed", percent=percent, speed=0.0, path=folder, failures=tuple(failures)
@@ -365,6 +369,8 @@ class Flow:
     async def _missing_from_staging(
         self, s: Services, folder: Path, transfers: Sequence[TransferStatus]
     ) -> list[FileFailure]:
+        """The Succeeded `transfers` whose file isn't in `folder`, with slskd's `exception`
+        (such as "Access to the path … is denied.") as part of the reason."""
         names = [remote_basename(t.filename) for t in transfers]
         missing = _missing(folder, names)
         for delay in STAGING_RECHECKS:
@@ -372,8 +378,10 @@ class Flow:
                 break
             await s.clock.sleep(delay)
             missing = _missing(folder, names)
+        exceptions = {remote_basename(t.filename): t.exception for t in transfers if t.exception}
+        reason = "slskd reports it done, but it's not in the Staging folder"
         return [
-            FileFailure(n, "slskd reports it done, but it's not in the Staging folder")
+            FileFailure(n, f"{reason}: {exceptions[n]}" if n in exceptions else reason)
             for n in missing
         ]
 

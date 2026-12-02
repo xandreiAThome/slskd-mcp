@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 
@@ -10,6 +11,7 @@ class FakeClock:
         self.t = 1000.0
         self.start = start or datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
         self.sleeps: list[float] = []
+        self._due: list[tuple[float, Callable[[], None]]] = []
 
     def monotonic(self) -> float:
         return self.t
@@ -19,7 +21,14 @@ class FakeClock:
 
     async def sleep(self, seconds: float) -> None:
         self.sleeps.append(seconds)
-        self.t += max(seconds, 0.0)
+        self.advance(max(seconds, 0.0))
 
     def advance(self, seconds: float) -> None:
         self.t += seconds
+        for due in [d for d in self._due if d[0] <= self.t]:
+            self._due.remove(due)
+            due[1]()
+
+    def at(self, monotonic: float, action: Callable[[], None]) -> None:
+        """Run `action` once time reaches `monotonic`, as something outside would happen."""
+        self._due.append((monotonic, action))
