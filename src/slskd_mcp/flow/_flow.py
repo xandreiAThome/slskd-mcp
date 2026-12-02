@@ -44,7 +44,7 @@ from slskd_mcp.ids import new_id
 from slskd_mcp.ranking import rank, unaccepted_tier
 
 PLACEHOLDER_TOP_GENRE = "Unsorted"
-"""Every Download's Top-level genre until genres are decided (the Genres slice)."""
+"""Every Download's Top-level genre until genres are decided (#45); see docs/spec/filing.md."""
 CHOICE_TTL = 30 * 60.0
 MAX_WAIT = 30.0
 POLL_INTERVAL = 2.0
