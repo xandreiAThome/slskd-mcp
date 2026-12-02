@@ -89,6 +89,9 @@ DownloadState = Literal["in_progress", "retrying", "filing_failed", "filed", "fl
 `filing_failed`: every file is in Staging but filing failed. It is tried again on the next
 check, unless the undo left files in the Library."""
 
+UNDERWAY: frozenset[DownloadState] = frozenset({"in_progress", "retrying"})
+"""The states of a Download whose transfers are still running; every other state is settled."""
+
 NoteKind = Literal["quality-mismatch", "path-collision", "staging-leftover"]
 FlagKind = Literal["weak-match"]
 
