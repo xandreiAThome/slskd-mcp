@@ -6,3 +6,6 @@ __pycache__/
 .import_linter_cache/
 dist/
 build/
+
+# Local development config (holds the slskd API key)
+config.dev.toml
