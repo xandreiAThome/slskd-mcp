@@ -36,9 +36,12 @@ OK_COMPUTER = "b1392450-e666-3926-a536-22c65f834433"
 NEVERMIND = "1b022e01-4da6-387b-8658-8678046e4cef"
 A_NIGHT_AT_THE_OPERA = "6b47c9a0-b9e1-3df9-a5e8-50a6ce0dbdbd"
 BACK_IN_BLACK = "d3bc1a64-7561-3787-b680-0003aa50f8f1"
+GENESIS = "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411"
 
 NO_ARTISTS: dict[str, Any] = {"count": 0, "offset": 0, "artists": []}
 """Not recorded: what an artist search that finds nobody would answer."""
+NO_RELEASES: dict[str, Any] = {"release-count": 0, "release-offset": 0, "releases": []}
+"""Not recorded: what browsing a Release group with no Releases would answer."""
 
 
 def recorded(name: str) -> Any:
@@ -240,3 +243,21 @@ async def test_same_titled_release_groups_by_one_artist_are_asked_about(tmp_path
         "Blue Album",
         "Gold Album",
     ]
+
+
+async def test_an_exact_search_offers_only_the_release_groups_that_name_the_request(
+    tmp_path: Path,
+):
+    # Four Release groups tied at 100: Génesis's "Génesis" twice, Genesis's "From Genesis to
+    # Revelation", and the one asked for. Only Genesis's "Genesis" names the request, so it
+    # is picked and browsed, not asked about.
+    _, asked = await request_asking(
+        tmp_path,
+        RequestItem(artist="Genesis", release="Genesis"),
+        {
+            "release exact": recorded("search-releases-genesis"),
+            f"browse {GENESIS} @0": NO_RELEASES,
+        },
+    )
+
+    assert asked == ["release exact", f"browse {GENESIS} @0"]

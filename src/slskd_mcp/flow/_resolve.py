@@ -75,18 +75,17 @@ async def find_release_groups(mb: MusicBrainzPort, wanted: Wanted) -> Found:
     """Search Releases, strictest first, then browse the artist's Release groups.
 
     MusicBrainz scores its best match 100 whatever it is, and a looser search nearly always
-    returns something. So only the exact fielded search is taken at its word; what any other
-    search returns must name what was asked for (`_names`), or failing that come close to it
-    (`_near`), which is asked about rather than picked."""
+    returns something. What a search returns must name what was asked for (`_names`), or
+    failing that come close to it (`_near`), which is asked about rather than picked. Only the
+    exact fielded search is taken at its word when nothing it returns names the request."""
     terms = wanted.terms
     tried: list[str] = []
     for mode in _modes(terms):
         tried.append(_SEARCH_NAMES[mode])
         groups = await mb.search_releases(terms, mode)
-        if mode is SearchMode.EXACT and not terms.query:
+        matching = [g for g in groups if _names(terms, g.artist, g.title)]
+        if not matching and mode is SearchMode.EXACT and not terms.query:
             matching = groups
-        else:
-            matching = [g for g in groups if _names(terms, g.artist, g.title)]
         if matching:
             return Found(_top(matching), wanted, tuple(tried))
         close = [g for g in groups if _near(terms.artist, terms.release, g.artist, g.title)]
