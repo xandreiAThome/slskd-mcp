@@ -1,4 +1,5 @@
-"""MusicBrainz web service client: one serialized queue at ≥ 1 s spacing, backoff on 503."""
+"""MusicBrainz web service client: one serialized queue at ≥ 1 s spacing, backoff on a 503
+or a failed connection."""
 
 from __future__ import annotations
 
@@ -223,24 +224,44 @@ class MusicBrainz:
         return []
 
     async def _get(self, path: str, params: dict[str, str]) -> httpx.Response:
+        """The response, after backing off and retrying a 503 or a failed connection."""
         params = {**params, "fmt": "json"}
         async with self._throttle.lock:
             await self._throttle.wait_turn()
-            response = await self._send(path, params)
+            reply = await self._send(path, params)
             for delay in RETRY_DELAYS:
-                if response.status_code != 503:
-                    return response
-                await self._throttle.wait_turn(extra_delay=delay)
-                response = await self._send(path, params)
-        if response.status_code == 503:
+                if isinstance(reply, httpx.Response) and reply.status_code != 503:
+                    return reply
+                await self._throttle.wait_turn(extra_delay=max(delay, _retry_after(reply)))
+                reply = await self._send(path, params)
+        if isinstance(reply, httpx.TransportError):
+            raise ServiceUnavailable(
+                "musicbrainz", f"request failed: {type(reply).__name__}"
+            ) from reply
+        if reply.status_code == 503:
             raise ServiceUnavailable("musicbrainz", "busy: still answering 503 after backing off")
-        return response
+        return reply
 
-    async def _send(self, path: str, params: dict[str, str]) -> httpx.Response:
+    async def _send(
+        self, path: str, params: dict[str, str]
+    ) -> httpx.Response | httpx.TransportError:
+        """The response, or the transport error to retry like a 503."""
         try:
             return await self._http.get(path, params=params)
+        except httpx.TransportError as e:
+            return e
         except httpx.HTTPError as e:
             raise ServiceUnavailable("musicbrainz", f"request failed: {type(e).__name__}") from e
+
+
+def _retry_after(reply: httpx.Response | httpx.TransportError) -> float:
+    """The seconds a 503's Retry-After asks for; 0 when it gives none in seconds."""
+    if not isinstance(reply, httpx.Response):
+        return 0.0
+    try:
+        return max(float(reply.headers.get("Retry-After", "")), 0.0)
+    except ValueError:
+        return 0.0
 
 
 def _raise_for_status(response: httpx.Response) -> None:

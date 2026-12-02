@@ -18,9 +18,14 @@ RG = "b1392450-e666-3926-a536-22c65f834433"
 
 
 class Server:
-    """Answers each path from a queue of (status, body) replies; records request times."""
+    """Answers each path from a queue of (status, body) replies or whole responses, or raises
+    a queued exception; records request times."""
 
-    def __init__(self, clock: FakeClock, replies: dict[str, list[tuple[int, Any]]]) -> None:
+    def __init__(
+        self,
+        clock: FakeClock,
+        replies: dict[str, list[tuple[int, Any] | httpx.Response | Exception]],
+    ) -> None:
         self.clock = clock
         self.replies = replies
         self.requests: list[tuple[float, httpx.Request]] = []
@@ -30,7 +35,12 @@ class Server:
         key = request.url.path
         if "offset" in request.url.params:
             key += f"@{request.url.params['offset']}"
-        status, body = self.replies[key].pop(0)
+        reply = self.replies[key].pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        if isinstance(reply, httpx.Response):
+            return reply
+        status, body = reply
         return httpx.Response(status, json=body)
 
     @property
@@ -209,6 +219,48 @@ async def test_a_503_that_never_clears_is_service_unavailable_not_not_found():
         await client(server, clock).lookup_release(US)
 
     assert raised.value.service == "musicbrainz"
+
+
+async def test_a_connection_error_backs_off_and_retries_like_a_503():
+    clock = FakeClock()
+    body = fixture("musicbrainz", "release-ok-computer-us")
+    refused = httpx.ConnectError("connection refused")
+    server = Server(clock, {f"/ws/2/release/{US}": [refused, refused, (200, body)]})
+
+    release = await client(server, clock).lookup_release(US)
+
+    assert release is not None
+    first_gap, second_gap = (b - a for a, b in zip(server.times, server.times[1:], strict=False))
+    assert first_gap > 1.0
+    assert second_gap > first_gap
+
+
+async def test_a_connection_error_that_never_clears_is_service_unavailable():
+    clock = FakeClock()
+    server = Server(clock, {f"/ws/2/release/{US}": [httpx.ConnectError("refused")] * 20})
+
+    with pytest.raises(ServiceUnavailable) as raised:
+        await client(server, clock).lookup_release(US)
+
+    assert raised.value.service == "musicbrainz"
+    assert "ConnectError" in str(raised.value)
+
+
+def busy_for(seconds: int) -> httpx.Response:
+    return httpx.Response(
+        503, headers={"Retry-After": str(seconds)}, json=fixture("musicbrainz", "busy")
+    )
+
+
+async def test_a_503_waits_at_least_as_long_as_retry_after_asks():
+    clock = FakeClock()
+    body = fixture("musicbrainz", "release-ok-computer-us")
+    server = Server(clock, {f"/ws/2/release/{US}": [busy_for(30), (200, body)]})
+
+    await client(server, clock).lookup_release(US)
+
+    [gap] = (b - a for a, b in zip(server.times, server.times[1:], strict=False))
+    assert gap >= 30
 
 
 async def test_user_agent_names_the_project_and_appends_the_contact():
