@@ -8,6 +8,7 @@ import os
 import shutil
 import sqlite3
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 import beets.util
@@ -17,7 +18,7 @@ import pytest
 from beets.util import FilesystemError
 
 from slskd_mcp.config import load
-from slskd_mcp.domain import Layout, Release, Track
+from slskd_mcp.domain import ArtistCredit, CreditedArtist, Layout, Release, Track
 from slskd_mcp.errors import ConfigError, FilingFailed
 from slskd_mcp.filing import Filed, Filer, ToFile, WeakMatch
 from tests.fakes.audio import TRACK_LENGTH_MS, stage_release
@@ -207,6 +208,62 @@ async def test_filed_files_carry_the_releases_tags_and_our_genres(tmp_path: Path
     assert tags["genre"] == ["art rock"], "the uploader's genre is replaced"
     assert outcome.files[0].format == "FLAC"
     assert outcome.files[0].bit_depth == 16
+
+
+RADIOHEAD = CreditedArtist("a74b1b7f-71a5-4011-9441-d0b5e4122711", "Radiohead", "Radiohead")
+GUEST = CreditedArtist("0a8e1e8f-0000-4000-8000-000000000001", "The Guest", "Guest, The")
+
+
+def ok_computer_with_tag_fields() -> Release:
+    """OK Computer as a full lookup returns it, with a guest on the second Track."""
+    release = ok_computer()
+    featured = ArtistCredit((replace(RADIOHEAD, joinphrase=" feat. "), GUEST))
+    tracks = tuple(
+        replace(
+            t,
+            credit=featured if i == 1 else ArtistCredit((RADIOHEAD,)),
+            media="CD",
+        )
+        for i, t in enumerate(release.tracks)
+    )
+    return replace(
+        release,
+        tracks=tracks,
+        credit=ArtistCredit((replace(RADIOHEAD, sort_name="Radiohead, The"),)),
+        label="Parlophone",
+        catalog_number="NODATA 02",
+        primary_type="Album",
+        secondary_types=("Live",),
+        status="Official",
+        barcode="724385522925",
+        script="Latn",
+        language="eng",
+    )
+
+
+async def test_filed_files_carry_label_catalogue_number_artist_ids_sort_names_and_type(
+    tmp_path: Path,
+):
+    f = Folders(tmp_path)
+    release = ok_computer_with_tag_fields()
+    stage_release(f.staged, release)
+
+    outcome = await file(f.filer(), release, f.staged)
+
+    assert isinstance(outcome, Filed)
+    first, second = (mediafile.MediaFile(p) for p in outcome.paths[:2])
+    assert (first.label, first.catalognum) == ("Parlophone", "NODATA 02")
+    assert first.mb_albumartistid == RADIOHEAD.artist_id
+    assert first.mb_artistid == RADIOHEAD.artist_id
+    assert first.albumartist_sort == "Radiohead, The"
+    assert first.artist_sort == "Radiohead"
+    assert (first.albumtype, first.albumtypes) == ("album", ["album", "live"])
+    assert (first.albumstatus, first.media, first.barcode) == ("Official", "CD", "724385522925")
+    assert (first.script, first.language) == ("Latn", "eng")
+    assert second.artist == "Radiohead feat. The Guest"
+    assert second.artist_sort == "Radiohead feat. Guest, The"
+    assert second.mb_artistids == [RADIOHEAD.artist_id, GUEST.artist_id]
+    assert second.albumartist == "Radiohead"
 
 
 @pytest.mark.parametrize(
