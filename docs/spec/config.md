@@ -77,7 +77,7 @@ Electronic = ['techno', 'house', 'ambient', 'idm']
 
 - `paths.slskd_downloads` is slskd's downloads directory **as seen from the MCP host**. No slskd-side path is ever configured.
 - The Staging folder is `slskd_downloads/staging_subdir`. Each Download is queued with `destination = "<staging_subdir>/<release folder>"`, which slskd resolves relative to its own downloads directory.
-- `paths.library` and `paths.slskd_downloads` **must not overlap**: if either is inside the other, it's a validation error. The OpenSubsonic server's music folder should be the Library. Filing copies, then deletes from Staging, so the two may sit on different filesystems; Staging briefly needs room for one Release twice.
+- `paths.library` and `paths.slskd_downloads` **must not overlap**: if either is inside the other, it's a validation error. The OpenSubsonic server's music folder should be the Library. Filing copies, then deletes from Staging, so the two may sit on different filesystems; the Library needs room for a whole Release before its Staging copy is deleted and that space freed.
 
 ## beets passthrough
 

@@ -39,7 +39,7 @@ from slskd_mcp.flow._results import (
 )
 from slskd_mcp.flow._services import Services
 from slskd_mcp.ids import new_id
-from slskd_mcp.ranking import flac_tier, rank
+from slskd_mcp.ranking import rank, unaccepted_tier
 
 PLACEHOLDER_TOP_GENRE = "Unsorted"
 """Every Download's Top-level genre until genres are decided (the Genres slice)."""
@@ -337,10 +337,7 @@ def _missing(folder: Path, names: Sequence[str]) -> list[str]:
 def _quality_mismatch(filed: Filed, accepted: Sequence[QualityTier]) -> list[FilingNote]:
     """The real bit depth beets read falls in a tier the user didn't accept."""
     rejected = [
-        (f, tier)
-        for f in filed.files
-        if f.format == "FLAC" and f.bit_depth
-        if (tier := flac_tier(f.bit_depth)) not in accepted
+        (f, tier) for f in filed.files if (tier := unaccepted_tier(f.format, f.bit_depth, accepted))
     ]
     if not rejected:
         return []

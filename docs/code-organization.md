@@ -69,10 +69,10 @@ Each package presents one small interface from its `__init__.py`. Everything els
 | `clients.slskd` | `Slskd.search(text) -> list[UserResponse]`, `.list_folder`, `.queue_batch`, `.batch_status`, `.cancel`, `.check_access() -> Access`, `.probe_file_visible` | start/poll/fetch, state-flag parsing, base64 paths |
 | `clients.discogs` | `Discogs.find(artist, title, track?) -> DiscogsHit \| None` | master → release → track order, unofficial filter, rate limit |
 | `clients.subsonic` | `Subsonic.probe() -> Capabilities`, `.search(...)`, `.album(...)` | auth tokens, `f=json`, response envelope |
-| `ranking` | `rank(release_group, release_id, responses, prefs, list_folder) -> Ranking` | grouping into Candidates, disc merging, tiers, completeness, edition switch, near-miss |
+| `ranking` | `rank(release_group, release_id, responses, prefs, list_folder) -> Ranking`, `unaccepted_tier(format, bit_depth, accepted) -> QualityTier \| None` | grouping into Candidates, disc merging, tiers, completeness, edition switch, near-miss |
 | `genres` | `decide(release_group, sources, mapping) -> GenreDecision`, `is_thin(...)` | normalisation, vote summing, source order, learned mappings |
 | `duplicates` | `check(release, release_group, track?) -> list[Duplicate]` | fast / portable / name-only paths, `downloading` and `held` from state |
-| `filing` | `Filer.create(data_dir, library, layout, …)`, `Filer.file(release, folder, top_genre, genres) -> Filed \| WeakMatch`, `paths_config(layout)`; later `.retag_genre`, `.preview` | beets config generation and its process-wide state, `ImportSession` subclass, the in-process metadata source, Layout compilation, the `beets.version` backup |
+| `filing` | `Filer.create(data_dir, library, layout, …)`, `Filer.file(release, folder, top_genre, genres) -> Filed \| WeakMatch` (`Filed` lists `FiledFile`s and `PathCollision`s), `paths_config(layout, custom_format=None)`; later `.retag_genre`, `.preview` | beets config generation and its process-wide state, `ImportSession` subclass, the in-process metadata source, Layout compilation, the `beets.version` backup |
 | `state` | `Store` with methods per record (Download, Flag, Unavailable, GenreOverride) | SQLAlchemy models and sessions, Alembic, relative staging paths |
 | `flow` | `Flow.request`, `.choose`, `.check_downloads`, `.manage_download`, `.list_pending`, `.manage_pending` | step order, the choice store, retry/fallback/stall rules, clearing rules |
 

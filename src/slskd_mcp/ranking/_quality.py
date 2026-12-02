@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 
 from slskd_mcp.domain import QualityTier, SharedFile
@@ -44,6 +45,21 @@ def file_quality(f: SharedFile) -> FileQuality:
 def flac_tier(bit_depth: int) -> QualityTier:
     """FLAC deeper than 16-bit is the `flac-24` tier."""
     return QualityTier.FLAC_24 if bit_depth > 16 else QualityTier.FLAC
+
+
+def unaccepted_tier(
+    format: str, bit_depth: int | None, accepted: Collection[QualityTier]
+) -> QualityTier | None:
+    """The tier a file's real quality falls in, when that tier is not in `accepted`; else None.
+
+    `format` and `bit_depth` are what was read from the audio itself (beets names formats
+    `FLAC`, `MP3`…, matched here regardless of case). Only FLAC with a known bit depth is judged:
+    the bit depth is the one thing a shared listing can misreport that decides the tier.
+    """
+    if format.casefold() != "flac" or not bit_depth:
+        return None
+    tier = flac_tier(bit_depth)
+    return None if tier in accepted else tier
 
 
 def _flac(f: SharedFile) -> FileQuality:
