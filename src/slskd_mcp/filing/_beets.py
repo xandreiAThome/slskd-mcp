@@ -74,6 +74,9 @@ def generated_config(
         "fetchart": {
             "sources": ["coverart", "filesystem", "itunes", "amazon", "albumart"],
         },
+        # The import is pinned to the Release by MBID, so the edition is already chosen: a rip
+        # tagged with another edition's label, catalogue number or media is no weaker a match.
+        "match": {"distance_weights": {"label": 0.0, "catalognum": 0.0, "media": 0.0}},
         "paths": dict(paths),
     }
     return _merged(ours, passthrough)
@@ -343,7 +346,7 @@ def _album_info(release: Release) -> AlbumInfo:
             medium_total=per_medium[t.medium],
             media=t.media,
             data_source=DATA_SOURCE,
-            **_credit_fields(t.credit, release.artist),
+            **_credit_fields(t.credit or release.credit, release.artist),
         )
         for i, t in enumerate(release.tracks)
     ]
@@ -366,7 +369,7 @@ def _album_info(release: Release) -> AlbumInfo:
         original_day=original_day,
         label=release.label,
         catalognum=release.catalog_number,
-        albumtype=release.primary_type.lower() if release.primary_type else None,
+        albumtype=albumtypes[0] if release.primary_type else None,
         albumtypes=albumtypes or None,
         albumstatus=release.status,
         barcode=release.barcode,
@@ -393,11 +396,10 @@ def _credit_fields(credit: ArtistCredit | None, artist: str) -> dict[str, Any]:
 
 
 def _media(release: Release) -> str | None:
-    """The one format of every Track's medium, or `Media` for a mix, as beets' own plugin."""
-    formats = {t.media for t in release.tracks if t.media}
-    if not formats:
-        return None
-    return formats.pop() if len(formats) == 1 else "Media"
+    """The media of every Track, or `Media` when any differ (an unknown one included), as
+    beets' own MusicBrainz plugin."""
+    media = {t.media for t in release.tracks}
+    return media.pop() if len(media) == 1 else "Media"
 
 
 def _date_parts(date: str | None) -> tuple[int | None, int | None, int | None]:

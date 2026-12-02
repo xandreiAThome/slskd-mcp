@@ -122,6 +122,20 @@ async def test_a_release_without_the_tag_fields_still_parses():
     assert release.tracks[0].media is None
 
 
+async def test_a_self_released_release_has_its_catalogue_number_but_no_label():
+    clock = FakeClock()
+    body = fixture("musicbrainz", "release-my-beautiful-dark-twisted-fantasy-us")
+    body["label-info"][0]["label"]["name"] = "[no label]"
+    body["text-representation"] = {"script": "", "language": ""}
+    server = Server(clock, {f"/ws/2/release/{MBDTF}": [(200, body)]})
+
+    release = await client(server, clock).lookup_release(MBDTF)
+
+    assert release is not None
+    assert (release.label, release.catalog_number) == (None, "B0014695-02")
+    assert (release.script, release.language) == (None, None)
+
+
 @pytest.mark.parametrize("name,status", [("release-not-found", 404), ("release-invalid-mbid", 400)])
 async def test_lookup_of_an_unknown_or_malformed_mbid_is_none(name: str, status: int):
     clock = FakeClock()
