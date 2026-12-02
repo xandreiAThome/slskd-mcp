@@ -144,6 +144,18 @@ async def test_a_close_match_from_a_loose_search_is_asked_about_not_picked(tmp_p
     assert isinstance(chosen, NeedsChoice)
 
 
+async def test_an_ampersand_and_and_name_the_same_artist(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    bookends = replace(ok_computer(), title="Bookends", artist="Simon & Garfunkel")
+    w.mb.add_group(bookends, found_by=SearchMode.UNQUOTED, any_terms=True)
+
+    [result] = await w.flow.request([RequestItem(artist="Simon and Garfunkel", release="Bookends")])
+
+    # Picked, not asked about as a close match; nobody shares it.
+    assert isinstance(result, Unavailable)
+    assert result.release.title == "Bookends"
+
+
 async def test_browsing_the_artists_release_groups_comes_after_every_search(tmp_path: Path):
     w = free_text_world(tmp_path)
     w.mb.add_group(ok_computer(), found_by=None)

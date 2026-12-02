@@ -236,8 +236,8 @@ def _contains(text: str, words: str) -> bool:
 
 
 def _key(text: str) -> str:
-    """`text` as compared: casefolded, punctuation removed."""
-    return plain(text.casefold())
+    """`text` as compared: casefolded, "&" read as "and", punctuation removed."""
+    return plain(text.casefold().replace("&", " and "))
 
 
 def _modes(terms: SearchTerms) -> list[SearchMode]:
