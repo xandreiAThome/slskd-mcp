@@ -5,7 +5,7 @@ from typing import Any
 import httpx
 import pytest
 
-from slskd_mcp.clients.musicbrainz import MusicBrainz
+from slskd_mcp.clients.musicbrainz import SEARCH_LIMIT, MusicBrainz
 from slskd_mcp.domain import SearchMode, SearchTerms
 from slskd_mcp.errors import ServiceUnavailable
 from tests.fakes.clock import FakeClock
@@ -373,3 +373,83 @@ async def test_a_release_group_browse_carries_what_the_tags_and_layout_need():
 
     inc = set(server.requests[0][1].url.params["inc"].split(" "))
     assert inc >= {"recordings", "media", "artist-credits", "release-groups", "labels"}
+
+
+async def test_a_malformed_search_is_empty_so_the_looser_searches_run_next():
+    clock = FakeClock()
+    error = {"error": "Invalid query"}
+    server = Server(clock, {"/ws/2/release": [(400, error)], "/ws/2/recording": [(400, error)]})
+    mb = client(server, clock)
+    terms = SearchTerms(query='radiohead "ok computer')
+
+    assert await mb.search_releases(terms, SearchMode.EXACT) == []
+    assert await mb.search_recordings(terms, SearchMode.EXACT) == []
+
+
+async def test_unquoted_search_reads_and_or_not_in_a_title_as_words():
+    clock = FakeClock()
+    server = Server(clock, {"/ws/2/release": empty_search()})
+
+    await client(server, clock).search_releases(
+        SearchTerms(artist="Simon AND Garfunkel", release="Love OR Hate NOT Me"),
+        SearchMode.UNQUOTED,
+    )
+
+    [(_, request)] = server.requests
+    query = request.url.params["query"]
+    assert 'release:(Love "OR" Hate "NOT" Me)' in query
+    assert 'artist:(Simon "AND" Garfunkel)' in query
+
+
+def ok_computer_ties(*, official: bool, total: int) -> dict[str, Any]:
+    """A page of the recorded ties: only the official albums, or only everything else."""
+    body = fixture("musicbrainz", "search-releases-ok-computer-ties")
+    keep = [
+        r
+        for r in body["releases"]
+        if (
+            r["status"] == "Official"
+            and r["release-group"]["primary-type"] == "Album"
+            and not r["release-group"].get("secondary-types")
+        )
+        == official
+    ]
+    return {**body, "count": total, "releases": keep}
+
+
+async def test_dismax_pages_on_while_a_page_holds_no_official_album():
+    clock = FakeClock()
+    first = ok_computer_ties(official=False, total=9)
+    second = ok_computer_ties(official=True, total=9)
+    server = Server(clock, {"/ws/2/release": [(200, first)], "/ws/2/release@5": [(200, second)]})
+
+    groups = await client(server, clock).search_releases(
+        SearchTerms(artist="Radiohead", release="OK Computer"), SearchMode.DISMAX
+    )
+
+    assert [g.id for g in groups][:1] == [RG]
+    assert len(server.requests) == 2
+
+
+async def test_dismax_stops_paging_once_every_match_is_seen():
+    clock = FakeClock()
+    only = ok_computer_ties(official=False, total=5)
+    server = Server(clock, {"/ws/2/release": [(200, only)]})
+
+    groups = await client(server, clock).search_releases(
+        SearchTerms(artist="Radiohead", release="OK Computer"), SearchMode.DISMAX
+    )
+
+    assert groups == []
+    assert len(server.requests) == 1
+
+
+async def test_artist_search_asks_for_as_many_as_the_other_searches():
+    clock = FakeClock()
+    body = fixture("musicbrainz", "search-artists-radiohead")
+    server = Server(clock, {"/ws/2/artist": [(200, body)]})
+
+    await client(server, clock).search_artists("Radiohead")
+
+    [(_, request)] = server.requests
+    assert request.url.params["limit"] == str(SEARCH_LIMIT)
