@@ -20,7 +20,7 @@ from slskd_mcp.domain import (
     remote_basename,
 )
 from slskd_mcp.errors import AuthRejected, FilingFailed, NotFound, ServiceUnavailable
-from slskd_mcp.filing import Filed, WeakMatch
+from slskd_mcp.filing import Filed, ToFile, WeakMatch
 from slskd_mcp.flow._results import (
     CandidateChoice,
     ChoiceExpired,
@@ -266,7 +266,7 @@ class Flow:
 
     async def _file_unlocked(self, s: Services, d: Download, folder: Path) -> DownloadReport:
         try:
-            outcome = await s.filer.file(d.release, folder, top_genre=d.top_genre, genres=d.genres)
+            outcome = await s.filer.file(ToFile(d.release, folder, d.top_genre, d.genres))
         except FilingFailed as e:
             if not e.leftovers:
                 return _settled(d, folder, "filing_failed", detail=str(e))
