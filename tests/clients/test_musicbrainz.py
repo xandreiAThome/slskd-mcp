@@ -354,14 +354,14 @@ async def test_release_search_keeps_only_official_albums_without_secondary_types
         SearchTerms(query="AC/DC: Back in Black [Remastered]"), SearchMode.EXACT
     )
 
-    # Compilations, live albums, singles, promotions and bootlegs are dropped; Decoy's three
+    # Compilations (AC/DC's own two at 100, and the tributes) are dropped; Decoy's three
     # Releases count once, at their best score.
     assert [(g.title, g.artist, g.score) for g in groups][:5] == [
         ("AC/DC", "Cabal", 100),
         ("AC/DC", "Sentieri Selvaggi", 100),
         ("AC / DC", "Decoy with Joe McPhee", 100),
         ("AC vs. DC", "PPS Project", 87),
-        ("Back in Black", "AC/DC", 83),
+        ("AC Black", "AC Black", 81),
     ]
 
 

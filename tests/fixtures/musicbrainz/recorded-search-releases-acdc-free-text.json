@@ -1,5 +1,6 @@
 {
- "count": 5739627,
+ "created": "2026-12-02T13:31:34.643Z",
+ "count": 192318,
  "offset": 0,
  "releases": [
   {
@@ -258,304 +259,6 @@
    ]
   },
   {
-   "id": "9ff5f7c5-26cb-4bed-94df-9be95226c92e",
-   "score": 98,
-   "count": 1,
-   "title": "AC/DC",
-   "status": "Official",
-   "text-representation": {
-    "language": "eng",
-    "script": "Latn"
-   },
-   "artist-credit": [
-    {
-     "name": "AC/DC",
-     "artist": {
-      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
-      "name": "AC/DC",
-      "sort-name": "AC/DC"
-     }
-    }
-   ],
-   "release-group": {
-    "id": "763d0710-7112-4be1-b3d0-4842be416c33",
-    "title": "AC/DC",
-    "primary-type": "Other",
-    "secondary-types": [
-     "Compilation",
-     "Live"
-    ]
-   },
-   "date": "1987",
-   "country": "AU",
-   "label-info": [
-    {
-     "catalog-number": "VM 60057",
-     "label": {
-      "id": "ff70518a-f935-4b34-9f04-c099c644554b",
-      "name": "Albert Productions"
-     }
-    }
-   ]
-  },
-  {
-   "id": "d415202b-ee4d-4361-bfb5-11fbafc642bb",
-   "score": 98,
-   "count": 1,
-   "title": "AC/DC",
-   "status": "Official",
-   "text-representation": {
-    "language": "eng",
-    "script": "Latn"
-   },
-   "artist-credit": [
-    {
-     "name": "X‐Press 2",
-     "artist": {
-      "id": "96edeebb-d173-41e9-a1c2-5ae52959ab41",
-      "name": "X‐Press 2",
-      "sort-name": "X‐Press 2"
-     }
-    }
-   ],
-   "release-group": {
-    "id": "eb09fd7a-e00f-3910-878f-782c5372655b",
-    "title": "AC/DC",
-    "primary-type": "Single"
-   },
-   "date": "2000-09-18",
-   "country": "GB",
-   "label-info": [
-    {
-     "catalog-number": "SKINT 57",
-     "label": {
-      "id": "6445787b-52aa-4d52-a0f9-20ca3136b4cd",
-      "name": "Skint Records"
-     }
-    }
-   ]
-  },
-  {
-   "id": "7de5a122-8a9b-492c-8357-210b62db4bdd",
-   "score": 98,
-   "count": 1,
-   "title": "AC/DC",
-   "status": "Official",
-   "text-representation": {
-    "language": "eng",
-    "script": "Latn"
-   },
-   "artist-credit": [
-    {
-     "name": "Alex Mofa Gang",
-     "artist": {
-      "id": "eb0c4cd1-fd41-4022-99c8-6e5373668d03",
-      "name": "Alex Mofa Gang",
-      "sort-name": "Alex Mofa Gang"
-     }
-    }
-   ],
-   "release-group": {
-    "id": "3b7e076e-312b-4845-8663-8ee0daf092f6",
-    "title": "AC/DC",
-    "primary-type": "Single"
-   },
-   "date": "2017-08-11",
-   "country": "XW",
-   "barcode": "886446675756",
-   "label-info": [
-    {
-     "label": {
-      "id": "ada97a35-9c18-4fd8-ae8e-8f9c7fe11a47",
-      "name": "People Like You Records"
-     }
-    }
-   ]
-  },
-  {
-   "id": "94c1bfea-523b-496a-b3c1-4756898b7eca",
-   "score": 98,
-   "count": 1,
-   "title": "AC/DC",
-   "status": "Official",
-   "text-representation": {
-    "language": "eng",
-    "script": "Latn"
-   },
-   "artist-credit": [
-    {
-     "name": "Shok Güzel",
-     "artist": {
-      "id": "f67b9d70-f8d4-42cd-90c7-34979829bcab",
-      "name": "Shok Güzel",
-      "sort-name": "Shok Güzel"
-     }
-    }
-   ],
-   "release-group": {
-    "id": "e4c7cd57-911d-4788-835c-32a0938a6179",
-    "title": "AC/DC",
-    "primary-type": "Single"
-   },
-   "date": "2024-12-13",
-   "country": "XW"
-  },
-  {
-   "id": "8579dccb-ec80-443e-9dab-374afa736567",
-   "score": 98,
-   "count": 1,
-   "title": "AC/DC",
-   "status": "Promotion",
-   "text-representation": {
-    "language": "eng",
-    "script": "Latn"
-   },
-   "artist-credit": [
-    {
-     "name": "X-Press 2",
-     "artist": {
-      "id": "96edeebb-d173-41e9-a1c2-5ae52959ab41",
-      "name": "X‐Press 2",
-      "sort-name": "X‐Press 2"
-     }
-    }
-   ],
-   "release-group": {
-    "id": "2c3028f0-695a-4541-9987-c6b10b49929d",
-    "title": "AC/DC",
-    "primary-type": "Single"
-   },
-   "date": "2000-09",
-   "country": "GB",
-   "barcode": "",
-   "label-info": [
-    {
-     "catalog-number": "BRG 010",
-     "label": {
-      "id": "6445787b-52aa-4d52-a0f9-20ca3136b4cd",
-      "name": "Skint Records"
-     }
-    }
-   ]
-  },
-  {
-   "id": "3a634153-04ae-4770-94bf-bde94b8e3626",
-   "score": 98,
-   "count": 1,
-   "title": "AC/DC",
-   "artist-credit": [
-    {
-     "name": "X-Press 2",
-     "artist": {
-      "id": "96edeebb-d173-41e9-a1c2-5ae52959ab41",
-      "name": "X‐Press 2",
-      "sort-name": "X‐Press 2"
-     }
-    }
-   ],
-   "release-group": {
-    "id": "eb09fd7a-e00f-3910-878f-782c5372655b",
-    "title": "AC/DC",
-    "primary-type": "Single"
-   },
-   "barcode": "5099767061022",
-   "label-info": [
-    {
-     "catalog-number": "6706102000",
-     "label": {
-      "id": "6445787b-52aa-4d52-a0f9-20ca3136b4cd",
-      "name": "Skint Records"
-     }
-    },
-    {
-     "catalog-number": "670610 2",
-     "label": {
-      "id": "6445787b-52aa-4d52-a0f9-20ca3136b4cd",
-      "name": "Skint Records"
-     }
-    }
-   ]
-  },
-  {
-   "id": "b69ffec3-c4d0-4292-aa10-7a4db612750a",
-   "score": 96,
-   "count": 1,
-   "title": "AC/DC & Axl Rose in Washington DC",
-   "status": "Bootleg",
-   "text-representation": {
-    "language": "eng",
-    "script": "Latn"
-   },
-   "artist-credit": [
-    {
-     "joinphrase": " & ",
-     "name": "AC/DC",
-     "artist": {
-      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
-      "name": "AC/DC",
-      "sort-name": "AC/DC"
-     }
-    },
-    {
-     "name": "Axl Rose",
-     "artist": {
-      "id": "db4da9ba-c52b-4df9-876f-7c6db3582256",
-      "name": "Axl Rose",
-      "sort-name": "Rose, Axl"
-     }
-    }
-   ],
-   "release-group": {
-    "id": "bd75d36b-c64b-4041-b1ab-feb0365e1840",
-    "title": "AC/DC & Axl Rose",
-    "primary-type": "Album",
-    "secondary-types": [
-     "Live"
-    ]
-   },
-   "date": "2016-09-17",
-   "country": "XW",
-   "barcode": ""
-  },
-  {
-   "id": "47515e37-d542-4a25-b65d-ec88967a1793",
-   "score": 96,
-   "count": 1,
-   "title": "AC/DC CD",
-   "status": "Official",
-   "text-representation": {
-    "language": "eng",
-    "script": "Latn"
-   },
-   "artist-credit": [
-    {
-     "name": "The Chats",
-     "artist": {
-      "id": "aafe3816-2d68-4528-adda-d68514c940d4",
-      "name": "The Chats",
-      "sort-name": "Chats, The"
-     }
-    }
-   ],
-   "release-group": {
-    "id": "3fa8ee5e-c294-43dc-85b3-2eab010233ba",
-    "title": "AC/DC CD",
-    "primary-type": "Single"
-   },
-   "date": "2020-11-08",
-   "country": "XW",
-   "barcode": "195497523047",
-   "label-info": [
-    {
-     "catalog-number": "[none]",
-     "label": {
-      "id": "c0aa2b25-2506-4cf0-8196-336fcbcaa2d6",
-      "name": "Bargain Bin Records"
-     }
-    }
-   ]
-  },
-  {
    "id": "ab27b9d2-547e-477b-bdc1-32cda837a93f",
    "score": 95,
    "count": 1,
@@ -634,47 +337,6 @@
      "label": {
       "id": "237b94de-8646-44d1-8048-a4649c56506c",
       "name": "Reverberations"
-     }
-    }
-   ]
-  },
-  {
-   "id": "9c9ea4d7-22cd-42db-86a2-e0678e1030b8",
-   "score": 89,
-   "count": 1,
-   "title": "Back in Black Redux: A Tribute to AC/DC",
-   "status": "Promotion",
-   "text-representation": {
-    "language": "eng",
-    "script": "Latn"
-   },
-   "artist-credit": [
-    {
-     "name": "Various Artists",
-     "artist": {
-      "id": "89ad4ac3-39f7-470e-963a-56509c546377",
-      "name": "Various Artists",
-      "sort-name": "Various Artists"
-     }
-    }
-   ],
-   "release-group": {
-    "id": "1aa5106b-3f35-4a0a-8351-de65dd573c0a",
-    "title": "Back in Black Redux: A Tribute to AC/DC",
-    "primary-type": "Album",
-    "secondary-types": [
-     "Compilation"
-    ]
-   },
-   "date": "2010-06",
-   "country": "GB",
-   "barcode": "",
-   "label-info": [
-    {
-     "catalog-number": "ROC146-06-10",
-     "label": {
-      "id": "ba1dd390-4c20-42b0-8465-341ff2da0ab2",
-      "name": "Classic Rock"
      }
     }
    ]
@@ -804,187 +466,6 @@
    ]
   },
   {
-   "id": "c12d4577-6634-401a-9856-7eaf10f80dd2",
-   "score": 87,
-   "count": 1,
-   "title": "AC/DC Sampler",
-   "status": "Promotion",
-   "text-representation": {
-    "language": "eng",
-    "script": "Latn"
-   },
-   "artist-credit": [
-    {
-     "name": "AC/DC",
-     "artist": {
-      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
-      "name": "AC/DC",
-      "sort-name": "AC/DC"
-     }
-    }
-   ],
-   "release-group": {
-    "id": "1570b697-58cc-43fe-86c2-87160329713e",
-    "title": "AC/DC Sampler",
-    "primary-type": "Album",
-    "secondary-types": [
-     "Compilation"
-    ]
-   },
-   "date": "2008",
-   "country": "US",
-   "barcode": "",
-   "label-info": [
-    {
-     "catalog-number": "88697 37283 2",
-     "label": {
-      "id": "011d1192-6f65-45bd-85c4-0400dd45693e",
-      "name": "Columbia"
-     }
-    }
-   ]
-  },
-  {
-   "id": "19d1f235-d894-4c8d-a9c9-cd375e612ea8",
-   "score": 87,
-   "count": 1,
-   "title": "AC/DC Interview",
-   "status": "Promotion",
-   "text-representation": {
-    "language": "eng",
-    "script": "Latn"
-   },
-   "artist-credit": [
-    {
-     "name": "AC/DC",
-     "artist": {
-      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
-      "name": "AC/DC",
-      "sort-name": "AC/DC"
-     }
-    }
-   ],
-   "release-group": {
-    "id": "d831aaf2-2b00-4dd4-884f-dc3e5aac6e63",
-    "title": "AC/DC Interview",
-    "primary-type": "Album",
-    "secondary-types": [
-     "Interview"
-    ]
-   },
-   "date": "1990",
-   "country": "DE",
-   "label-info": [
-    {
-     "catalog-number": "AC/DC I",
-     "label": {
-      "id": "a9de694a-2e5b-4a1d-8d7a-a7ca620e3f80",
-      "name": "ATCO Records"
-     }
-    }
-   ]
-  },
-  {
-   "id": "f6201eb7-9d83-4fab-ae48-0ff044cb59a1",
-   "score": 86,
-   "count": 1,
-   "title": "AC or DC",
-   "status": "Official",
-   "text-representation": {
-    "language": "eng",
-    "script": "Latn"
-   },
-   "artist-credit": [
-    {
-     "name": "Matthew Tyas",
-     "artist": {
-      "id": "78ba71d3-8400-4c73-87d1-a6a58587a022",
-      "name": "Matthew Tyas",
-      "sort-name": "Tyas, Matthew"
-     }
-    }
-   ],
-   "release-group": {
-    "id": "bb49cef6-1987-40a8-845b-612f72aa0614",
-    "title": "AC or DC",
-    "primary-type": "Single"
-   },
-   "date": "2001-03-09",
-   "country": "FI",
-   "label-info": [
-    {
-     "catalog-number": "commie 032",
-     "label": {
-      "id": "b3137fcd-7c9f-4ce0-a51b-6494565aa7bc",
-      "name": "Commie"
-     }
-    }
-   ]
-  },
-  {
-   "id": "3d0babdf-040d-4cef-8c3f-fb233d48d8f1",
-   "score": 86,
-   "count": 1,
-   "title": "AC/DC CD",
-   "status": "Official",
-   "text-representation": {
-    "language": "eng",
-    "script": "Latn"
-   },
-   "artist-credit": [
-    {
-     "name": "The Chats",
-     "artist": {
-      "id": "aafe3816-2d68-4528-adda-d68514c940d4",
-      "name": "The Chats",
-      "sort-name": "Chats, The"
-     }
-    }
-   ],
-   "release-group": {
-    "id": "3fa8ee5e-c294-43dc-85b3-2eab010233ba",
-    "title": "AC/DC CD",
-    "primary-type": "Single"
-   },
-   "date": "2020-11-08",
-   "country": "AU"
-  },
-  {
-   "id": "f57f3019-d614-4f5d-b467-96d4f1ded3cb",
-   "score": 84,
-   "count": 1,
-   "title": "Back in Black",
-   "status": "Official",
-   "text-representation": {
-    "language": "eng",
-    "script": "Latn"
-   },
-   "artist-credit": [
-    {
-     "name": "Sershen & Zarítskaya",
-     "artist": {
-      "id": "0c76e4b4-42da-4319-bcc1-b0f4826afe73",
-      "name": "NOAPOLOGY",
-      "sort-name": "NOAPOLOGY"
-     }
-    }
-   ],
-   "release-group": {
-    "id": "396e7900-6772-43e0-9556-c7ff64756100",
-    "title": "Back in Black",
-    "primary-type": "Single"
-   },
-   "barcode": "194937742536",
-   "label-info": [
-    {
-     "label": {
-      "id": "157afde4-4bf5-4039-8ad2-5a15acc85176",
-      "name": "[no label]"
-     }
-    }
-   ]
-  },
-  {
    "id": "d7e315d0-3cd3-4420-8803-21a15cd1f838",
    "score": 83,
    "count": 1,
@@ -1024,197 +505,6 @@
      }
     }
    ]
-  },
-  {
-   "id": "fdabb997-b984-4097-bd3b-89fafd5e2e75",
-   "score": 83,
-   "count": 1,
-   "title": "Back in Black",
-   "status": "Official",
-   "disambiguation": "price code CA 835",
-   "text-representation": {
-    "language": "eng",
-    "script": "Latn"
-   },
-   "artist-credit": [
-    {
-     "name": "AC/DC",
-     "artist": {
-      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
-      "name": "AC/DC",
-      "sort-name": "AC/DC"
-     }
-    }
-   ],
-   "release-group": {
-    "id": "d3bc1a64-7561-3787-b680-0003aa50f8f1",
-    "title": "Back in Black",
-    "primary-type": "Album"
-   },
-   "date": "1990",
-   "country": "XE",
-   "barcode": "075678147227",
-   "label-info": [
-    {
-     "catalog-number": "7567-81472-2 YS",
-     "label": {
-      "id": "50c384a2-0b44-401b-b893-8181173339c7",
-      "name": "Atlantic"
-     }
-    },
-    {
-     "catalog-number": "7567-81472-2",
-     "label": {
-      "id": "50c384a2-0b44-401b-b893-8181173339c7",
-      "name": "Atlantic"
-     }
-    },
-    {
-     "catalog-number": "250 735",
-     "label": {
-      "id": "50c384a2-0b44-401b-b893-8181173339c7",
-      "name": "Atlantic"
-     }
-    },
-    {
-     "catalog-number": "16018-2",
-     "label": {
-      "id": "50c384a2-0b44-401b-b893-8181173339c7",
-      "name": "Atlantic"
-     }
-    }
-   ]
-  },
-  {
-   "id": "9cf38c35-fa18-49fc-9fc2-5af31f0b9d1b",
-   "score": 82,
-   "count": 1,
-   "title": "Back in Black",
-   "status": "Official",
-   "text-representation": {
-    "script": "Latn"
-   },
-   "artist-credit": [
-    {
-     "name": "Tony & The Kiki",
-     "artist": {
-      "id": "5991407f-0e25-41f3-8083-ec215532f5df",
-      "name": "Tony & The Kiki",
-      "sort-name": "Tony & The Kiki"
-     }
-    }
-   ],
-   "release-group": {
-    "id": "8c98c1bd-19f7-495f-8c3e-061aa5827abd",
-    "title": "Back in Black",
-    "primary-type": "Single",
-    "secondary-types": [
-     "Live"
-    ]
-   },
-   "date": "2022-05-13",
-   "country": "XW",
-   "barcode": "709401128787",
-   "label-info": [
-    {
-     "label": {
-      "id": "e9c7ecc9-889c-43d9-a9bc-8891996c4c2f",
-      "name": "Head Bitch Music"
-     }
-    }
-   ]
-  },
-  {
-   "id": "55ebea82-adc8-4177-a933-312168db4916",
-   "score": 82,
-   "count": 1,
-   "title": "Back & Black",
-   "status": "Official",
-   "text-representation": {
-    "language": "eng",
-    "script": "Latn"
-   },
-   "artist-credit": [
-    {
-     "name": "Superchrist",
-     "artist": {
-      "id": "b3b262a3-b318-4c11-8a29-38bb547a50e3",
-      "name": "Superchrist",
-      "sort-name": "Superchrist"
-     }
-    }
-   ],
-   "release-group": {
-    "id": "ddb28cf6-d341-41ff-81cb-3ed06f1111e1",
-    "title": "Back & Black",
-    "primary-type": "Album"
-   },
-   "date": "2003-03-23",
-   "country": "US",
-   "barcode": "",
-   "label-info": [
-    {
-     "label": {
-      "id": "93cc4878-4fb7-428a-a884-de0ce6c4fc7d",
-      "name": "Black Planet"
-     }
-    }
-   ]
-  },
-  {
-   "id": "e695fab7-bf18-46f5-b52a-d1a32b5ac64a",
-   "score": 81,
-   "count": 1,
-   "title": "Back in Black",
-   "status": "Official",
-   "text-representation": {
-    "language": "eng"
-   },
-   "artist-credit": [
-    {
-     "name": "Archie Powell & The Exports",
-     "artist": {
-      "id": "75918513-610a-4795-9956-2015f19869a0",
-      "name": "Archie Powell & The Exports",
-      "sort-name": "Powell, Archie & Exports, The"
-     }
-    }
-   ],
-   "release-group": {
-    "id": "29634fff-d5cd-4751-96b0-7c9ce2eec886",
-    "title": "Back in Black",
-    "primary-type": "Album"
-   },
-   "date": "2014-04-28",
-   "country": "US"
-  },
-  {
-   "id": "d02e97d6-68be-40a3-b31e-f81d6582508e",
-   "score": 81,
-   "count": 1,
-   "title": "Back in Black",
-   "status": "Official",
-   "text-representation": {
-    "language": "eng",
-    "script": "Latn"
-   },
-   "artist-credit": [
-    {
-     "name": "Archie Powell & The Exports",
-     "artist": {
-      "id": "75918513-610a-4795-9956-2015f19869a0",
-      "name": "Archie Powell & The Exports",
-      "sort-name": "Powell, Archie & Exports, The"
-     }
-    }
-   ],
-   "release-group": {
-    "id": "29634fff-d5cd-4751-96b0-7c9ce2eec886",
-    "title": "Back in Black",
-    "primary-type": "Album"
-   },
-   "date": "2014-04-28",
-   "country": "XW"
   },
   {
    "id": "ebcb34b3-303d-3316-b3fa-a34beff5338b",
@@ -1329,36 +619,6 @@
    ]
   },
   {
-   "id": "abba5b93-7f1e-4de9-9580-aced5d7c2052",
-   "score": 81,
-   "count": 1,
-   "title": "The Ultimate Best of AC/DC (Remastered)",
-   "status": "Bootleg",
-   "text-representation": {
-    "language": "eng",
-    "script": "Latn"
-   },
-   "artist-credit": [
-    {
-     "name": "AC/DC",
-     "artist": {
-      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
-      "name": "AC/DC",
-      "sort-name": "AC/DC"
-     }
-    }
-   ],
-   "release-group": {
-    "id": "b8751a68-a693-4d26-8c24-71ff65c0a48c",
-    "title": "The Ultimate Best of AC/DC (Remastered)",
-    "primary-type": "Album",
-    "secondary-types": [
-     "Compilation"
-    ]
-   },
-   "barcode": ""
-  },
-  {
    "id": "1e9019a8-fb83-4cc5-8445-14f7b07b5bc1",
    "score": 78,
    "count": 1,
@@ -1416,253 +676,6 @@
      "label": {
       "id": "412e7319-ec35-4e97-a8c0-efd3d16ba224",
       "name": "Roma Music Group"
-     }
-    }
-   ]
-  },
-  {
-   "id": "ad908ccd-8ea2-4b26-ba55-91fb4a8258d3",
-   "score": 78,
-   "count": 2,
-   "title": "AC/DC Gold 2000",
-   "status": "Bootleg",
-   "text-representation": {
-    "language": "eng",
-    "script": "Latn"
-   },
-   "artist-credit": [
-    {
-     "name": "AC/DC",
-     "artist": {
-      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
-      "name": "AC/DC",
-      "sort-name": "AC/DC"
-     }
-    }
-   ],
-   "release-group": {
-    "id": "ff9403ec-064e-36d7-9449-7b585e5a1efc",
-    "title": "AC/DC Gold 2000",
-    "primary-type": "Album",
-    "secondary-types": [
-     "Compilation"
-    ]
-   }
-  },
-  {
-   "id": "575be11b-79c7-43bf-82d5-ffd0dd42019a",
-   "score": 77,
-   "count": 1,
-   "title": "Bland in D.C.",
-   "status": "Official",
-   "text-representation": {
-    "language": "eng",
-    "script": "Latn"
-   },
-   "artist-credit": [
-    {
-     "name": "Puff Pieces",
-     "artist": {
-      "id": "bbb53e69-c593-4900-bd8c-c4359a941cea",
-      "name": "Puff Pieces",
-      "sort-name": "Puff Pieces"
-     }
-    }
-   ],
-   "release-group": {
-    "id": "017041e9-acb4-41ce-afe0-f54f035135e7",
-    "title": "Bland in D.C.",
-    "primary-type": "EP"
-   },
-   "date": "2016-04-08",
-   "country": "US",
-   "label-info": [
-    {
-     "catalog-number": "LOV 81",
-     "label": {
-      "id": "6f196b63-94d8-4f41-9781-4d1ea44cd679",
-      "name": "Lovitt Records"
-     }
-    }
-   ]
-  },
-  {
-   "id": "5b08d256-7cab-4ac2-ad98-d006537d80eb",
-   "score": 77,
-   "count": 1,
-   "title": "Wing Sings AC/DC",
-   "status": "Official",
-   "text-representation": {
-    "language": "eng",
-    "script": "Latn"
-   },
-   "artist-credit": [
-    {
-     "name": "Wing",
-     "artist": {
-      "id": "109394b5-5a82-4cff-aec5-2015e06d3e16",
-      "name": "Wing",
-      "sort-name": "Wing"
-     }
-    }
-   ],
-   "release-group": {
-    "id": "ac5db8b5-e1b1-3f1f-9a22-77f969f1468e",
-    "title": "Wing Sings AC/DC",
-    "primary-type": "Single"
-   },
-   "date": "2003",
-   "country": "NZ"
-  },
-  {
-   "id": "fb2469c9-6395-345f-acea-2139091a7ff8",
-   "score": 76,
-   "count": 1,
-   "title": "The AC/DC Remasters",
-   "status": "Promotion",
-   "text-representation": {
-    "language": "eng",
-    "script": "Latn"
-   },
-   "artist-credit": [
-    {
-     "name": "AC/DC",
-     "artist": {
-      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
-      "name": "AC/DC",
-      "sort-name": "AC/DC"
-     }
-    }
-   ],
-   "release-group": {
-    "id": "257d72e0-329b-31ba-a2b8-e90357cad8f0",
-    "title": "The AC/DC Remasters",
-    "primary-type": "EP",
-    "secondary-types": [
-     "Compilation"
-    ]
-   },
-   "date": "2003",
-   "country": "XE",
-   "label-info": [
-    {
-     "catalog-number": "SAMPCD 12705 2",
-     "label": {
-      "id": "8f638ddb-131a-4cc3-b3d4-7ebdac201b55",
-      "name": "Epic"
-     }
-    }
-   ]
-  },
-  {
-   "id": "0e0778a8-cc52-4e04-9d44-643beb353249",
-   "score": 76,
-   "count": 1,
-   "title": "The AC/DC Remasters",
-   "status": "Promotion",
-   "text-representation": {
-    "language": "eng",
-    "script": "Latn"
-   },
-   "artist-credit": [
-    {
-     "name": "AC/DC",
-     "artist": {
-      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
-      "name": "AC/DC",
-      "sort-name": "AC/DC"
-     }
-    }
-   ],
-   "release-group": {
-    "id": "257d72e0-329b-31ba-a2b8-e90357cad8f0",
-    "title": "The AC/DC Remasters",
-    "primary-type": "EP",
-    "secondary-types": [
-     "Compilation"
-    ]
-   },
-   "date": "2003",
-   "country": "US",
-   "label-info": [
-    {
-     "catalog-number": "ESK 59524",
-     "label": {
-      "id": "8f638ddb-131a-4cc3-b3d4-7ebdac201b55",
-      "name": "Epic"
-     }
-    }
-   ]
-  },
-  {
-   "id": "bb56b1bc-5f23-461a-a003-0a1c36d7eeed",
-   "score": 76,
-   "count": 1,
-   "title": "Rare & Greatest",
-   "status": "Bootleg",
-   "text-representation": {
-    "language": "eng",
-    "script": "Latn"
-   },
-   "artist-credit": [
-    {
-     "name": "AC/DC",
-     "artist": {
-      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
-      "name": "AC/DC",
-      "sort-name": "AC/DC"
-     }
-    }
-   ],
-   "release-group": {
-    "id": "70a57478-f310-34b1-b8f5-2216bfcd4bd9",
-    "title": "Rare & Greatest",
-    "primary-type": "Album",
-    "secondary-types": [
-     "Compilation"
-    ]
-   },
-   "date": "2001-09",
-   "country": "RU"
-  },
-  {
-   "id": "fa5ba6cb-3ae9-430a-b38b-e603a082d318",
-   "score": 75,
-   "count": 1,
-   "title": "Rough and Tough",
-   "status": "Bootleg",
-   "text-representation": {
-    "language": "eng",
-    "script": "Latn"
-   },
-   "artist-credit": [
-    {
-     "name": "AC/DC",
-     "artist": {
-      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
-      "name": "AC/DC",
-      "sort-name": "AC/DC"
-     }
-    }
-   ],
-   "release-group": {
-    "id": "d7e44af6-b1cb-3607-ad51-d47998d34a75",
-    "title": "Rough and Tough",
-    "primary-type": "Other",
-    "secondary-types": [
-     "Compilation",
-     "Live"
-    ]
-   },
-   "date": "2005-12-16",
-   "country": "DE",
-   "barcode": "4047181021062",
-   "label-info": [
-    {
-     "catalog-number": "2106",
-     "label": {
-      "id": "9bed0d3a-3cb6-431e-a172-29d9a18837e4",
-      "name": "Veo Star"
      }
     }
    ]
@@ -1820,10 +833,281 @@
    ]
   },
   {
-   "id": "51e706c0-a404-4be3-9d77-57c95c6b4aab",
-   "score": 73,
-   "count": 3,
-   "title": "Sight & Sound Collection",
+   "id": "9b924c04-abb9-4639-ab89-e3c5919d5a62",
+   "score": 70,
+   "count": 1,
+   "title": "8-Bit Versions of AC/DC",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "8-Bit Misfits",
+     "artist": {
+      "id": "e0438aeb-9793-404c-8618-eb751faf1c24",
+      "name": "8-Bit Misfits",
+      "sort-name": "8-Bit Misfits"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "1afc965c-dd3d-4819-8e18-0c7d941b9570",
+    "title": "8-Bit Versions of AC/DC",
+    "primary-type": "Album"
+   },
+   "date": "2020-01-24",
+   "country": "XW",
+   "barcode": "192641422256",
+   "label-info": [
+    {
+     "label": {
+      "id": "412e7319-ec35-4e97-a8c0-efd3d16ba224",
+      "name": "Roma Music Group"
+     }
+    }
+   ]
+  },
+  {
+   "id": "238106f0-d82e-4a23-ab92-e163ca973f96",
+   "score": 70,
+   "count": 1,
+   "title": "Lullaby Versions of AC/DC",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Twinkle Twinkle Little Rock Star",
+     "artist": {
+      "id": "5cc9cce8-5d13-44de-8492-87ec0e5f8749",
+      "name": "Twinkle Twinkle Little Rock Star",
+      "sort-name": "Twinkle Twinkle Little Rock Star"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "dab3040f-f333-4694-a4c4-967455326023",
+    "title": "Lullaby Versions of AC/DC",
+    "primary-type": "Album"
+   },
+   "date": "2013-03-05",
+   "country": "XW",
+   "barcode": ""
+  },
+  {
+   "id": "c5d99a5e-1c52-485d-b3de-2e1adc65e514",
+   "score": 70,
+   "count": 1,
+   "title": "The Roots of AC/DC",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Various Artists",
+     "artist": {
+      "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+      "name": "Various Artists",
+      "sort-name": "Various Artists"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "3bb9185c-a750-49f6-a354-6e7ea8a44e24",
+    "title": "The Roots of AC/DC",
+    "primary-type": "Album",
+    "secondary-types": [
+     "Compilation"
+    ]
+   },
+   "date": "2009",
+   "country": "GB",
+   "barcode": "636551008228",
+   "label-info": [
+    {
+     "catalog-number": "SBLUECD082",
+     "label": {
+      "id": "1ef535d7-b15b-4bd5-bfd4-21923f8f8755",
+      "name": "Complete Roots"
+     }
+    }
+   ]
+  },
+  {
+   "id": "295eec4f-3e80-477d-802d-6e7b23b497fd",
+   "score": 70,
+   "count": 2,
+   "title": "AC/DC: We Salute You",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Various Artists",
+     "artist": {
+      "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+      "name": "Various Artists",
+      "sort-name": "Various Artists"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "282c1648-62c3-33c3-bc8c-8debdf17ed19",
+    "title": "AC/DC: We Salute You",
+    "primary-type": "Album",
+    "secondary-types": [
+     "Compilation"
+    ]
+   },
+   "date": "2004-06-08",
+   "country": "US",
+   "barcode": "605687195421",
+   "label-info": [
+    {
+     "catalog-number": "Ruff1952",
+     "label": {
+      "id": "1b250f33-2822-4dd3-8e5e-6c4cbe42504d",
+      "name": "Rufftown Entertainment"
+     }
+    }
+   ]
+  },
+  {
+   "id": "66135a05-83c2-4cb2-a6d7-38f49a3068d3",
+   "score": 70,
+   "count": 2,
+   "title": "Top Musicians Play AC/DC",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Various Artists",
+     "artist": {
+      "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+      "name": "Various Artists",
+      "sort-name": "Various Artists"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "4f55bfcf-bee3-3e6f-81cc-820d70bf1e4f",
+    "title": "High Voltage: The Ultimate AC/DC Tribute",
+    "primary-type": "Album",
+    "secondary-types": [
+     "Compilation"
+    ]
+   },
+   "date": "2009",
+   "country": "XE",
+   "barcode": "5021364951123",
+   "label-info": [
+    {
+     "catalog-number": "PFB 95112",
+     "label": {
+      "id": "3a60a03e-716f-477d-8633-9c621ad73a73",
+      "name": "United Audio Entertainment"
+     }
+    }
+   ]
+  },
+  {
+   "id": "7ed19112-6e9a-4a37-b0c0-15d6c25f0fc2",
+   "score": 70,
+   "count": 1,
+   "title": "A Tribute to AC/DC",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Various Artists",
+     "artist": {
+      "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+      "name": "Various Artists",
+      "sort-name": "Various Artists"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "5a8c0d47-880d-3da7-ad33-d5c4b2d4e76a",
+    "title": "A Tribute to AC/DC",
+    "primary-type": "Album",
+    "secondary-types": [
+     "Compilation"
+    ]
+   },
+   "date": "2008-10-21",
+   "country": "US",
+   "barcode": "",
+   "label-info": [
+    {
+     "catalog-number": "[none]",
+     "label": {
+      "id": "92bc4c98-7e26-4159-9602-bc566014e6f7",
+      "name": "Legacy Entertainment Inc."
+     }
+    }
+   ]
+  },
+  {
+   "id": "b07ef6c5-97c3-48e8-95c4-a9895b8b2ba4",
+   "score": 70,
+   "count": 2,
+   "title": "The Ultimate AC/DC Tribute",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Various Artists",
+     "artist": {
+      "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+      "name": "Various Artists",
+      "sort-name": "Various Artists"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "4f55bfcf-bee3-3e6f-81cc-820d70bf1e4f",
+    "title": "High Voltage: The Ultimate AC/DC Tribute",
+    "primary-type": "Album",
+    "secondary-types": [
+     "Compilation"
+    ]
+   },
+   "date": "2008",
+   "country": "CZ",
+   "barcode": "690978215393",
+   "label-info": [
+    {
+     "catalog-number": "DP 21539",
+     "label": {
+      "id": "6899a95d-d74f-4f88-8664-e45ffd87f57c",
+      "name": "Double Pleasure"
+     }
+    }
+   ]
+  },
+  {
+   "id": "83ff6988-2f79-40b9-82d5-437f2a5da5f3",
+   "score": 68,
+   "count": 1,
+   "title": "Back in Black",
    "status": "Official",
    "text-representation": {
     "language": "eng",
@@ -1840,18 +1124,279 @@
     }
    ],
    "release-group": {
-    "id": "f241944e-a0a9-44dc-9226-7aded16fe576",
-    "title": "Sight & Sound Collection",
-    "primary-type": "Album",
-    "secondary-types": [
-     "Compilation"
-    ]
+    "id": "d3bc1a64-7561-3787-b680-0003aa50f8f1",
+    "title": "Back in Black",
+    "primary-type": "Album"
    },
-   "date": "2007",
+   "date": "2003-02-18",
+   "country": "US",
+   "barcode": "696998020726",
+   "label-info": [
+    {
+     "catalog-number": "EK 80207",
+     "label": {
+      "id": "ff70518a-f935-4b34-9f04-c099c644554b",
+      "name": "Albert Productions"
+     }
+    },
+    {
+     "catalog-number": "EK 80207",
+     "label": {
+      "id": "8f638ddb-131a-4cc3-b3d4-7ebdac201b55",
+      "name": "Epic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "f7c680af-5b09-3fea-be84-5e00a7da56a0",
+   "score": 68,
+   "count": 1,
+   "title": "Back in Black",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "d3bc1a64-7561-3787-b680-0003aa50f8f1",
+    "title": "Back in Black",
+    "primary-type": "Album"
+   },
+   "date": "1980-07-25",
    "country": "US",
    "label-info": [
     {
-     "catalog-number": "88697 17326 0",
+     "catalog-number": "SD 16018",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "2d7b9c23-9456-4cbd-8d13-905ec757d5e1",
+   "score": 68,
+   "count": 1,
+   "title": "Back in Black",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "d3bc1a64-7561-3787-b680-0003aa50f8f1",
+    "title": "Back in Black",
+    "primary-type": "Album"
+   },
+   "date": "1987",
+   "country": "AU",
+   "barcode": "",
+   "label-info": [
+    {
+     "catalog-number": "CD 431046",
+     "label": {
+      "id": "ff70518a-f935-4b34-9f04-c099c644554b",
+      "name": "Albert Productions"
+     }
+    }
+   ]
+  },
+  {
+   "id": "bf20db7b-9c70-4c76-b2c4-a2c9f778603f",
+   "score": 68,
+   "count": 1,
+   "title": "Back in Black",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "d3bc1a64-7561-3787-b680-0003aa50f8f1",
+    "title": "Back in Black",
+    "primary-type": "Album"
+   },
+   "date": "1980",
+   "country": "ES",
+   "barcode": "",
+   "label-info": [
+    {
+     "catalog-number": "S 90.273",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "92646054-d5b7-46db-a6b3-5c03bd8bc867",
+   "score": 68,
+   "count": 1,
+   "title": "Back in Black",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "d3bc1a64-7561-3787-b680-0003aa50f8f1",
+    "title": "Back in Black",
+    "primary-type": "Album"
+   },
+   "date": "1980",
+   "country": "CA",
+   "barcode": "",
+   "label-info": [
+    {
+     "catalog-number": "XSD 16018",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "fdabb997-b984-4097-bd3b-89fafd5e2e75",
+   "score": 68,
+   "count": 1,
+   "title": "Back in Black",
+   "status": "Official",
+   "disambiguation": "price code CA 835",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "d3bc1a64-7561-3787-b680-0003aa50f8f1",
+    "title": "Back in Black",
+    "primary-type": "Album"
+   },
+   "date": "1990",
+   "country": "XE",
+   "barcode": "075678147227",
+   "label-info": [
+    {
+     "catalog-number": "7567-81472-2 YS",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    },
+    {
+     "catalog-number": "7567-81472-2",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    },
+    {
+     "catalog-number": "250 735",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    },
+    {
+     "catalog-number": "16018-2",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "0a70e248-874e-499f-88b6-d2ebc5660b91",
+   "score": 68,
+   "count": 1,
+   "title": "Back in Black",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "d3bc1a64-7561-3787-b680-0003aa50f8f1",
+    "title": "Back in Black",
+    "primary-type": "Album"
+   },
+   "date": "2009-05-08",
+   "country": "XE",
+   "barcode": "5099751076513",
+   "label-info": [
+    {
+     "catalog-number": "5107651",
+     "label": {
+      "id": "ff70518a-f935-4b34-9f04-c099c644554b",
+      "name": "Albert Productions"
+     }
+    },
+    {
+     "catalog-number": "5107651",
      "label": {
       "id": "011d1192-6f65-45bd-85c4-0400dd45693e",
       "name": "Columbia"
@@ -1860,44 +1405,620 @@
    ]
   },
   {
-   "id": "1375842e-e443-4a3b-b2e2-78e794b5cb20",
-   "score": 72,
+   "id": "d1d196ec-bb2b-4636-81a0-b8f5c5774514",
+   "score": 68,
    "count": 1,
-   "title": "Black & White World (Remastered)",
+   "title": "Back in Black",
    "status": "Official",
    "text-representation": {
+    "language": "eng",
     "script": "Latn"
    },
    "artist-credit": [
     {
-     "joinphrase": ", ",
-     "name": "Estas Tonne",
+     "name": "AC/DC",
      "artist": {
-      "id": "70b2bb3e-873e-4e32-bbc7-a401b4c88d48",
-      "name": "Estas Tonne",
-      "sort-name": "Tonne, Estas"
-     }
-    },
-    {
-     "name": "Michael Shulman",
-     "artist": {
-      "id": "d1a691e7-74ef-4b11-9219-07a4fe1b993e",
-      "name": "Michael Shulman",
-      "sort-name": "Shulman, Michael"
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
      }
     }
    ],
    "release-group": {
-    "id": "256d29e7-86d0-421f-926d-b7bb7cd80cb9",
-    "title": "Black and White World",
+    "id": "d3bc1a64-7561-3787-b680-0003aa50f8f1",
+    "title": "Back in Black",
     "primary-type": "Album"
    },
+   "date": "2003",
+   "country": "US",
+   "barcode": "886973680629",
    "label-info": [
     {
-     "catalog-number": "[none]",
+     "catalog-number": "69699 80207 2",
      "label": {
-      "id": "157afde4-4bf5-4039-8ad2-5a15acc85176",
-      "name": "[no label]"
+      "id": "011d1192-6f65-45bd-85c4-0400dd45693e",
+      "name": "Columbia"
+     }
+    }
+   ]
+  },
+  {
+   "id": "9ec3fe51-4bf1-49ac-bf28-78076a74ed84",
+   "score": 68,
+   "count": 1,
+   "title": "Back in Black",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "d3bc1a64-7561-3787-b680-0003aa50f8f1",
+    "title": "Back in Black",
+    "primary-type": "Album"
+   },
+   "date": "1980",
+   "country": "PT",
+   "barcode": "",
+   "label-info": [
+    {
+     "catalog-number": "ATL 50735",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "983a0790-e9c5-441f-b2ca-5cb3e5b6ca79",
+   "score": 68,
+   "count": 1,
+   "title": "Back in Black",
+   "status": "Official",
+   "disambiguation": "CD made in U.S.A.",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "d3bc1a64-7561-3787-b680-0003aa50f8f1",
+    "title": "Back in Black",
+    "primary-type": "Album"
+   },
+   "date": "1987",
+   "country": "US",
+   "barcode": "",
+   "label-info": [
+    {
+     "catalog-number": "D 113772",
+     "label": {
+      "id": "9a7d39a4-a887-40f3-a645-a9a136d1f13f",
+      "name": "BMG Direct Marketing, Inc."
+     }
+    },
+    {
+     "catalog-number": "050 735",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    },
+    {
+     "catalog-number": "16018-2",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "2660fe61-3285-4797-85e4-1b99ac3f472c",
+   "score": 68,
+   "count": 1,
+   "title": "Back in Black",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "d3bc1a64-7561-3787-b680-0003aa50f8f1",
+    "title": "Back in Black",
+    "primary-type": "Album"
+   },
+   "date": "2003",
+   "country": "AU",
+   "barcode": "9397603364921",
+   "label-info": [
+    {
+     "catalog-number": "336492",
+     "label": {
+      "id": "ff70518a-f935-4b34-9f04-c099c644554b",
+      "name": "Albert Productions"
+     }
+    },
+    {
+     "catalog-number": "336492",
+     "label": {
+      "id": "4cf5c1c3-d6ce-4a28-9f90-e5da8ef393a8",
+      "name": "Festival Mushroom Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "cd666a28-355b-3a2b-a321-35aab16c4f89",
+   "score": 68,
+   "count": 1,
+   "title": "Back in Black",
+   "status": "Official",
+   "disambiguation": "CD made in West Germany",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "d3bc1a64-7561-3787-b680-0003aa50f8f1",
+    "title": "Back in Black",
+    "primary-type": "Album"
+   },
+   "date": "1987-02",
+   "country": "US",
+   "barcode": "",
+   "label-info": [
+    {
+     "catalog-number": "16018-2",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    },
+    {
+     "catalog-number": "050 735",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "39662128-5415-4500-8c37-1a3275c4cd8a",
+   "score": 68,
+   "count": 1,
+   "title": "Back in Black",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "d3bc1a64-7561-3787-b680-0003aa50f8f1",
+    "title": "Back in Black",
+    "primary-type": "Album"
+   },
+   "date": "1988-12-10",
+   "country": "JP",
+   "barcode": "4988014724333",
+   "label-info": [
+    {
+     "catalog-number": "20P2-2433",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "648ec8c5-ea73-4278-9614-733c31a33c44",
+   "score": 68,
+   "count": 1,
+   "title": "Back in Black",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "d3bc1a64-7561-3787-b680-0003aa50f8f1",
+    "title": "Back in Black",
+    "primary-type": "Album"
+   },
+   "date": "1989",
+   "country": "AU",
+   "barcode": "9399746525429",
+   "label-info": [
+    {
+     "catalog-number": "465254 2",
+     "label": {
+      "id": "ff70518a-f935-4b34-9f04-c099c644554b",
+      "name": "Albert Productions"
+     }
+    }
+   ]
+  },
+  {
+   "id": "738ca482-3112-4fcf-84de-f27d7bfe708d",
+   "score": 68,
+   "count": 1,
+   "title": "Back in Black",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "d3bc1a64-7561-3787-b680-0003aa50f8f1",
+    "title": "Back in Black",
+    "primary-type": "Album"
+   },
+   "date": "2003",
+   "country": "AU",
+   "barcode": "9397603385421",
+   "label-info": [
+    {
+     "catalog-number": "338542",
+     "label": {
+      "id": "ff70518a-f935-4b34-9f04-c099c644554b",
+      "name": "Albert Productions"
+     }
+    }
+   ]
+  },
+  {
+   "id": "dd39afae-841e-4cae-bdfc-026ce08ffaa3",
+   "score": 68,
+   "count": 1,
+   "title": "Back in Black",
+   "status": "Official",
+   "disambiguation": "limited edition",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "d3bc1a64-7561-3787-b680-0003aa50f8f1",
+    "title": "Back in Black",
+    "primary-type": "Album"
+   },
+   "date": "2000-11-20",
+   "country": "XE",
+   "barcode": "075679241856",
+   "label-info": [
+    {
+     "catalog-number": "7567-92418-5",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    },
+    {
+     "catalog-number": "7567-92418-5",
+     "label": {
+      "id": "873f9f75-af68-4872-98e2-431058e4c9a9",
+      "name": "Elektra"
+     }
+    }
+   ]
+  },
+  {
+   "id": "e47ac3b4-8d22-3aac-bde0-64fe87a01390",
+   "score": 68,
+   "count": 1,
+   "title": "Back in Black",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "d3bc1a64-7561-3787-b680-0003aa50f8f1",
+    "title": "Back in Black",
+    "primary-type": "Album"
+   },
+   "date": "1980-07-31",
+   "country": "GB",
+   "barcode": "",
+   "label-info": [
+    {
+     "catalog-number": "SD16018",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    },
+    {
+     "catalog-number": "K 50735",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "757c284d-c364-4a3a-a910-d12e2ceec551",
+   "score": 68,
+   "count": 1,
+   "title": "Back in Black",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Sunspot Jonz",
+     "artist": {
+      "id": "85e6966a-9005-4ff3-a5ba-e3ecdcc242e9",
+      "name": "Sunspot Jonz",
+      "sort-name": "Sunspot Jonz"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "cd625fac-4549-306e-894e-e3b905266afb",
+    "title": "Back in Black",
+    "primary-type": "Album"
+   },
+   "date": "2005-07-19",
+   "country": "US",
+   "barcode": "590570478823",
+   "label-info": [
+    {
+     "label": {
+      "id": "8c4902be-b907-4cb1-b082-b537d348a1ee",
+      "name": "Legendary Music"
+     }
+    }
+   ]
+  },
+  {
+   "id": "4f76244b-b340-3362-9b6e-8cbaa29c51f3",
+   "score": 68,
+   "count": 1,
+   "title": "Back in Black",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "d3bc1a64-7561-3787-b680-0003aa50f8f1",
+    "title": "Back in Black",
+    "primary-type": "Album"
+   },
+   "date": "1980-08-11",
+   "country": "AU",
+   "barcode": "",
+   "label-info": [
+    {
+     "catalog-number": "APLP-046",
+     "label": {
+      "id": "ff70518a-f935-4b34-9f04-c099c644554b",
+      "name": "Albert Productions"
+     }
+    }
+   ]
+  },
+  {
+   "id": "4bbe3188-d626-4aff-82c0-87d455262f49",
+   "score": 68,
+   "count": 1,
+   "title": "Back in Black",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "d3bc1a64-7561-3787-b680-0003aa50f8f1",
+    "title": "Back in Black",
+    "primary-type": "Album"
+   },
+   "date": "1980-07-25",
+   "country": "US",
+   "barcode": "0696998020740",
+   "label-info": [
+    {
+     "catalog-number": "CS-16018",
+     "label": {
+      "id": "a9de694a-2e5b-4a1d-8d7a-a7ca620e3f80",
+      "name": "ATCO Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "38914b29-7788-4cff-80b7-1ced523f8675",
+   "score": 68,
+   "count": 1,
+   "title": "Back in Black",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "d3bc1a64-7561-3787-b680-0003aa50f8f1",
+    "title": "Back in Black",
+    "primary-type": "Album"
+   },
+   "date": "2012-11-19",
+   "country": "XW",
+   "barcode": "886443673441",
+   "label-info": [
+    {
+     "label": {
+      "id": "45ffe1d8-92da-4750-9a4a-f42861f46e2c",
+      "name": "Legacy"
+     }
+    },
+    {
+     "label": {
+      "id": "8f638ddb-131a-4cc3-b3d4-7ebdac201b55",
+      "name": "Epic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "5f465aae-a8ab-4dd4-bb0d-279341acb807",
+   "score": 68,
+   "count": 1,
+   "title": "Back in Black",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "AC/DC",
+     "artist": {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "name": "AC/DC",
+      "sort-name": "AC/DC"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "d3bc1a64-7561-3787-b680-0003aa50f8f1",
+    "title": "Back in Black",
+    "primary-type": "Album"
+   },
+   "date": "",
+   "country": "CA",
+   "barcode": "075678147227",
+   "label-info": [
+    {
+     "catalog-number": "CD 16018",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
      }
     }
    ]

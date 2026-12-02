@@ -210,9 +210,8 @@ async def test_a_misspelt_release_is_not_swapped_for_whatever_dismax_ranks_first
 
 
 async def test_a_free_text_query_with_stray_syntax_finds_the_release_it_names(tmp_path: Path):
-    # Recorded from the query sent unescaped: "AC/DC:" read as a field put albums titled
-    # "AC/DC" at 100, and AC/DC's Back in Black at 83. Only Back in Black matches what the
-    # query names.
+    # Even escaped, the query puts albums titled "AC/DC" at 100, and AC/DC's Back in Black
+    # at 68, below a dozen others. Only Back in Black matches what the query names.
     result = await request(
         tmp_path,
         RequestItem(query="AC/DC: Back in Black [Remastered]"),
