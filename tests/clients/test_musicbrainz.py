@@ -163,8 +163,12 @@ async def test_release_group_releases_pages_through_every_edition():
     server = Server(
         clock,
         {
-            "/ws/2/release@0": [(200, fixture("musicbrainz", "browse-ok-computer-page-1"))],
-            "/ws/2/release@3": [(200, fixture("musicbrainz", "browse-ok-computer-page-2"))],
+            "/ws/2/release@0": [
+                (200, fixture("musicbrainz", "recorded-browse-ok-computer-page-1"))
+            ],
+            "/ws/2/release@3": [
+                (200, fixture("musicbrainz", "recorded-browse-ok-computer-page-2"))
+            ],
         },
     )
 
@@ -183,6 +187,34 @@ async def test_release_group_releases_pages_through_every_edition():
     assert oknotok.track_count == 23
     assert oknotok.artist == "Radiohead"
     assert server.requests[0][1].url.params["release-group"] == RG
+
+
+async def test_each_browsed_edition_carries_its_label_and_its_release_groups_first_release():
+    clock = FakeClock()
+    server = Server(
+        clock,
+        {
+            "/ws/2/release@0": [
+                (200, fixture("musicbrainz", "recorded-browse-ok-computer-page-1"))
+            ],
+            "/ws/2/release@3": [
+                (200, fixture("musicbrainz", "recorded-browse-ok-computer-page-2"))
+            ],
+        },
+    )
+
+    releases = await client(server, clock).release_group_releases(RG)
+
+    assert [(r.label, r.catalog_number) for r in releases] == [
+        ("Capitol Records", "CDP 7243 8 55229 2 5"),
+        ("XL Recordings", "XLCD781"),
+        ("Parlophone", "PRL2-552294"),
+        ("XL Recordings", "XLCD868"),
+        ("XL Recordings", "XLLP868"),
+    ]
+    assert {r.original_date for r in releases} == {"1997-05-21"}
+    assert {(r.primary_type, r.secondary_types) for r in releases} == {("Album", ())}
+    assert {r.status for r in releases} == {"Official"}
 
 
 async def test_never_more_than_one_request_per_second():
@@ -459,8 +491,12 @@ async def test_a_release_group_browse_carries_what_the_tags_and_layout_need():
     server = Server(
         clock,
         {
-            "/ws/2/release@0": [(200, fixture("musicbrainz", "browse-ok-computer-page-1"))],
-            "/ws/2/release@3": [(200, fixture("musicbrainz", "browse-ok-computer-page-2"))],
+            "/ws/2/release@0": [
+                (200, fixture("musicbrainz", "recorded-browse-ok-computer-page-1"))
+            ],
+            "/ws/2/release@3": [
+                (200, fixture("musicbrainz", "recorded-browse-ok-computer-page-2"))
+            ],
         },
     )
 
