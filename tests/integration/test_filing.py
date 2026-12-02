@@ -26,6 +26,8 @@ pytestmark = pytest.mark.anyio
 
 MBID = "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29"
 TITLES = ("Airbag", "Paranoid Android", "Subterranean Homesick Alien")
+RELEASE_FOLDER = "Rock/Radiohead/OK Computer (1997)"
+"""Where `ok_computer()` lands in the default Layout."""
 LOCAL_ART_ONLY = {"fetchart": {"sources": ["filesystem"]}}
 """Tests never reach the network: fetchart looks only beside the files."""
 
@@ -83,11 +85,10 @@ async def test_a_full_release_files_to_the_default_preset_path(tmp_path: Path):
     outcome = await file(f.filer(), release, f.staged)
 
     assert isinstance(outcome, Filed)
-    release_folder = "Rock/Radiohead/OK Computer (1997)"
     assert f.library_files() == [
-        f"{release_folder}/01 Airbag.flac",
-        f"{release_folder}/02 Paranoid Android.flac",
-        f"{release_folder}/03 Subterranean Homesick Alien.flac",
+        f"{RELEASE_FOLDER}/01 Airbag.flac",
+        f"{RELEASE_FOLDER}/02 Paranoid Android.flac",
+        f"{RELEASE_FOLDER}/03 Subterranean Homesick Alien.flac",
     ]
     assert [p.relative_to(f.library).as_posix() for p in outcome.paths] == f.library_files()
     assert outcome.collisions == ()
@@ -127,17 +128,16 @@ async def test_a_multi_disc_release_numbers_tracks_per_disc_with_a_disc_prefix(t
 
     await file(f.filer(), release, f.staged)
 
-    release_folder = "Rock/Radiohead/OK Computer (1997)"
     assert f.library_files() == [
-        f"{release_folder}/1-01 Airbag.flac",
-        f"{release_folder}/1-02 Paranoid Android.flac",
-        f"{release_folder}/2-01 Subterranean Homesick Alien.flac",
+        f"{RELEASE_FOLDER}/1-01 Airbag.flac",
+        f"{RELEASE_FOLDER}/1-02 Paranoid Android.flac",
+        f"{RELEASE_FOLDER}/2-01 Subterranean Homesick Alien.flac",
     ]
 
 
 async def test_a_clash_at_the_target_path_gets_a_unique_suffix_and_is_reported(tmp_path: Path):
     f = Folders(tmp_path)
-    existing = f.library / "Rock/Radiohead/OK Computer (1997)/01 Airbag.flac"
+    existing = f.library / RELEASE_FOLDER / "01 Airbag.flac"
     existing.parent.mkdir(parents=True)
     existing.write_bytes(b"someone else's file")
     release = ok_computer()
@@ -152,6 +152,46 @@ async def test_a_clash_at_the_target_path_gets_a_unique_suffix_and_is_reported(t
     assert collision.filed == existing.with_name("01 Airbag.1.flac")
     assert collision.filed in outcome.paths
     assert collision.filed.stat().st_size > len(b"someone else's file")
+
+
+def cover_clash(f: Folders, existing_name: str = "cover.jpg") -> tuple[Release, Path]:
+    """Stage `ok_computer()` with a `cover.jpg`, where the Library's Release folder already
+    holds someone else's art named `existing_name`. Returns the Release and that art."""
+    existing = f.library / RELEASE_FOLDER / existing_name
+    existing.parent.mkdir(parents=True)
+    existing.write_bytes(b"someone else's cover")
+    release = ok_computer()
+    stage_release(f.staged, release)
+    (f.staged / "cover.jpg").write_bytes(b"the Download's cover")
+    return release, existing
+
+
+async def test_existing_cover_art_in_the_target_folder_is_kept_and_reported(tmp_path: Path):
+    f = Folders(tmp_path)
+    release, existing = cover_clash(f)
+
+    outcome = await file(f.filer(), release, f.staged)
+
+    assert isinstance(outcome, Filed)
+    assert existing.read_bytes() == b"someone else's cover", "the existing art is untouched"
+    [collision] = outcome.collisions
+    assert collision.existing == existing
+    assert collision.filed == existing.with_name("cover.1.jpg")
+    assert collision.filed.read_bytes() == b"the Download's cover"
+
+
+async def test_existing_art_under_another_extension_is_kept_and_reported(tmp_path: Path):
+    f = Folders(tmp_path)
+    release, existing = cover_clash(f, existing_name="cover.png")
+
+    outcome = await file(f.filer(), release, f.staged)
+
+    assert isinstance(outcome, Filed)
+    assert existing.read_bytes() == b"someone else's cover", "the existing art is untouched"
+    [collision] = outcome.collisions
+    assert collision.existing == existing
+    assert collision.filed == existing.with_name("cover.jpg")
+    assert collision.filed.read_bytes() == b"the Download's cover"
 
 
 async def test_filed_files_carry_the_releases_tags_and_our_genres(tmp_path: Path):
@@ -360,8 +400,7 @@ async def test_an_undo_that_cannot_remove_a_file_lists_it_as_a_leftover(
         for folder in locked:
             folder.chmod(0o755)
 
-    release_folder = f.library / "Rock/Radiohead/OK Computer (1997)"
-    assert failed.value.leftovers == (release_folder / "01 Airbag.flac",)
+    assert failed.value.leftovers == (f.library / RELEASE_FOLDER / "01 Airbag.flac",)
     assert all(p.exists() for p in staged)
 
 
@@ -422,6 +461,42 @@ async def test_a_tag_write_failure_undoes_the_import(
     assert f.library_files() == []
     assert library_items(f) == []
     assert all(p.exists() for p in staged), "Staging is untouched"
+
+
+async def test_an_undo_after_the_art_is_set_keeps_the_art_already_in_the_library(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    f = Folders(tmp_path)
+    release, existing = cover_clash(f)
+
+    def read_only(self: mediafile.MediaFile) -> None:
+        raise mediafile.UnreadableFileError(self.filename, "read-only file system")
+
+    monkeypatch.setattr(mediafile.MediaFile, "save", read_only)
+
+    with pytest.raises(FilingFailed, match="tags") as failed:
+        await file(f.filer(), release, f.staged)
+
+    assert failed.value.leftovers == ()
+    assert f.library_files() == [f"{RELEASE_FOLDER}/cover.jpg"], "only the existing art is left"
+    assert existing.read_bytes() == b"someone else's cover"
+
+
+async def test_art_half_written_beside_existing_art_is_removed_by_the_undo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    f = Folders(tmp_path)
+    release, existing = cover_clash(f)
+    half_written: list[Path] = []
+    fail_on_copy(monkeypatch, len(TITLES) + 1, then=half_written.append)  # after the audio
+
+    with pytest.raises(FilingFailed, match="No space left on device") as failed:
+        await file(f.filer(), release, f.staged)
+
+    assert half_written == [existing.with_name("cover.1.jpg")]
+    assert failed.value.leftovers == ()
+    assert f.library_files() == [f"{RELEASE_FOLDER}/cover.jpg"], "only the existing art is left"
+    assert existing.read_bytes() == b"someone else's cover"
 
 
 def stray_audio(f: Folders) -> Path:
