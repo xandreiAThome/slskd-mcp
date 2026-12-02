@@ -72,7 +72,8 @@ names the Release it is on), or `mbid` for a MusicBrainz Release ID or musicbrai
 URL. Use `query` only for text you can't split. The server resolves each item in MusicBrainz, \
 searches Soulseek and ranks the folders it finds.
 2. A `needs_choice` result asks something. kind `release_group`: more than one Release group \
-fits; ask which one and pass its `choice_id` to choose, which continues the request. kind \
+fits, or MusicBrainz has only close matches; ask which one and pass its `choice_id` to \
+choose, which continues the request. kind \
 `candidate`: the Soulseek folders, recommended first; show the choice (quality, completeness, \
 uploader) in a compact table, ask, then call choose with the chosen `choice_id`. With several \
 items, `table` holds one row per Release (its recommended Candidate) with the Unavailables \
