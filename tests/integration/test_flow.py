@@ -913,6 +913,25 @@ async def test_a_missing_file_with_a_clashing_name_is_noticed(tmp_path: Path):
     assert report.state == "failed"
 
 
+async def test_files_with_a_clashing_name_slskd_could_not_move_keep_their_own_reasons(
+    tmp_path: Path,
+):
+    w = world(tmp_path)
+    batch = await two_disc_download_with_clashing_names(w)
+    w.slskd.succeed_unmoved(batch, "CD1\\01 - Airbag.flac", "Access to the path 'CD1' is denied.")
+    w.slskd.succeed_unmoved(batch, "CD2\\01 - Airbag.flac", "Access to the path 'CD2' is denied.")
+    for staged in (w.staging / "Radiohead - OK Computer (1997)").iterdir():
+        staged.unlink()
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "failed"
+    reasons = sorted(f.reason for f in report.failures)
+    assert len(reasons) == 2
+    assert "'CD1' is denied." in reasons[0]
+    assert "'CD2' is denied." in reasons[1]
+
+
 async def test_a_request_by_mbid_offers_only_folders_that_fit_it(tmp_path: Path):
     w = world(tmp_path)
     japan_tracks = (*TRACKS, ("Polyethylene", 263))

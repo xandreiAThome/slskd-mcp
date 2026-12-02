@@ -383,12 +383,19 @@ class Flow:
                 break
             await s.clock.sleep(delay)
             missing = _missing(folder, names)
-        exceptions = {remote_basename(t.filename): t.exception for t in transfers if t.exception}
         reason = "slskd reports it done, but it's not in the Staging folder"
-        return [
-            FileFailure(n, f"{reason}: {exceptions[n]}" if n in exceptions else reason)
-            for n in missing
-        ]
+        failures: list[FileFailure] = []
+        for name in missing:
+            # Matched per transfer: two discs can share a basename and fail differently.
+            exceptions = [
+                t.exception
+                for t in transfers
+                if t.exception and remote_basename(t.filename) == name
+            ]
+            failures += [FileFailure(name, f"{reason}: {e}") for e in exceptions] or [
+                FileFailure(name, reason)
+            ]
+        return failures
 
 
 async def _queue_files(
