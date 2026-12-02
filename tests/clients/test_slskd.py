@@ -230,6 +230,11 @@ async def test_errored_transfers_carry_their_reason():
         ("08 - Electioneering.flac", TransferPhase.ABORTED),
         ("09 - Climbing Up the Walls.flac", TransferPhase.CANCELLED),
         ("10 - No Surprises.flac", TransferPhase.UNKNOWN_FAILURE),
+        # slskd's weekly and daily per-user limits: a retry won't get past them.
+        ("11 - Lucky.flac", TransferPhase.REJECTED),
+        ("12 - The Tourist.flac", TransferPhase.REJECTED),
+        ("13 - Polyethylene (Parts 1 & 2).flac", TransferPhase.REJECTED),
+        ("14 - Pearly.flac", TransferPhase.REJECTED),
     ],
 )
 async def test_a_rejection_for_a_full_queue_is_told_apart(basename: str, phase: TransferPhase):
