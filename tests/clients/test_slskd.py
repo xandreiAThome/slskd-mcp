@@ -522,3 +522,22 @@ async def test_recorded_rejected_batch_carries_slskds_reason():
     assert transfer.phase is TransferPhase.REJECTED
     assert transfer.exception == "Transfer rejected: File not shared."
     assert not transfer.is_retryable
+
+
+async def test_a_succeeded_transfer_keeps_the_exception_from_a_failed_move():
+    """slskd 0.26.2 marks a transfer Succeeded even when moving it into the destination fails,
+    and leaves the move's error in `exception` (32 such transfers in a real history)."""
+    server = Server(
+        {
+            "GET /api/v0/transfers/downloads/batches/*": [
+                (200, fixture("slskd", "batch-status-succeeded-access-denied"))
+            ]
+        }
+    )
+
+    _, unmoved = await slskd(server).batch_status(BATCH) or []
+
+    assert unmoved.is_succeeded
+    assert unmoved.exception is not None
+    assert unmoved.exception.startswith("Access to the path ")
+    assert unmoved.exception.endswith(" is denied.")

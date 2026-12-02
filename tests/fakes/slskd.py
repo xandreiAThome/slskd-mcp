@@ -119,6 +119,15 @@ class FakeSlskd:
         ]
         (self.downloads_dir / self.queued[batch_id].destination / basename).unlink(missing_ok=True)
 
+    def succeed_unmoved(self, batch_id: str, basename: str, exception: str) -> None:
+        """The transfer stays Succeeded, but slskd could not move the file into the
+        destination, as slskd 0.26.2 does on a permissions error."""
+        self.transfers[batch_id] = [
+            replace(t, exception=exception) if t.filename.endswith("\\" + basename) else t
+            for t in self.transfers[batch_id]
+        ]
+        (self.downloads_dir / self.queued[batch_id].destination / basename).unlink(missing_ok=True)
+
     # --- The Slskd interface ----------------------------------------------------
 
     async def check_access(self) -> Access:
