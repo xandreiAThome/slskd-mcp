@@ -14,12 +14,13 @@ from slskd_mcp.domain import (
     Release,
     ReleaseGroup,
     TransferStatus,
+    remote_basename,
 )
 from slskd_mcp.errors import AuthRejected, NotFound, ServiceUnavailable
 from slskd_mcp.flow._results import (
     CandidateChoice,
     ChoiceExpired,
-    ChooseResult,
+    ChooseOutcome,
     DownloadReport,
     FileFailure,
     ItemError,
@@ -136,7 +137,7 @@ class Flow:
 
     # --- choose ------------------------------------------------------------------
 
-    async def choose(self, choice_id: str) -> ChooseResult:
+    async def choose(self, choice_id: str) -> ChooseOutcome:
         s = self._services()
         self._drop_expired(s)
         pending = self._choices.get(choice_id)
@@ -173,8 +174,7 @@ class Flow:
         return Queued(download)
 
     def _staging_subfolder(self, s: Services, release: Release) -> str:
-        year = f" ({release.year})" if release.year else ""
-        base = _safe_folder_name(f"{release.artist} - {release.title}{year}")
+        base = _safe_folder_name(release.display_name)
         taken = {d.staging_subfolder for d in self._downloads.values()}
         name, n = base, 1
         while name in taken or (s.config.staging / name).exists():
@@ -220,7 +220,7 @@ class Flow:
             return DownloadReport(d, "in_progress", percent, speed, folder)
 
         failures = [
-            FileFailure(_basename(f.filename), f"not queued: {f.message}")
+            FileFailure(remote_basename(f.filename), f"not queued: {f.message}")
             for f in d.enqueue_failures
         ]
         failures += [_transfer_failure(t) for t in transfers if not t.is_succeeded]
@@ -232,7 +232,7 @@ class Flow:
     async def _missing_from_staging(
         self, s: Services, folder: Path, transfers: Sequence[TransferStatus]
     ) -> list[FileFailure]:
-        names = [_basename(t.filename) for t in transfers]
+        names = [remote_basename(t.filename) for t in transfers]
         missing = _missing(folder, names)
         for delay in STAGING_RECHECKS:
             if not missing:
@@ -282,20 +282,13 @@ def _plain(text: str) -> str:
 
 
 def _question(release: Release) -> str:
-    year = f" ({release.year})" if release.year else ""
-    return (
-        f"Which Soulseek folder should be downloaded for {release.artist} - {release.title}{year}?"
-    )
+    return f"Which Soulseek folder should be downloaded for {release.display_name}?"
 
 
 def _safe_folder_name(name: str) -> str:
     return _UNSAFE_PATH_CHARS.sub("_", name).strip(" .") or "Release"
 
 
-def _basename(remote_path: str) -> str:
-    return remote_path.rpartition("\\")[2]
-
-
 def _transfer_failure(t: TransferStatus) -> FileFailure:
     reason = t.phase.value.replace("_", " ") + (f": {t.exception}" if t.exception else "")
-    return FileFailure(_basename(t.filename), reason)
+    return FileFailure(remote_basename(t.filename), reason)

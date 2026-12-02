@@ -44,6 +44,12 @@ class Release:
     def year(self) -> str | None:
         return self.date[:4] if self.date else None
 
+    @property
+    def display_name(self) -> str:
+        """`Artist - Title (Year)`, or without the year when MusicBrainz has no date."""
+        year = f" ({self.year})" if self.year else ""
+        return f"{self.artist} - {self.title}{year}"
+
 
 @dataclass(frozen=True)
 class ReleaseGroup:
@@ -58,6 +64,11 @@ class ReleaseGroup:
 # --- Soulseek ------------------------------------------------------------------
 
 
+def remote_basename(remote_path: str) -> str:
+    """The file name at the end of a `\\`-separated Soulseek path."""
+    return remote_path.rpartition("\\")[2]
+
+
 @dataclass(frozen=True)
 class SharedFile:
     """One file a Soulseek user shares. `filename` is the full remote path, `\\`-separated."""
@@ -65,6 +76,7 @@ class SharedFile:
     filename: str
     size: int
     extension: str
+    """Lowercase, without the dot: `flac`, `mp3`."""
     bit_rate: int | None = None
     bit_depth: int | None = None
     sample_rate: int | None = None
@@ -77,7 +89,21 @@ class SharedFile:
 
     @property
     def basename(self) -> str:
-        return self.filename.rpartition("\\")[2]
+        return remote_basename(self.filename)
+
+
+@dataclass(frozen=True)
+class UploaderStatus:
+    """How soon a Soulseek user can send: what orders Candidates within a quality tier."""
+
+    has_free_upload_slot: bool
+    queue_length: int
+    upload_speed: int
+    """Bytes per second, as the user reports it."""
+
+    def sort_key(self) -> tuple[bool, int, int]:
+        """Free upload slot first, then the shortest queue, then the fastest upload speed."""
+        return (not self.has_free_upload_slot, self.queue_length, -self.upload_speed)
 
 
 @dataclass(frozen=True)
@@ -85,9 +111,7 @@ class UserResponse:
     """What one Soulseek user returned for a search."""
 
     username: str
-    has_free_upload_slot: bool
-    queue_length: int
-    upload_speed: int
+    uploader_status: UploaderStatus
     files: tuple[SharedFile, ...]
 
 
@@ -125,9 +149,7 @@ class Candidate:
     release: Release
     """The Release this folder completely fits; may differ from the one requested."""
     edition_switched: bool
-    has_free_upload_slot: bool
-    queue_length: int
-    upload_speed: int
+    uploader_status: UploaderStatus
 
     @property
     def size(self) -> int:

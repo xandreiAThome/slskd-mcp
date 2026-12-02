@@ -11,6 +11,7 @@ from slskd_mcp.domain import (
     ReleaseGroup,
     SharedFile,
     Track,
+    UploaderStatus,
     UserResponse,
 )
 from slskd_mcp.ranking import rank
@@ -86,9 +87,7 @@ def user(
 ) -> UserResponse:
     return UserResponse(
         username=name,
-        has_free_upload_slot=free,
-        queue_length=queue,
-        upload_speed=speed,
+        uploader_status=UploaderStatus(free, queue, speed),
         files=tuple(files),
     )
 

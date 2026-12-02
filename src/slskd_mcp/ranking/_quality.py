@@ -22,11 +22,11 @@ class FileQuality:
 
 
 def is_audio(f: SharedFile) -> bool:
-    return _ext(f) in AUDIO_EXTENSIONS
+    return f.extension in AUDIO_EXTENSIONS
 
 
 def file_quality(f: SharedFile) -> FileQuality:
-    ext = _ext(f)
+    ext = f.extension
     if ext == "flac":
         return _flac(f)
     if ext == "mp3":
@@ -66,8 +66,3 @@ def _mp3(f: SharedFile) -> FileQuality:
     else:
         tier = None
     return FileQuality(tier, label)
-
-
-def _ext(f: SharedFile) -> str:
-    ext = f.extension or f.basename.rpartition(".")[2]
-    return ext.lower().lstrip(".")

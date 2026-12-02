@@ -10,7 +10,7 @@ import httpx
 import pytest
 
 from slskd_mcp.clients.slskd import Access, Slskd
-from slskd_mcp.domain import SharedFile, TransferPhase
+from slskd_mcp.domain import SharedFile, TransferPhase, UploaderStatus
 from slskd_mcp.errors import AuthRejected, NotFound, ServiceUnavailable
 from tests.fakes.clock import FakeClock
 from tests.fixtures.load import fixture
@@ -76,8 +76,8 @@ async def test_search_polls_until_complete_then_returns_each_users_files():
     assert server.requests[0].headers["x-api-key"] == "secret-key"
     flacfan, mp3fan = responses
     assert flacfan.username == "flacfan"
-    assert flacfan.has_free_upload_slot
-    assert flacfan.upload_speed == 2400000
+    assert flacfan.uploader_status.has_free_upload_slot
+    assert flacfan.uploader_status.upload_speed == 2400000
     assert len(flacfan.files) == 4
     airbag = flacfan.files[0]
     assert airbag == SharedFile(
@@ -88,7 +88,7 @@ async def test_search_polls_until_complete_then_returns_each_users_files():
         sample_rate=44100,
         length_s=284,
     )
-    assert (mp3fan.queue_length, mp3fan.has_free_upload_slot) == (3, False)
+    assert mp3fan.uploader_status == UploaderStatus(False, 3, 800000)
     assert len(mp3fan.files) == 3, "locked files can't be downloaded"
     assert mp3fan.files[0].bit_rate == 320
 
@@ -336,11 +336,7 @@ async def test_recorded_search_that_timed_out_counts_as_complete():
     assert not any(r.method == "PUT" for r in server.requests), "TimedOut is final"
     assert [r.username for r in responses] == [f"uploader-{n}" for n in range(1, 7)]
     first = responses[0]
-    assert (first.has_free_upload_slot, first.queue_length, first.upload_speed) == (
-        True,
-        0,
-        8260660,
-    )
+    assert first.uploader_status == UploaderStatus(True, 0, 8260660)
     assert len(first.files) == 100
     assert first.files[0] == SharedFile(
         filename=f"{JNANA_CD1}\\001 - Sumeru.flac",

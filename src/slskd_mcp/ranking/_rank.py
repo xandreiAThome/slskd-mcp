@@ -16,6 +16,7 @@ from slskd_mcp.domain import (
     Release,
     ReleaseGroup,
     SharedFile,
+    Track,
     UserResponse,
 )
 from slskd_mcp.ranking._quality import file_quality, is_audio
@@ -134,15 +135,13 @@ def _completeness(
 ) -> Completeness:
     expected = release.track_count
     gaps = [
-        abs(f.length_s - t.length_ms / 1000)
+        gap
         for f, t in zip(audio, release.tracks, strict=False)
-        if f.length_s is not None and t.length_ms is not None
+        if (gap := _length_gap_s(f, t)) is not None
     ]
     if len(audio) == expected:
         within = [
-            f.length_s is None
-            or t.length_ms is None
-            or abs(f.length_s - t.length_ms / 1000) <= tolerance_s
+            (gap := _length_gap_s(f, t)) is None or gap <= tolerance_s
             for f, t in zip(audio, release.tracks, strict=True)
         ]
         matched = sum(within)
@@ -150,6 +149,13 @@ def _completeness(
         matched = min(len(audio), expected)
     largest_gap = round(max(gaps)) if gaps else None
     return Completeness(matched, expected, largest_gap, extras)
+
+
+def _length_gap_s(f: SharedFile, t: Track) -> float | None:
+    """Seconds between a file's length and its Track's, when both are known."""
+    if f.length_s is None or t.length_ms is None:
+        return None
+    return abs(f.length_s - t.length_ms / 1000)
 
 
 def _is_complete(c: Completeness, audio_count: int) -> bool:
@@ -190,17 +196,16 @@ async def _listed(folder: _Folder, list_folder: ListFolder) -> _Folder | None:
     return replace(folder, files=tuple(files), listed=True)
 
 
-def _order(prefs: RankingPrefs) -> Callable[[_Judged], tuple[int, bool, bool, int, int]]:
+def _order(
+    prefs: RankingPrefs,
+) -> Callable[[_Judged], tuple[int, bool, tuple[bool, int, int]]]:
     order = {tier: i for i, tier in enumerate(prefs.quality)}
 
-    def key(j: _Judged) -> tuple[int, bool, bool, int, int]:
-        user = j.folder.user
+    def key(j: _Judged) -> tuple[int, bool, tuple[bool, int, int]]:
         return (
             order[j.tier] if j.tier else len(order),
             j.bit_depth_unknown,
-            not user.has_free_upload_slot,
-            user.queue_length,
-            -user.upload_speed,
+            j.folder.user.uploader_status.sort_key(),
         )
 
     return key
@@ -219,9 +224,7 @@ def _candidate(j: _Judged, target: Release) -> Candidate:
         completeness=j.completeness,
         release=j.release,
         edition_switched=j.release.id != target.id,
-        has_free_upload_slot=user.has_free_upload_slot,
-        queue_length=user.queue_length,
-        upload_speed=user.upload_speed,
+        uploader_status=user.uploader_status,
     )
 
 

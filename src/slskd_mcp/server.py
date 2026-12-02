@@ -23,7 +23,9 @@ from slskd_mcp.domain import Candidate, Download, NearMiss, Release, SystemClock
 from slskd_mcp.errors import AuthRejected, ConfigError, NotFound, ServiceUnavailable, SlskdMcpError
 from slskd_mcp.flow import (
     ChoiceExpired,
+    ChooseOutcome,
     DownloadReport,
+    DownloadState,
     Flow,
     ItemError,
     ItemResult,
@@ -240,7 +242,7 @@ class FileFailureOut(BaseModel):
 
 class DownloadStatusOut(BaseModel):
     download_id: str
-    state: Literal["in_progress", "succeeded", "failed"]
+    state: DownloadState
     percent: float
     speed: float = Field(description="Bytes per second")
     release: ReleaseOut
@@ -255,7 +257,7 @@ class CheckDownloadsResult(BaseModel):
 
 class CheckOut(BaseModel):
     name: str
-    status: Literal["ok", "warn", "fail"]
+    status: health.Status
     reason: str
     fix: str | None
 
@@ -307,9 +309,9 @@ def _candidate(choice_id: str, recommended: bool, c: Candidate) -> CandidateOut:
         ),
         uploader=UploaderOut(
             username=c.username,
-            free_upload_slot=c.has_free_upload_slot,
-            queue_length=c.queue_length,
-            upload_speed=c.upload_speed,
+            free_upload_slot=c.uploader_status.has_free_upload_slot,
+            queue_length=c.uploader_status.queue_length,
+            upload_speed=c.uploader_status.upload_speed,
         ),
         size_bytes=c.size,
         folder=c.folder,
@@ -331,7 +333,7 @@ def _near_miss(n: NearMiss | None) -> NearMissOut | None:
     return NearMissOut(username=n.username, folder=n.folder, reason=n.reason) if n else None
 
 
-def _item(result: ItemResult | QueueFailed | ChoiceExpired) -> ItemOut | ExpiredOut:
+def _request_item(result: ItemResult) -> ItemOut:
     match result:
         case NeedsChoice():
             return NeedsChoiceOut(
@@ -341,10 +343,8 @@ def _item(result: ItemResult | QueueFailed | ChoiceExpired) -> ItemOut | Expired
                     _candidate(c.choice_id, c.recommended, c.candidate) for c in result.choices
                 ],
             )
-        case Queued():
-            return QueuedOut(download=_download(result.download))
-        case QueueFailed():
-            return QueueFailedOut(reason=result.reason)
+        case Queued() | QueueFailed():
+            return _queue_outcome(result)
         case Unavailable():
             return UnavailableOut(
                 release=_release(result.release),
@@ -355,8 +355,22 @@ def _item(result: ItemResult | QueueFailed | ChoiceExpired) -> ItemOut | Expired
             return NotFoundOut(input=result.input, reason=result.reason)
         case ItemError():
             return ItemErrorOut(input=result.input, service=result.service, message=result.message)
+
+
+def _choose_outcome(result: ChooseOutcome) -> QueuedOut | ExpiredOut | QueueFailedOut:
+    match result:
+        case Queued() | QueueFailed():
+            return _queue_outcome(result)
         case ChoiceExpired():
             return ExpiredOut(choice_id=result.choice_id)
+
+
+def _queue_outcome(result: Queued | QueueFailed) -> QueuedOut | QueueFailedOut:
+    match result:
+        case Queued():
+            return QueuedOut(download=_download(result.download))
+        case QueueFailed():
+            return QueueFailedOut(reason=result.reason)
 
 
 def _status(r: DownloadReport) -> DownloadStatusOut:
@@ -462,9 +476,7 @@ def build_server(app: App) -> MCPServer:
             results = await app.flow.request(
                 [RequestItem(mbid=i.mbid) for i in items], auto_download=auto_download
             )
-            outs: list[ItemOut] = [
-                out for r in results if not isinstance(out := _item(r), ExpiredOut)
-            ]
+            outs = [_request_item(r) for r in results]
             return _ok(RequestReleaseResult(results=outs), _summarize_items(outs))
 
         return await guarded(run)
@@ -481,8 +493,7 @@ def build_server(app: App) -> MCPServer:
         into the Staging folder."""
 
         async def run() -> CallToolResult:
-            result = _item(await app.flow.choose(choice_id))
-            assert isinstance(result, QueuedOut | ExpiredOut | QueueFailedOut)
+            result = _choose_outcome(await app.flow.choose(choice_id))
             return _ok(ChooseResult(result=result), result.status.replace("_", " "))
 
         return await guarded(run)

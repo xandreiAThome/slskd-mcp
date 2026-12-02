@@ -75,7 +75,7 @@ class ChoiceExpired:
     status: Literal["expired"] = "expired"
 
 
-ChooseResult = Queued | ChoiceExpired | QueueFailed
+ChooseOutcome = Queued | ChoiceExpired | QueueFailed
 
 
 @dataclass(frozen=True)

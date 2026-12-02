@@ -14,6 +14,7 @@ from slskd_mcp.domain import (
     SharedFile,
     TransferPhase,
     TransferStatus,
+    UploaderStatus,
     UserResponse,
 )
 from slskd_mcp.errors import NotFound, SlskdMcpError
@@ -129,7 +130,11 @@ class FakeSlskd:
             matching = [f for f in user.files if all(w in f.filename.lower() for w in words)]
             if matching:
                 responses.append(
-                    UserResponse(name, user.free, user.queue, user.speed, tuple(matching))
+                    UserResponse(
+                        name,
+                        UploaderStatus(user.free, user.queue, user.speed),
+                        tuple(matching),
+                    )
                 )
         return responses
 

@@ -4,7 +4,7 @@ from slskd_mcp.flow._flow import Flow
 from slskd_mcp.flow._results import (
     CandidateChoice,
     ChoiceExpired,
-    ChooseResult,
+    ChooseOutcome,
     DownloadReport,
     DownloadState,
     FileFailure,
@@ -22,7 +22,7 @@ from slskd_mcp.flow._services import MusicBrainzPort, Services, SlskdPort
 __all__ = [
     "CandidateChoice",
     "ChoiceExpired",
-    "ChooseResult",
+    "ChooseOutcome",
     "DownloadReport",
     "DownloadState",
     "FileFailure",

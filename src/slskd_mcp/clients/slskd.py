@@ -20,6 +20,7 @@ from slskd_mcp.domain import (
     SharedFile,
     TransferPhase,
     TransferStatus,
+    UploaderStatus,
     UserResponse,
 )
 from slskd_mcp.errors import AuthRejected, NotFound, ServiceUnavailable
@@ -237,9 +238,9 @@ class _WireUserResponse(_Wire):
     def to_domain(self) -> UserResponse:
         return UserResponse(
             username=self.username,
-            has_free_upload_slot=self.has_free_upload_slot,
-            queue_length=self.queue_length,
-            upload_speed=self.upload_speed,
+            uploader_status=UploaderStatus(
+                self.has_free_upload_slot, self.queue_length, self.upload_speed
+            ),
             files=tuple(f.to_domain() for f in self.files),
         )
 
