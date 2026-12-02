@@ -8,7 +8,7 @@ from pathlib import Path
 from slskd_mcp.domain import Release
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class ToFile:
     """What to file: a staged folder, the Release it holds, and the genres it is filed under."""
 
