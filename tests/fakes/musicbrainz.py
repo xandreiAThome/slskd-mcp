@@ -22,6 +22,7 @@ class _Group:
     summary: ReleaseGroupSummary
     found_by: SearchMode | None
     """The strictest search that finds it; None when only browsing the artist does."""
+    artist_id: str
 
 
 class FakeMusicBrainz:
@@ -45,9 +46,11 @@ class FakeMusicBrainz:
         *releases: Release,
         found_by: SearchMode | None = SearchMode.EXACT,
         score: int = 100,
+        artist_id: str | None = None,
     ) -> ReleaseGroupSummary:
         """An official album Release group with these editions, found by search from
-        `found_by` on, and always by browsing its artist."""
+        `found_by` on, and always by browsing its artist. Artists are told apart by
+        `artist_id`, by default one per name."""
         self.add(*releases)
         first = releases[0]
         summary = ReleaseGroupSummary(
@@ -57,7 +60,7 @@ class FakeMusicBrainz:
             first_release_date=min((r.date for r in releases if r.date), default=None),
             score=score,
         )
-        self.groups[summary.id] = _Group(summary, found_by)
+        self.groups[summary.id] = _Group(summary, found_by, artist_id or f"artist-{first.artist}")
         return summary
 
     # --- The MusicBrainz interface ---------------------------------------------------
@@ -107,14 +110,16 @@ class FakeMusicBrainz:
         return list(found.values())
 
     async def search_artists(self, name: str) -> list[ArtistSummary]:
-        names = {g.summary.artist for g in self.groups.values() if _same(name, g.summary.artist)}
-        return [ArtistSummary(f"artist-{n}", n, 100) for n in sorted(names)]
+        found = {
+            (g.artist_id, g.summary.artist)
+            for g in self.groups.values()
+            if _same(name, g.summary.artist)
+        }
+        return [ArtistSummary(i, n, 100) for i, n in sorted(found)]
 
     async def artist_release_groups(self, artist_id: str) -> list[ReleaseGroupSummary]:
         self.browsed_artists.append(artist_id)
-        return [
-            g.summary for g in self.groups.values() if f"artist-{g.summary.artist}" == artist_id
-        ]
+        return [g.summary for g in self.groups.values() if g.artist_id == artist_id]
 
     def _searchable(self, mode: SearchMode) -> list[_Group]:
         return [

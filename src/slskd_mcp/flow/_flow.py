@@ -27,9 +27,9 @@ from slskd_mcp.errors import AuthRejected, FilingFailed, NotFound, ServiceUnavai
 from slskd_mcp.filing import Filed, ToFile, WeakMatch
 from slskd_mcp.flow._resolve import (
     Wanted,
-    editions,
     find_release_groups,
     find_track,
+    soulseek_target,
     track_on,
 )
 from slskd_mcp.flow._results import (
@@ -55,6 +55,7 @@ from slskd_mcp.flow._results import (
     Unavailable,
 )
 from slskd_mcp.flow._services import Services
+from slskd_mcp.flow._text import plain
 from slskd_mcp.ids import new_id
 from slskd_mcp.ranking import rank, track_file, unaccepted_tier
 
@@ -109,7 +110,7 @@ class _ContinueWithGroup:
 class _PendingChoice:
     offer_id: str
     """Choices offered together; choosing one withdraws the rest."""
-    then: _QueueCandidate | _ContinueWithGroup
+    on_choose: _QueueCandidate | _ContinueWithGroup
     expires_at: float
 
 
@@ -155,16 +156,14 @@ class Flow:
             return NotFoundItem(wanted.input, "name a release, a track or a free-text query")
 
         # 1. Resolve
-        if item.track:
-            groups, wanted = await find_track(s.musicbrainz, wanted)
-        else:
-            groups = await find_release_groups(s.musicbrainz, wanted)
+        find = find_track if item.track else find_release_groups
+        found = await find(s.musicbrainz, wanted)
+        groups, wanted = found.groups, found.wanted
         if not groups:
             # Saving it as a Flag, and the Discogs check, come later.
             return Flagged(
                 wanted.input,
-                "MusicBrainz has no official album matching this, after exact, unquoted and "
-                "dismax searches and a look through the artist's Release groups",
+                f"MusicBrainz has no official Release matching this, after {_listed(found.tried)}",
                 MISSING_HINT,
             )
         if len(groups) > 1:
@@ -190,7 +189,7 @@ class Flow:
     async def _with_release_group(
         self, s: Services, summary: ReleaseGroupSummary, wanted: Wanted, auto: bool
     ) -> ItemResult:
-        found = await editions(s.musicbrainz, summary, wanted)
+        found = await soulseek_target(s.musicbrainz, summary, wanted)
         if found is None:
             what = "with this Track " if wanted.terms.track else ""
             return NotFoundItem(
@@ -198,7 +197,7 @@ class Flow:
                 f"MusicBrainz lists no Release {what}in {summary.artist} - {summary.title}",
             )
         return await self._find_on_soulseek(
-            s, found.group, found.target, found.track, auto, exact_edition=False
+            s, found.group, found.release, found.track, auto, exact_edition=False
         )
 
     async def _find_on_soulseek(
@@ -281,7 +280,7 @@ class Flow:
             return ChoiceExpired(choice_id)
         for sibling in [c for c, p in self._choices.items() if p.offer_id == pending.offer_id]:
             del self._choices[sibling]
-        match pending.then:
+        match pending.on_choose:
             case _QueueCandidate(candidate, track):
                 return await self._queue(s, candidate, track)
             case _ContinueWithGroup(group, wanted, auto):
@@ -295,8 +294,12 @@ class Flow:
         release = candidate.release
         subfolder = self._staging_subfolder(s, release)
         if track is not None:
-            # The folder fits the Release; only the one file is downloaded from it.
-            track = track_on(release, track)
+            # The folder fits the Release; only the one file is downloaded from it. It may fit
+            # another edition than the one aimed at: find the Track there.
+            on_release = track_on(release, {track.recording_id}, track.title)
+            if on_release is None:
+                return QueueFailed(f"{track.title} isn't on {release.display_name}")
+            track = on_release
             files: Sequence[SharedFile] = (track_file(candidate, track),)
         else:
             files = candidate.files
@@ -641,16 +644,16 @@ def _parse_release_id(text: str) -> str | None:
 
 def _search_texts(release: Release, track: Track | None = None) -> list[str]:
     """A single Track is searched by its own title first, then like its Release."""
-    texts = [_plain(f"{release.artist} {track.title}")] if track else []
-    texts.append(_plain(f"{release.artist} {release.title}"))
+    texts = [plain(f"{release.artist} {track.title}")] if track else []
+    texts.append(plain(f"{release.artist} {release.title}"))
     if release.year:
-        texts.append(_plain(f"{release.title} {release.year}"))
+        texts.append(plain(f"{release.title} {release.year}"))
     return texts
 
 
-def _plain(text: str) -> str:
-    """Search text with punctuation removed."""
-    return " ".join(re.sub(r"[^\w\s]", " ", text).split())
+def _listed(things: Sequence[str]) -> str:
+    """ "a", "a and b", "a, b and c"."""
+    return " and ".join(filter(None, [", ".join(things[:-1]), things[-1]]))
 
 
 def _question(release: Release, track: Track | None = None) -> str:

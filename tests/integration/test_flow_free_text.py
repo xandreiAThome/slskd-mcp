@@ -136,6 +136,39 @@ async def test_a_release_missing_after_every_retry_is_flagged_and_nothing_downlo
     assert [mode for _, mode in w.mb.searches] == list(SearchMode)
     assert w.mb.browsed_artists == ["artist-Radiohead"]
     assert w.slskd.searches == []
+    for ran in ("exact", "unquoted", "dismax", "the artist's Release groups"):
+        assert ran in result.reason
+
+
+async def test_a_missing_free_text_query_names_only_the_searches_that_ran(tmp_path: Path):
+    w = free_text_world(tmp_path)
+
+    [result] = await w.flow.request([RequestItem(query="nobody - nothing")])
+
+    assert isinstance(result, Flagged)
+    assert "exact" in result.reason and "dismax" in result.reason
+    assert "unquoted" not in result.reason
+    assert "artist" not in result.reason
+
+
+async def test_artists_tied_by_name_are_each_browsed(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    w.mb.add_group(ok_computer(), found_by=None, artist_id="radiohead-1")
+    w.mb.add_group(
+        replace(ok_computer(JP), release_group_id=OTHER_GROUP),
+        found_by=None,
+        artist_id="radiohead-2",
+    )
+    share_flac(w, "u")
+
+    [result] = await w.flow.request([OK_COMPUTER])
+
+    assert w.mb.browsed_artists == ["radiohead-1", "radiohead-2"]
+    assert isinstance(result, NeedsReleaseGroupChoice)
+    assert {c.release_group.id for c in result.choices} == {
+        ok_computer().release_group_id,
+        OTHER_GROUP,
+    }
 
 
 async def test_a_free_text_query_is_searched(tmp_path: Path):
@@ -233,6 +266,8 @@ async def test_a_single_track_missing_from_musicbrainz_is_flagged(tmp_path: Path
 
     assert isinstance(result, Flagged)
     assert [kind for kind, _ in w.mb.searches] == ["recording"] * 3
+    assert "unquoted" in result.reason
+    assert "artist" not in result.reason, "no release named, so no artist browse ran"
 
 
 async def test_twenty_items_each_get_a_result(tmp_path: Path):
