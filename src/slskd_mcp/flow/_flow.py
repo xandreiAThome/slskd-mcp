@@ -173,6 +173,7 @@ class _Search:
     track: Track | None
     auto: bool
     exact_edition: bool
+    discogs_url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -282,7 +283,14 @@ class Flow:
             if elsewhere.in_musicbrainz is not None:
                 # MusicBrainz links the Discogs release after all.
                 summary = elsewhere.in_musicbrainz
-                return await self._with_release_group(s, summary, wanted, auto, suggestion)
+                return await self._with_release_group(
+                    s,
+                    summary,
+                    wanted,
+                    auto,
+                    suggestion,
+                    discogs_url=elsewhere.hit.url if elsewhere.hit else None,
+                )
             hit = elsewhere.hit
             reason = (
                 f"MusicBrainz has no official Release matching this, after {_listed(found.tried)}"
@@ -345,6 +353,7 @@ class Flow:
         wanted: Wanted,
         auto: bool,
         suggestion: _Suggestion,
+        discogs_url: str | None = None,
     ) -> ItemResult:
         found = await soulseek_target(s.musicbrainz, summary, wanted)
         if found is None:
@@ -353,7 +362,14 @@ class Flow:
                 wanted.input,
                 f"MusicBrainz lists no Release {what}in {summary.artist} - {summary.title}",
             )
-        search = _Search(found.group, found.release, found.track, auto, exact_edition=False)
+        search = _Search(
+            found.group,
+            found.release,
+            found.track,
+            auto,
+            exact_edition=False,
+            discogs_url=discogs_url,
+        )
         return await self._with_release(s, search, suggestion)
 
     async def _with_release(
@@ -419,6 +435,7 @@ class Flow:
                     first_seen=now,
                     last_tried=now,
                     track=track,
+                    discogs_url=search.discogs_url,
                 )
             )
             return UnavailableItem(release, near_miss, tuple(searched), entry.id, track)
