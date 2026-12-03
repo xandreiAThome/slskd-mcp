@@ -15,7 +15,7 @@ From [Saving and retrying Flags and Unavailables](https://github.com/xandreiATho
 
 | Table | Holds |
 |---|---|
-| Download | One per Download: see [`downloads.md`](downloads.md). Also the Release's excluded uploaders and attempt count while failures are being handled |
+| Download | One per Download: see [`downloads.md`](downloads.md). Also the Release's excluded uploaders and attempt count while failures are being handled, and how many times in a row filing it has failed |
 | Flag | One per (subject, kind) |
 | Unavailable | One per (Release ID, Track or none) |
 | Genre override | One per Release group |
@@ -30,6 +30,7 @@ Each kind is fixed as blocking or advisory.
 |---|---|---|---|
 | `missing-release` | blocking | the request (or the staged folder after an override download) | The Release isn't in MusicBrainz |
 | `weak-match` | blocking | the staged folder | beets skipped the import as a weak or partial match |
+| `filing-failed` | blocking | the staged folder | Filing failed 3 times in a row ([`filing.md`](filing.md)) |
 | `thin-genre` | advisory | the Release group | Queued with a thin genre; gains the Library path(s) once filed |
 
 - Raising the same (subject, kind) again updates the existing record. A Release can carry several Flags.
@@ -47,14 +48,15 @@ Only when the user asks (`manage_pending` `retry`); never automatic. Targets one
 - **Unavailable:** search and rank again through the normal Candidate choice or `auto_download`. Unavailables retried together share one combined table, and the saved genre is reused.
 - **`missing-release`:** re-resolve in MusicBrainz, optionally with an MBID the user pastes in. If there's a staged folder it's imported; otherwise the normal request flow follows.
 - **`weak-match`:** re-import the staged folder, optionally pinned to a user-given MBID.
+- **`filing-failed`:** re-import the staged folder, once, as a fresh attempt.
 - **`thin-genre`:** fetch the votes again. If no longer thin, the Flag clears and only the `genre` tag is rewritten; the folder is never moved.
 
 ## Clearing
 
 Automatic on success:
 
-- An Unavailable clears when a Download for it is **queued**.
-- A blocking Flag clears when its Release is **filed**.
+- An Unavailable clears when a Download for it is **queued**: a Download of any edition in the same Release group (the same Track, for a single Track) clears it, since ranking may switch editions anyway.
+- A blocking Flag clears when its Release is **filed**: the Flag on the staged folder that was filed, and any Flag on that Release that holds no staged folder. A Flag on another staged copy of the same Release stays, since its files are still in Staging.
 - A `thin-genre` Flag clears when it is no longer thin.
 
 **Dismiss** removes any entry. Dismissing a blocking Flag leaves the staged files unless `delete_files` is passed.

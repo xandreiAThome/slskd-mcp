@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import contextlib
 import json
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -23,11 +24,15 @@ from slskd_mcp.config import Config
 from slskd_mcp.domain import (
     Candidate,
     Download,
+    Flag,
+    FlagKind,
+    GenreOverride,
     NearMiss,
     Release,
     ReleaseGroupSummary,
     SystemClock,
     Track,
+    Unavailable,
 )
 from slskd_mcp.errors import (
     AuthRejected,
@@ -41,23 +46,30 @@ from slskd_mcp.flow import (
     ChoiceExpired,
     ChooseOutcome,
     ChoseTogether,
+    Dismissed,
     DownloadReport,
     DownloadState,
+    FiledItem,
+    FilingFailedItem,
     FilingNote,
     Flagged,
-    FlagKind,
     Flow,
     ItemError,
     ItemResult,
     NeedsChoice,
+    NeedsOverrideChoice,
     NeedsReleaseGroupChoice,
     NoteKind,
     NotFoundItem,
+    OverrideUnavailableItem,
+    PendingAction,
+    PendingKind,
+    PendingOutcome,
     Queued,
     QueueFailed,
     RequestItem,
     Services,
-    Unavailable,
+    UnavailableItem,
 )
 from slskd_mcp.state import Store
 
@@ -83,12 +95,22 @@ to queue every row not yet decided, in one call. Expand a Release's full shortli
 asked. Choices expire after about 30 minutes; if one has expired, run the request again. A \
 single Track downloads only its file, filed into its Release's folder.
 `flagged` (missing-release): MusicBrainz has no such Release, so nothing was downloaded; \
-follow the hint.
+follow the hint. If the user wants it anyway, offer the missing-release override: choose its \
+`override_choice_id` to pick a Soulseek folder, downloaded unchecked and held in the Staging \
+folder. `unavailable`: nobody shares it completely; it is saved to retry later.
 3. check_downloads reports progress. Pass wait_seconds (up to 30) to wait for something to \
 finish. Call it again later, or in a later conversation, to follow a Download. A finished \
 Download is tagged and filed in the same call, with no second confirmation: report the Library \
 paths and any notes. `flagged` (weak-match) means beets couldn't match the files to the Release \
-confidently, so they were left in the Staging folder for the user to look at.
+confidently, so they were left in the Staging folder for the user to look at. `flagged` \
+(filing-failed) means filing failed 3 times in a row (the Library isn't writable, the disk is \
+full): it is no longer tried automatically and the files stay in the Staging folder.
+4. Flags and Unavailables are saved. list_pending lists them; manage_pending retries or \
+dismisses them, only when the user asks. A retry returns results like request_release. A \
+weak-match or a staged missing-release can be retried with the right MusicBrainz Release ID \
+(`mbid`); a filing-failed Flag is retried once the user has fixed the cause. Dismissing keeps \
+staged files unless delete_files is passed. Responses end with "N Flags, M Unavailables \
+waiting" while anything is.
 
 check_setup diagnoses the setup and works even when the config is broken.
 """
@@ -147,6 +169,13 @@ class App:
             self.refresh()
         assert self._services is not None
         return self._services
+
+    def counts_line(self) -> str | None:
+        """The "N Flags, M Unavailables waiting" line, once state.db is open and either count
+        isn't zero."""
+        if self._services is None:
+            return None
+        return _counts_line(*self.flow.pending_counts())
 
 
 def create_app(config_path: Path) -> App:
@@ -303,10 +332,38 @@ class NeedsReleaseGroupChoiceOut(BaseModel):
 
 class FlaggedOut(BaseModel):
     status: Literal["flagged"] = "flagged"
-    flag: Literal["missing-release"] = "missing-release"
+    flag: FlagKind = Field(
+        description="missing-release: MusicBrainz has no such Release, nothing downloaded; "
+        "weak-match: beets still couldn't match the staged folder; "
+        "filing-failed: filing the staged folder failed again"
+    )
+    flag_id: str = Field(description="The saved Flag, for list_pending and manage_pending")
     input: str
     reason: str
     hint: str
+    override_choice_id: str | None = Field(
+        default=None,
+        description="missing-release only: choose it to download a Soulseek folder anyway, "
+        "unchecked; it is held in the Staging folder, not filed",
+    )
+
+
+class OverrideFolderOut(BaseModel):
+    choice_id: str
+    recommended: bool
+    folder: str
+    uploader: UploaderOut
+    quality: str
+    audio_files: int
+    size_bytes: int
+
+
+class NeedsOverrideChoiceOut(BaseModel):
+    status: Literal["needs_choice"] = "needs_choice"
+    kind: Literal["missing_release_override"] = "missing_release_override"
+    input: str
+    question: str
+    choices: list[OverrideFolderOut]
 
 
 class QueuedOut(BaseModel):
@@ -316,9 +373,22 @@ class QueuedOut(BaseModel):
 
 class UnavailableOut(BaseModel):
     status: Literal["unavailable"] = "unavailable"
+    unavailable_id: str = Field(description="Saved, to retry later with manage_pending")
     release: ReleaseOut
     track: TrackOut | None
     near_miss: NearMissOut | None
+    searched: list[str]
+
+
+class OverrideUnavailableOut(BaseModel):
+    """Nobody shares a folder for the missing-release override; nothing new is saved."""
+
+    status: Literal["unavailable"] = "unavailable"
+    input: str
+    flag_id: str = Field(
+        description="The missing-release Flag, which stays: retry it later with manage_pending "
+        "to offer the override again"
+    )
     searched: list[str]
 
 
@@ -349,9 +419,11 @@ class ExpiredOut(BaseModel):
 ItemOut = (
     NeedsChoiceOut
     | NeedsReleaseGroupChoiceOut
+    | NeedsOverrideChoiceOut
     | QueuedOut
     | QueueFailedOut
     | UnavailableOut
+    | OverrideUnavailableOut
     | FlaggedOut
     | NotFoundOut
     | ItemErrorOut
@@ -441,14 +513,102 @@ class DownloadStatusOut(BaseModel):
     library_paths: list[str] = Field(description="Where a filed Download's files now are")
     notes: list[FilingNoteOut]
     flag: FlagKind | None = Field(
-        description="weak-match: beets couldn't match the files to the Release; they stay in "
-        "the Staging folder"
+        description="weak-match: beets couldn't match the files to the Release; "
+        "missing-release: a missing-release override download, held unchecked; "
+        "filing-failed: filing failed 3 times in a row, so it is no longer tried. Either way "
+        "the files stay in the Staging folder"
     )
+    flag_id: str | None = Field(description="The saved Flag, for list_pending and manage_pending")
     detail: str | None = Field(description="Why it was flagged, or why filing failed")
 
 
 class CheckDownloadsResult(BaseModel):
     downloads: list[DownloadStatusOut]
+
+
+class RequestOut(BaseModel):
+    artist: str | None
+    release: str | None
+    track: str | None
+    query: str | None
+
+
+class FlagOut(BaseModel):
+    flag_id: str
+    kind: FlagKind
+    blocking: bool = Field(description="Blocking Flags hold files in the Staging folder")
+    subject: str
+    reason: str
+    raised_at: datetime
+    last_tried: datetime | None
+    attempts: int
+    release: ReleaseOut | None
+    track: TrackOut | None
+    staging_folder: str | None = Field(description="The staged files, when there are any")
+    request: RequestOut | None = Field(description="missing-release: the original request")
+    discogs_url: str | None
+    elsewhere_url: str | None
+
+
+class UnavailableEntryOut(BaseModel):
+    unavailable_id: str
+    release: ReleaseOut
+    track: TrackOut | None
+    near_miss: NearMissOut | None
+    first_seen: datetime
+    last_tried: datetime
+    attempts: int
+
+
+class GenreOverrideOut(BaseModel):
+    release_group_mbid: str
+    name: str
+    saved_at: datetime
+
+
+class ListPendingResult(BaseModel):
+    flags: list[FlagOut]
+    unavailables: list[UnavailableEntryOut]
+    genre_overrides: list[GenreOverrideOut]
+    counts: dict[str, int] = Field(description="Everything waiting, per kind, whatever the filter")
+
+
+class FiledOut(BaseModel):
+    status: Literal["filed"] = "filed"
+    release: ReleaseOut
+    library_paths: list[str]
+    notes: list[FilingNoteOut]
+
+
+class FilingFailedOut(BaseModel):
+    status: Literal["filing_failed"] = "filing_failed"
+    input: str
+    reason: str
+    leftovers: list[str] = Field(
+        description="Files the undo left in the Library: remove them by hand, then re-request"
+    )
+
+
+class DismissedOut(BaseModel):
+    status: Literal["dismissed"] = "dismissed"
+    entry_id: str
+    deleted_folder: str | None = Field(description="The staged folder removed with delete_files")
+
+
+PendingOut = ItemOut | FiledOut | FilingFailedOut | DismissedOut
+
+
+class PendingRowOut(BaseModel):
+    entry_id: str
+    result: PendingOut
+
+
+class ManagePendingResult(BaseModel):
+    results: list[PendingRowOut]
+    table: CombinedTableOut | None = Field(
+        description="Set when several retried entries have a Candidate choice: one row each, "
+        "to confirm all at once"
+    )
 
 
 class CheckOut(BaseModel):
@@ -517,15 +677,19 @@ def _candidate(choice_id: str, recommended: bool, c: Candidate) -> CandidateOut:
             largest_duration_gap_s=c.completeness.largest_gap_s,
             extras=list(c.completeness.extras),
         ),
-        uploader=UploaderOut(
-            username=c.username,
-            free_upload_slot=c.uploader_status.has_free_upload_slot,
-            queue_length=c.uploader_status.queue_length,
-            upload_speed=c.uploader_status.upload_speed,
-        ),
+        uploader=_uploader(c),
         size_bytes=c.size,
         folder=c.folder,
         edition_switch=_release(c.release) if c.edition_switched else None,
+    )
+
+
+def _uploader(c: Candidate) -> UploaderOut:
+    return UploaderOut(
+        username=c.username,
+        free_upload_slot=c.uploader_status.has_free_upload_slot,
+        queue_length=c.uploader_status.queue_length,
+        upload_speed=c.uploader_status.upload_speed,
     )
 
 
@@ -581,15 +745,44 @@ def _request_item(result: ItemResult) -> ItemOut:
                 question=result.question,
                 choices=[_release_group(c.choice_id, c.release_group) for c in result.choices],
             )
-        case Unavailable():
+        case NeedsOverrideChoice():
+            return NeedsOverrideChoiceOut(
+                input=result.input,
+                question=result.question,
+                choices=[
+                    OverrideFolderOut(
+                        choice_id=c.choice_id,
+                        recommended=c.recommended,
+                        folder=c.candidate.folder,
+                        uploader=_uploader(c.candidate),
+                        quality=c.candidate.quality,
+                        audio_files=c.candidate.completeness.matched,
+                        size_bytes=c.candidate.size,
+                    )
+                    for c in result.choices
+                ],
+            )
+        case UnavailableItem():
             return UnavailableOut(
+                unavailable_id=result.unavailable_id,
                 release=_release(result.release),
                 track=_track(result.track),
                 near_miss=_near_miss(result.near_miss),
                 searched=list(result.searched),
             )
         case Flagged():
-            return FlaggedOut(input=result.input, reason=result.reason, hint=result.hint)
+            return FlaggedOut(
+                flag=result.flag,
+                flag_id=result.flag_id,
+                input=result.input,
+                reason=result.reason,
+                hint=result.hint,
+                override_choice_id=result.override_choice_id,
+            )
+        case OverrideUnavailableItem():
+            return OverrideUnavailableOut(
+                input=result.input, flag_id=result.flag_id, searched=list(result.searched)
+            )
         case NotFoundItem():
             return NotFoundOut(input=result.input, reason=result.reason)
         case ItemError():
@@ -611,7 +804,7 @@ def _choose_outcome(result: ChooseOutcome) -> ChooseOut:
 
 
 def _combined_table(
-    items: list[ItemOut], offer_together: Callable[[list[str]], str]
+    items: Sequence[PendingOut], offer_together: Callable[[list[str]], str]
 ) -> CombinedTableOut | None:
     """One row per item with a Candidate choice, and the Unavailables below, once several
     items have Candidate choices. `offer_together` holds the choice confirming every row."""
@@ -680,7 +873,87 @@ def _status(r: DownloadReport) -> DownloadStatusOut:
         library_paths=[str(p) for p in r.library_paths],
         notes=[_note(n) for n in r.notes],
         flag=r.flag,
+        flag_id=r.flag_id,
         detail=r.detail,
+    )
+
+
+def _flag(f: Flag, staging: Path) -> FlagOut:
+    r = f.request
+    return FlagOut(
+        flag_id=f.id,
+        kind=f.kind,
+        blocking=f.blocking,
+        subject=f.subject,
+        reason=f.reason,
+        raised_at=f.raised_at,
+        last_tried=f.last_tried,
+        attempts=f.attempts,
+        release=_release(f.release) if f.release else None,
+        track=_track(f.track),
+        staging_folder=str(staging / f.staging_subfolder) if f.staging_subfolder else None,
+        request=RequestOut(artist=r.artist, release=r.release, track=r.track, query=r.query)
+        if r
+        else None,
+        discogs_url=f.discogs_url,
+        elsewhere_url=f.elsewhere_url,
+    )
+
+
+def _unavailable_entry(u: Unavailable) -> UnavailableEntryOut:
+    return UnavailableEntryOut(
+        unavailable_id=u.id,
+        release=_release(u.release),
+        track=_track(u.track),
+        near_miss=_near_miss(u.near_miss),
+        first_seen=u.first_seen,
+        last_tried=u.last_tried,
+        attempts=u.attempts,
+    )
+
+
+def _genre_override(o: GenreOverride) -> GenreOverrideOut:
+    return GenreOverrideOut(release_group_mbid=o.release_group_id, name=o.name, saved_at=o.saved_at)
+
+
+def _pending_outcome(result: PendingOutcome) -> PendingOut:
+    match result:
+        case FiledItem():
+            return FiledOut(
+                release=_release(result.release),
+                library_paths=[str(p) for p in result.library_paths],
+                notes=[_note(n) for n in result.notes],
+            )
+        case FilingFailedItem():
+            return FilingFailedOut(
+                input=result.input,
+                reason=result.reason,
+                leftovers=[str(p) for p in result.leftovers],
+            )
+        case Dismissed():
+            deleted = str(result.deleted) if result.deleted else None
+            return DismissedOut(entry_id=result.entry_id, deleted_folder=deleted)
+        case _:
+            return _request_item(result)
+
+
+def _counts_line(flags: int, unavailables: int) -> str | None:
+    """ "N Flags, M Unavailables waiting", when either isn't zero."""
+    if not (flags or unavailables):
+        return None
+    flag_word = "Flag" if flags == 1 else "Flags"
+    unavailable_word = "Unavailable" if unavailables == 1 else "Unavailables"
+    return f"{flags} {flag_word}, {unavailables} {unavailable_word} waiting"
+
+
+def _with_line(result: CallToolResult, line: str | None) -> CallToolResult:
+    """`result` with `line` ending its text."""
+    if line is None:
+        return result
+    return CallToolResult(
+        content=[*result.content, TextContent(type="text", text=line)],
+        structured_content=result.structured_content,
+        is_error=result.is_error,
     )
 
 
@@ -736,7 +1009,7 @@ def _error(e: SlskdMcpError) -> CallToolResult:
     )
 
 
-def _summarize_items(items: list[ItemOut]) -> str:
+def _summarize_items(items: Sequence[PendingOut]) -> str:
     counts: dict[str, int] = {}
     for item in items:
         counts[item.status] = counts.get(item.status, 0) + 1
@@ -757,7 +1030,7 @@ def build_server(app: App) -> MCPServer:
             result = await run()
         except SlskdMcpError as e:
             result = _error(e)
-        return _scrub(result, secrets)
+        return _scrub(_with_line(result, app.counts_line()), secrets)
 
     @server.tool(
         annotations=ToolAnnotations(
@@ -843,9 +1116,11 @@ def build_server(app: App) -> MCPServer:
 
         States: in_progress (percent, speed); retrying (some files failed and only those
         were queued again from the same uploader: failures lists them); filed (Library paths,
-        plus quality-mismatch, path-collision and staging-leftover notes); flagged (weak-match:
-        held in the Staging folder); failed (a reason per file); filing_failed (in Staging, but
-        filing failed: see detail; tried again next call unless the detail says otherwise).
+        plus quality-mismatch, path-collision and staging-leftover notes); flagged (weak-match,
+        a missing-release override, or filing-failed after 3 failed filings in a row: held in
+        the Staging folder and saved as the Flag `flag_id`, reported once); failed (a reason
+        per file); filing_failed (in Staging, but filing failed: see detail; tried again next
+        call unless the detail says otherwise).
         """
 
         async def run() -> CallToolResult:
@@ -868,6 +1143,96 @@ def build_server(app: App) -> MCPServer:
         failed = [c.name for c in checks if c.status == "fail"]
         summary = f"failed: {', '.join(failed)}" if failed else "all checks passed"
         secrets = [loaded.slskd.api_key] if isinstance(loaded, Config) else []
-        return _scrub(_ok(CheckSetupResult(checks=outs), summary), secrets)
+        result = _with_line(_ok(CheckSetupResult(checks=outs), summary), app.counts_line())
+        return _scrub(result, secrets)
+
+    @server.tool(annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+    async def list_pending(
+        kind: Annotated[
+            PendingKind | None, Field(description="Only this kind; every kind when omitted")
+        ] = None,
+        text: Annotated[
+            str | None, Field(description="Only entries whose artist, title or subject has this")
+        ] = None,
+        older_than: Annotated[
+            datetime | None,
+            Field(description="Only entries first raised or seen before this time (ISO 8601)"),
+        ] = None,
+    ) -> Annotated[CallToolResult, ListPendingResult]:
+        """List what is waiting on the user: Flags (missing-release, weak-match, filing-failed,
+        thin-genre), Unavailables and genre overrides, with counts per kind. Act on them with
+        manage_pending."""
+
+        async def run() -> CallToolResult:
+            pending = app.flow.list_pending(kind, text, older_than)
+            staging = app.services().config.staging
+            result = ListPendingResult(
+                flags=[_flag(f, staging) for f in pending.flags],
+                unavailables=[_unavailable_entry(u) for u in pending.unavailables],
+                genre_overrides=[_genre_override(o) for o in pending.genre_overrides],
+                counts={str(k): n for k, n in pending.counts.items()},
+            )
+            listed = len(result.flags) + len(result.unavailables) + len(result.genre_overrides)
+            return _ok(result, f"{listed} listed")
+
+        return await guarded(run)
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            read_only_hint=False, destructive_hint=True, open_world_hint=True
+        ),
+    )
+    async def manage_pending(
+        action: Annotated[
+            PendingAction,
+            Field(
+                description="retry: Unavailables search Soulseek again; missing-release "
+                "resolves in MusicBrainz again; weak-match and filing-failed re-import the "
+                "staged folder. "
+                "dismiss: remove the entry"
+            ),
+        ],
+        ids: Annotated[list[str] | None, Field(description="fl-/un- IDs from list_pending")] = None,
+        kind: Annotated[PendingKind | None, Field(description="Every entry of this kind")] = None,
+        all: Annotated[bool, Field(description="Every Flag and Unavailable")] = False,
+        last_tried_before: Annotated[
+            datetime | None,
+            Field(description="retry: only entries not tried since this time (ISO 8601)"),
+        ] = None,
+        mbid: Annotated[
+            str | None,
+            Field(
+                description="retry of one entry: the MusicBrainz Release ID or URL to resolve "
+                "or file it by"
+            ),
+        ] = None,
+        delete_files: Annotated[
+            bool,
+            Field(description="dismiss: also delete a blocking Flag's staged folder"),
+        ] = False,
+    ) -> Annotated[CallToolResult, ManagePendingResult]:
+        """Retry or dismiss Flags and Unavailables, named by ids, by kind, or all. Only when
+        the user asks; nothing is retried automatically. A retry returns the same results as
+        request_release (so it can lead into choose), or `filed` for a staged folder."""
+
+        async def run() -> CallToolResult:
+            outcomes = await app.flow.manage_pending(
+                action,
+                ids=ids,
+                kind=kind,
+                every=all,
+                last_tried_before=last_tried_before,
+                mbid=mbid,
+                delete_files=delete_files,
+            )
+            rows = [PendingRowOut(entry_id=i, result=_pending_outcome(o)) for i, o in outcomes]
+            results = [r.result for r in rows]
+            table = _combined_table(results, app.flow.offer_together)
+            summary = _summarize_items(results)
+            if table is not None:
+                summary += "\n" + _render_table(table)
+            return _ok(ManagePendingResult(results=rows, table=table), summary)
+
+        return await guarded(run)
 
     return server

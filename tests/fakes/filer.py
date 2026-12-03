@@ -29,6 +29,10 @@ class FakeFiler:
     def weak_match(self, reason: str = "weak match (0.30): 1 Track(s) of the Release missing"):
         self._weak = reason
 
+    def match(self) -> None:
+        """Match confidently again, as after a retry pinned to the right Release."""
+        self._weak = None
+
     def fail(self, message: str, *, leftovers: tuple[Path, ...] = ()) -> None:
         self._failure = message
         self._leftovers = leftovers

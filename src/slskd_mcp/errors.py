@@ -35,6 +35,10 @@ class AuthRejected(SlskdMcpError):
         self.detail = detail
 
 
+class InvalidArguments(SlskdMcpError):
+    """A tool's arguments don't fit together, or ask for something the tool doesn't do."""
+
+
 class NotFound(SlskdMcpError):
     """Something the caller can't continue without doesn't exist."""
 

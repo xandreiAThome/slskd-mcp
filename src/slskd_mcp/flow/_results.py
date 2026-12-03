@@ -4,16 +4,20 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Literal, get_args
 
 from slskd_mcp.domain import (
     Candidate,
     Download,
+    Flag,
+    FlagKind,
+    GenreOverride,
     NearMiss,
     Release,
     ReleaseGroupSummary,
     SearchTerms,
     Track,
+    Unavailable,
 )
 
 
@@ -88,15 +92,30 @@ class NeedsReleaseGroupChoice:
 
 @dataclass(frozen=True)
 class Flagged:
-    """MusicBrainz has no such Release, even after the looser searches. Nothing downloads.
-
-    Interim: reported, not saved, until Flags are kept in state.db."""
+    """A blocking Flag, saved in state.db. `missing-release`: MusicBrainz has no such Release,
+    even after the looser searches, and nothing downloads. `weak-match` (from a retry): beets
+    still couldn't match the staged folder."""
 
     input: str
     reason: str
     hint: str
-    flag: Literal["missing-release"] = "missing-release"
+    flag_id: str
+    flag: FlagKind = "missing-release"
+    override_choice_id: str | None = None
+    """For a missing Release: choose it to download a folder anyway, unchecked."""
     status: Literal["flagged"] = "flagged"
+
+
+@dataclass(frozen=True)
+class NeedsOverrideChoice:
+    """The Soulseek folders for a Release missing from MusicBrainz, unchecked: nothing to
+    check them against. The chosen one is held in Staging under the missing-release Flag."""
+
+    input: str
+    question: str
+    choices: tuple[CandidateChoice, ...]
+    status: Literal["needs_choice"] = "needs_choice"
+    kind: Literal["missing_release_override"] = "missing_release_override"
 
 
 @dataclass(frozen=True)
@@ -106,11 +125,27 @@ class Queued:
 
 
 @dataclass(frozen=True)
-class Unavailable:
+class UnavailableItem:
+    """Nobody shares the Release (or Track) completely: saved as the Unavailable
+    `unavailable_id`, to retry later."""
+
     release: Release
     near_miss: NearMiss | None
     searched: tuple[str, ...]
+    unavailable_id: str
     track: Track | None = None
+    status: Literal["unavailable"] = "unavailable"
+
+
+@dataclass(frozen=True)
+class OverrideUnavailableItem:
+    """Nobody shares a folder for a missing-release override. Not saved as an Unavailable,
+    since there is no MusicBrainz Release to retry it by: the missing-release Flag `flag_id`
+    stays, and retrying it offers the override again."""
+
+    input: str
+    flag_id: str
+    searched: tuple[str, ...]
     status: Literal["unavailable"] = "unavailable"
 
 
@@ -138,9 +173,11 @@ class QueueFailed:
 ItemResult = (
     NeedsChoice
     | NeedsReleaseGroupChoice
+    | NeedsOverrideChoice
     | Queued
     | QueueFailed
-    | Unavailable
+    | UnavailableItem
+    | OverrideUnavailableItem
     | Flagged
     | NotFoundItem
     | ItemError
@@ -176,13 +213,13 @@ class FileFailure:
 DownloadState = Literal["in_progress", "retrying", "filing_failed", "filed", "flagged", "failed"]
 """`retrying`: some files failed and only those were queued again from the same Candidate.
 `filing_failed`: every file is in Staging but filing failed. It is tried again on the next
-check, unless the undo left files in the Library."""
+check, up to FILING_ATTEMPTS in a row (then it is `flagged` filing-failed), unless the undo left
+files in the Library."""
 
 UNDERWAY: frozenset[DownloadState] = frozenset({"in_progress", "retrying"})
 """The states of a Download whose transfers are still running; every other state is settled."""
 
 NoteKind = Literal["quality-mismatch", "path-collision", "staging-leftover"]
-FlagKind = Literal["weak-match"]
 
 
 @dataclass(frozen=True)
@@ -192,6 +229,56 @@ class FilingNote:
     kind: NoteKind
     message: str
     paths: tuple[Path, ...]
+
+
+# --- list_pending and manage_pending ---------------------------------------------------
+
+PendingKind = FlagKind | Literal["unavailable", "genre-override"]
+PENDING_KINDS: tuple[PendingKind, ...] = (*get_args(FlagKind), "unavailable", "genre-override")
+PendingAction = Literal["retry", "dismiss"]
+
+
+@dataclass(frozen=True)
+class Pending:
+    """What `list_pending` matched, plus counts per kind of everything waiting."""
+
+    flags: tuple[Flag, ...]
+    unavailables: tuple[Unavailable, ...]
+    genre_overrides: tuple[GenreOverride, ...]
+    counts: dict[PendingKind, int]
+
+
+@dataclass(frozen=True)
+class FiledItem:
+    """A retried staged folder was filed into the Library."""
+
+    release: Release
+    library_paths: tuple[Path, ...]
+    notes: tuple[FilingNote, ...] = ()
+    status: Literal["filed"] = "filed"
+
+
+@dataclass(frozen=True)
+class FilingFailedItem:
+    """A retried staged folder failed to file, and the undo left files in the Library. Filing
+    again would collide with them, so the Flag is dropped: it is not tried again."""
+
+    input: str
+    reason: str
+    leftovers: tuple[Path, ...]
+    status: Literal["filing_failed"] = "filing_failed"
+
+
+@dataclass(frozen=True)
+class Dismissed:
+    entry_id: str
+    deleted: Path | None = None
+    """The staged folder removed with `delete_files`."""
+    status: Literal["dismissed"] = "dismissed"
+
+
+PendingOutcome = ItemResult | FiledItem | FilingFailedItem | Dismissed
+"""A retry leads into the request flow, or files a staged folder; a dismiss removes the entry."""
 
 
 @dataclass(frozen=True)
@@ -208,5 +295,7 @@ class DownloadReport:
     """Where a `filed` Download's files now are."""
     notes: tuple[FilingNote, ...] = ()
     flag: FlagKind | None = None
+    flag_id: str | None = None
+    """The Flag saved in state.db, listed by `list_pending`."""
     detail: str | None = None
     """Why it was flagged, or why filing failed."""

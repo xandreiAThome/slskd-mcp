@@ -14,8 +14,8 @@ Workflow-step tools: the server enforces the order of steps (MusicBrainz → gen
 - Per-item result, one of:
   - `needs_choice` (see the choice protocol below);
   - `queued` (under `auto_download`);
-  - `unavailable` (with near-miss);
-  - `flagged` (`missing-release`, with a Discogs link or a "search the web" hint);
+  - `unavailable` (with near-miss and its saved `unavailable_id`);
+  - `flagged` (`missing-release`, with its saved `flag_id`, a Discogs link or a "search the web" hint, and an `override_choice_id` for the missing-release override);
   - `duplicate_stopped` (`same-release`);
   - `not_found` (the input isn't a MusicBrainz Release ID or URL, or MusicBrainz has no such Release; not a Flag);
   - `queue_failed` (under `auto_download`, the uploader went offline before the batch was queued). Interim: only until fallback lands (slice 6), after which the next Candidate is tried as in [downloads.md](downloads.md);
@@ -34,7 +34,7 @@ Continues the flow wherever it stopped; may return another `needs_choice`. Besid
 | Duplicate | `other-edition`, `track-elsewhere`, `possible`, `downloading`, `held` ([`duplicates.md`](duplicates.md)) |
 | Candidate | The top-N shortlist with quality detail |
 | Near-miss | Nothing qualified; accept the best near-miss once |
-| Missing-release override | Download a Release missing from MusicBrainz, unchecked |
+| Missing-release override | Download a Release missing from MusicBrainz, unchecked. If nobody shares a folder for it, choosing the `override_choice_id` returns `unavailable` with the missing-release `flag_id` and no `unavailable_id`: nothing new is saved, and retrying that Flag offers the override again |
 | Genre | Unclear Top-level genre; `remember` (default true) saves a learned mapping |
 | Fallback shortlist | After a failed or switched Download ([`downloads.md`](downloads.md)) |
 
@@ -55,13 +55,13 @@ Continues the flow wherever it stopped; may return another `needs_choice`. Besid
   |---|---|
   | `in_progress` | percent, speed |
   | `filed` | paths, `quality-mismatch`, `path-collision` and `staging-leftover` notes, advisory Flags |
-  | `flagged` | `weak-match`, held in Staging, with beets' reason (Tracks missing, files matching no Track). Interim: reported once until `state.db` lands, which saves it as a Flag for `list_pending` |
+  | `flagged` | `weak-match`, held in Staging, with beets' reason (Tracks missing, files matching no Track); `missing-release` for an override download, held unchecked; or `filing-failed` after filing failed 3 times in a row ([`filing.md`](filing.md)). Saved as a Flag (`flag_id`) for `list_pending`; the Download itself is reported once |
   | `retrying` | automatic retry of failed files |
   | `awaiting_fallback` | fallback shortlist as a `needs_choice` |
   | `stalled` | which threshold, how long |
   | `duplicate` | the existing copy |
   | `unavailable` | near-miss |
-  | `filing_failed` | every file is in the Staging folder, but filing failed (e.g. the Library isn't writable), with the reason. The import was undone and is tried again on the next check, with no cap. If the undo left files in the Library, they are listed and the Download is not tried again |
+  | `filing_failed` | every file is in the Staging folder, but filing failed (e.g. the Library isn't writable), with the reason. The import was undone and is tried again on the next check, up to 3 failures in a row; the third is reported `flagged` (`filing-failed`) instead, and the Download is not tried again until the Flag is retried ([`filing.md`](filing.md)). If the undo left files in the Library, they are listed and the Download is not tried again |
   | `failed` | a reason per file. Interim: only until failure handling lands (slice 6), which turns it into `retrying`, `awaiting_fallback` or `unavailable` |
 
 ### `manage_download(download_id, action)`
@@ -72,11 +72,11 @@ Continues the flow wherever it stopped; may return another `needs_choice`. Besid
 
 ### `list_pending(kind?, text?, older_than?)`
 
-Entries plus counts per kind. Kinds: `missing-release`, `weak-match`, `thin-genre`, `unavailable`, `genre-override`.
+Entries plus counts per kind. Kinds: `missing-release`, `weak-match`, `filing-failed`, `thin-genre`, `unavailable`, `genre-override`. `text` matches an entry's artist, title or subject, ignoring case; `older_than` is a time (ISO 8601) and keeps entries first raised or seen before it. The counts cover everything waiting, whatever the filters.
 
 ### `manage_pending(action, ids | kind | all, …)`
 
-- `retry`: optional `last_tried_before`, and an `mbid` for one entry. Returns the same per-item results as `request_release`, so it leads into `choose`.
+- `retry`: optional `last_tried_before`, and an `mbid` for one entry. Returns the same per-item results as `request_release`, so it leads into `choose`; Unavailables retried together come back with one combined table. Re-importing a staged folder returns `filed` (Library paths and notes), or `flagged` again; or `filing_failed` with the `leftovers` when the undo left files in the Library, and then the Flag is dropped and not tried again ([`filing.md`](filing.md)). A staged `missing-release` retried without an `mbid` resolves its original request again. Retrying a `filing-failed` Flag is one fresh attempt, made now; failing again leaves the Flag with the new reason.
 - `dismiss`: optional `delete_files`.
 - `override_genre` and `remove_override`.
 - `set_elsewhere_url`.

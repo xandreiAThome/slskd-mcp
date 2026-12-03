@@ -157,6 +157,120 @@ async def test_filing_notes_and_a_weak_match_flag_are_reported(tmp_path: Path):
     assert flagged["library_paths"] == []
 
 
+def text_of(result: Any) -> str:
+    return "\n".join(c.text for c in result.content)
+
+
+async def test_a_weak_match_is_listed_by_list_pending_retried_and_dismissed(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    fakes.slskd.share("u", folder_of(*TRACKS, folder="@@u\\Radiohead\\OK Computer (1997)"))
+    fakes.filer.weak_match("weak match (0.30): 1 Track(s) of the Release missing")
+
+    async with Client(build_server(fakes.app())) as client:
+        await call(client, "request_release", {"items": [{"mbid": US}], "auto_download": True})
+        [batch] = fakes.slskd.queued
+        fakes.slskd.complete(batch)
+        [flagged] = (await call(client, "check_downloads"))["downloads"]
+        flag_id = flagged["flag_id"]
+
+        listed = await call(client, "list_pending", {"kind": "weak-match"})
+        retried = await call(client, "manage_pending", {"action": "retry", "ids": [flag_id]})
+        dismissed = await client.call_tool(
+            "manage_pending", {"action": "dismiss", "ids": [flag_id], "delete_files": True}
+        )
+        empty = await client.call_tool("list_pending", {})
+
+    assert flag_id.startswith("fl-")
+    [flag] = listed["flags"]
+    assert flag["flag_id"] == flag_id
+    assert flag["kind"] == "weak-match"
+    assert flag["blocking"] is True
+    assert flag["staging_folder"] == str(
+        fakes.downloads / "slskd-mcp" / "Radiohead - OK Computer (1997)"
+    )
+    assert flag["release"]["title"] == "OK Computer"
+    assert listed["counts"]["weak-match"] == 1
+    [row] = retried["results"]
+    assert (row["entry_id"], row["result"]["status"]) == (flag_id, "flagged")
+    assert row["result"]["flag"] == "weak-match"
+    assert isinstance(dismissed.structured_content, dict)
+    [row] = dismissed.structured_content["results"]
+    assert row["result"]["status"] == "dismissed"
+    assert row["result"]["deleted_folder"] is not None
+    assert "waiting" not in text_of(dismissed)
+    assert isinstance(empty.structured_content, dict)
+    assert empty.structured_content["flags"] == []
+
+
+async def test_every_response_ends_with_the_counts_of_what_is_waiting(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    fakes.slskd.share("half", folder_of(*TRACKS[:2], folder="@@half\\Radiohead\\OK Computer"))
+
+    async with Client(build_server(fakes.app())) as client:
+        await call(
+            client,
+            "request_release",
+            {"items": [{"mbid": US}, {"artist": "Nobody", "release": "Nothing"}]},
+        )
+        checked = await client.call_tool("check_downloads", {})
+        setup = await client.call_tool("check_setup", {})
+        failed = await client.call_tool("check_downloads", {"download_ids": ["dl-nope"]})
+
+    for result in (checked, setup, failed):
+        assert text_of(result).endswith("1 Flag, 1 Unavailable waiting")
+
+
+async def test_retried_unavailables_share_one_combined_table(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    fakes.mb.add(ok_computer(KID_A))
+
+    async with Client(build_server(fakes.app())) as client:
+        await call(client, "request_release", {"items": [{"mbid": US}, {"mbid": KID_A}]})
+        listed = await call(client, "list_pending", {})
+        assert len(listed["unavailables"]) == 2
+        fakes.slskd.share("u", folder_of(*TRACKS, folder="@@u\\Radiohead\\OK Computer (1997)"))
+        retried = await call(client, "manage_pending", {"action": "retry", "kind": "unavailable"})
+
+    assert [r["result"]["status"] for r in retried["results"]] == ["needs_choice"] * 2
+    assert retried["table"] is not None
+    assert len(retried["table"]["rows"]) == 2
+
+
+async def test_a_missing_release_carries_its_flag_and_the_override_choice(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    fakes.slskd.share("u", folder_of(("Song", 200), folder="@@u\\Nobody\\Nothing"))
+
+    async with Client(build_server(fakes.app())) as client:
+        requested = await call(
+            client, "request_release", {"items": [{"artist": "Nobody", "release": "Nothing"}]}
+        )
+        [item] = requested["results"]
+        offered = await call(client, "choose", {"choice_id": item["override_choice_id"]})
+
+    assert item["flag_id"].startswith("fl-")
+    result = offered["result"]
+    assert (result["status"], result["kind"]) == ("needs_choice", "missing_release_override")
+    [choice] = result["choices"]
+    assert choice["folder"] == "@@u\\Nobody\\Nothing"
+    assert choice["audio_files"] == 1
+
+
+async def test_an_override_nobody_shares_is_reported_unavailable(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+
+    async with Client(build_server(fakes.app())) as client:
+        requested = await call(
+            client, "request_release", {"items": [{"artist": "Nobody", "release": "Nothing"}]}
+        )
+        [item] = requested["results"]
+        offered = await call(client, "choose", {"choice_id": item["override_choice_id"]})
+
+    result = offered["result"]
+    assert result["status"] == "unavailable"
+    assert result["flag_id"] == item["flag_id"]
+    assert "unavailable_id" not in result
+
+
 async def test_an_unavailable_release_reports_its_near_miss(tmp_path: Path):
     fakes = Fakes(tmp_path)
     fakes.slskd.share("half", folder_of(*TRACKS[:2], folder="@@half\\Radiohead\\OK Computer"))
@@ -377,11 +491,20 @@ async def test_tools_publish_output_schemas_and_annotations(tmp_path: Path):
     async with Client(build_server(Fakes(tmp_path).app())) as client:
         tools = {t.name: t for t in (await client.list_tools()).tools}
 
-    assert set(tools) == {"request_release", "choose", "check_downloads", "check_setup"}
+    assert set(tools) == {
+        "request_release",
+        "choose",
+        "check_downloads",
+        "check_setup",
+        "list_pending",
+        "manage_pending",
+    }
     assert all(t.output_schema for t in tools.values())
     assert all(t.annotations is not None for t in tools.values())
     assert tools["check_setup"].annotations.read_only_hint is True  # type: ignore[union-attr]
     assert tools["request_release"].annotations.read_only_hint is False  # type: ignore[union-attr]
+    assert tools["list_pending"].annotations.read_only_hint is True  # type: ignore[union-attr]
+    assert tools["manage_pending"].annotations.destructive_hint is True  # type: ignore[union-attr]
 
 
 async def test_a_per_item_error_never_echoes_the_secret(tmp_path: Path):
