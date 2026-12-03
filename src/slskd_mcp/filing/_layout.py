@@ -6,6 +6,8 @@ they mirror beets' own fields (`$album`, `AlbumInfo`) at the edge where we speak
 
 from __future__ import annotations
 
+from typing import Any
+
 from slskd_mcp.domain import Layout
 
 TOP_GENRE_FIELD = "top_genre"
@@ -40,3 +42,28 @@ def paths_config(layout: Layout, custom_format: str | None = None) -> dict[str, 
     else:
         path_format = _PRESETS[layout]
     return {"default": path_format, "comp": path_format, "singleton": path_format}
+
+
+def artist_dash_album_format(with_year: bool) -> str:
+    """A `custom` format for a flat `Artist - Album` Library, one folder per Release."""
+    year = _YEAR if with_year else ""
+    return f"$albumartist - $album{year}{_UNIQUE}/{_TRACK}"
+
+
+DISC_PREFIX_INLINE = 'f"{disc}-" if (disctotal or 0) > 1 else ""'
+"""The disc prefix as an item field of beets' own `inline` plugin: the same rule as the one
+slskd-mcp registers in process."""
+
+
+def beets_export(layout: Layout, custom_format: str | None = None) -> dict[str, Any]:
+    """The beets config a plain beets run needs to lay files out as the Layout does: the
+    `paths:` it compiles to, plus the disc prefix defined with beets' `inline` plugin.
+
+    `$top_genre` is a per-Release field slskd-mcp sets from the Download record; a plain run
+    sets it with `beet import --set top_genre=<genre>`.
+    """
+    return {
+        "plugins": ["inline"],
+        "item_fields": {DISC_PREFIX_FIELD: DISC_PREFIX_INLINE},
+        "paths": paths_config(layout, custom_format),
+    }

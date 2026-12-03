@@ -7,10 +7,12 @@ import json
 import os
 import shutil
 import sqlite3
+import sys
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
+import anyio
 import beets.util
 import mediafile
 import mutagen.flac
@@ -20,7 +22,16 @@ from beets.util import FilesystemError
 from slskd_mcp.config import load
 from slskd_mcp.domain import ArtistCredit, CreditedArtist, Layout, Release, TopLevelGenre, Track
 from slskd_mcp.errors import ConfigError, FilingFailed
-from slskd_mcp.filing import AlreadyFiled, Filed, Filer, ToFile, WeakMatch, target_folder
+from slskd_mcp.filing import (
+    AlreadyFiled,
+    Filed,
+    Filer,
+    ToFile,
+    WeakMatch,
+    beets_export,
+    example_paths,
+    target_folder,
+)
 from tests.fakes.audio import TRACK_LENGTH_MS, stage_release
 
 pytestmark = pytest.mark.anyio
@@ -498,6 +509,71 @@ def test_the_target_folder_drops_an_unknown_year_cleanly():
     folder = target_folder(Layout.GENRE_ARTIST_ALBUM_YEAR, release, ROCK)
 
     assert folder == "Rock/Radiohead/OK Computer"
+
+
+LAYOUTS = [
+    (Layout.GENRE_ARTIST_ALBUM_YEAR, None),
+    (Layout.GENRE_ARTIST_ALBUM, None),
+    (Layout.ARTIST_ALBUM_YEAR, None),
+    (Layout.ARTIST_ALBUM, None),
+    (Layout.CUSTOM, "$top_genre/$albumartist - $album/$disc_prefix$track - $title"),
+]
+
+
+@pytest.mark.parametrize(("layout", "custom_format"), LAYOUTS)
+async def test_example_paths_are_where_the_first_track_of_each_disc_is_filed(
+    tmp_path: Path, layout: Layout, custom_format: str | None
+):
+    f = Folders(tmp_path)
+    release = ok_computer(discs=2)
+    stage_release(f.staged, release)
+    filer = Filer.create(
+        data_dir=f.data,
+        library=f.library,
+        layout=layout,
+        custom_format=custom_format,
+        passthrough=LOCAL_ART_ONLY,
+    )
+
+    await file(filer, release, f.staged)
+
+    filed = f.library_files()
+    assert example_paths(layout, release, ROCK, custom_format) == (filed[0], filed[2])
+
+
+@pytest.mark.parametrize(("layout", "custom_format"), LAYOUTS)
+async def test_the_exported_beets_config_reproduces_the_layout_in_a_plain_beets_run(
+    tmp_path: Path, layout: Layout, custom_format: str | None
+):
+    f = Folders(tmp_path)
+    release = ok_computer(discs=2)
+    stage_release(f.staged, release)
+    filer = Filer.create(
+        data_dir=f.data,
+        library=f.library,
+        layout=layout,
+        custom_format=custom_format,
+        passthrough=LOCAL_ART_ONLY,
+    )
+    await file(filer, release, f.staged)
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    exported = beets_export(layout, custom_format)
+    config = {**exported, "directory": str(plain / "library"), "library": str(plain / "b.db")}
+    # JSON is YAML: the user puts the same keys in their own beets config.
+    (plain / "config.yaml").write_text(json.dumps(config))
+
+    # The README's "move only" run (`-A`), copying here so both trees can be compared.
+    args = ["import", "-q", "-A", "-c", "--set", f"top_genre={ROCK}", str(f.library)]
+    await anyio.run_process(
+        [sys.executable, "-m", "beets", "-c", str(plain / "config.yaml"), *args],
+        env={**os.environ, "BEETSDIR": str(plain)},
+    )
+
+    reproduced = plain / "library"
+    assert sorted(p.relative_to(reproduced).as_posix() for p in reproduced.rglob("*.flac")) == (
+        f.library_files()
+    )
 
 
 def test_a_changed_beets_version_backs_up_beets_db_once_and_updates_the_marker(

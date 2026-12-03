@@ -661,6 +661,7 @@ async def test_tools_publish_output_schemas_and_annotations(tmp_path: Path):
         "list_pending",
         "manage_pending",
         "manage_download",
+        "preview_layout",
     }
     assert all(t.output_schema for t in tools.values())
     assert all(t.annotations is not None for t in tools.values())
@@ -669,6 +670,8 @@ async def test_tools_publish_output_schemas_and_annotations(tmp_path: Path):
     assert tools["list_pending"].annotations.read_only_hint is True  # type: ignore[union-attr]
     assert tools["manage_pending"].annotations.destructive_hint is True  # type: ignore[union-attr]
     assert tools["manage_download"].annotations.destructive_hint is True  # type: ignore[union-attr]
+    assert tools["preview_layout"].annotations.read_only_hint is False  # type: ignore[union-attr]
+    assert tools["preview_layout"].annotations.destructive_hint is False  # type: ignore[union-attr]
 
 
 async def test_a_per_item_error_never_echoes_the_secret(tmp_path: Path):
@@ -1056,3 +1059,98 @@ async def test_a_duplicate_download_can_be_filed_anyway(tmp_path: Path):
 
     assert filed["result"]["state"] == "filed"
     assert filed["result"]["library_paths"]
+
+
+def layout_config(tmp_path: Path, layout: str = "artist-album") -> Path:
+    """A real config file, for the one tool that writes it."""
+    (tmp_path / "library").mkdir(exist_ok=True)
+    config = tmp_path / "config.toml"
+    config.write_text(
+        "# hand-written; keep this comment\n"
+        f"data_dir = '{tmp_path / 'data'}'\n"
+        f"layout = '{layout}'  # the Library's shape\n"
+        "[slskd]\nurl = 'http://127.0.0.1:9'\napi_key = 'sekrit-key'\n"
+        "[opensubsonic]\nurl = 'http://127.0.0.1:9'\nuser = 'u'\npassword = 'sekrit-pass'\n"
+        f"[paths]\nslskd_downloads = '{tmp_path / 'downloads'}'\n"
+        f"library = '{tmp_path / 'library'}'\n"
+    )
+    return config
+
+
+async def test_preview_layout_renders_each_preset_and_suggests_one_from_the_library(
+    tmp_path: Path,
+):
+    config = layout_config(tmp_path)
+    for folder in ("Rock/Radiohead/OK Computer (1997)", "Electronic/Aphex Twin/Drukqs (2001)"):
+        (tmp_path / "library" / folder).mkdir(parents=True)
+
+    async with Client(build_server(create_app(config))) as client:
+        preview = await call(client, "preview_layout")
+
+    assert {p["layout"]: p["example_paths"] for p in preview["presets"]} == {
+        "genre-artist-album-year": ["Rock/Radiohead/OK Computer (1997)/01 Airbag.flac"],
+        "genre-artist-album": ["Rock/Radiohead/OK Computer/01 Airbag.flac"],
+        "artist-album-year": ["Radiohead/OK Computer (1997)/01 Airbag.flac"],
+        "artist-album": ["Radiohead/OK Computer/01 Airbag.flac"],
+    }
+    assert preview["current"]["layout"] == "artist-album"
+    assert preview["suggestion"]["layout"] == "genre-artist-album-year"
+    assert preview["suggestion"]["example_paths"] == [
+        "Rock/Radiohead/OK Computer (1997)/01 Airbag.flac"
+    ]
+    assert preview["beets_config"]["paths"]["default"] == (
+        "$albumartist/$album%aunique{}/$disc_prefix$track $title"
+    ), "the current Layout's, when nothing is chosen"
+    assert preview["applied"] is False
+
+
+async def test_preview_layout_renders_a_custom_format_without_writing_it(tmp_path: Path):
+    config = layout_config(tmp_path)
+    before = config.read_text()
+
+    async with Client(build_server(create_app(config))) as client:
+        preview = await call(client, "preview_layout", {"custom": "$albumartist - $album/$title"})
+
+    assert preview["custom"]["example_paths"] == ["Radiohead - OK Computer/Airbag.flac"]
+    assert preview["beets_config"]["paths"]["default"] == "$albumartist - $album/$title"
+    assert preview["suggestion"] is None, "the Library is empty"
+    assert config.read_text() == before
+
+
+async def test_preview_layout_apply_writes_the_layout_and_keeps_the_comments(tmp_path: Path):
+    config = layout_config(tmp_path)
+
+    async with Client(build_server(create_app(config))) as client:
+        applied = await call(
+            client, "preview_layout", {"preset": "genre-artist-album-year", "apply": True}
+        )
+        after = await call(client, "preview_layout")
+
+    assert applied["applied"] is True
+    assert applied["current"]["layout"] == "genre-artist-album-year"
+    assert after["current"]["layout"] == "genre-artist-album-year", "the config reloads"
+    written = config.read_text()
+    assert "# hand-written; keep this comment" in written
+    assert "layout = 'genre-artist-album-year'  # the Library's shape" in written
+    assert "sekrit" not in str(applied)
+
+
+async def test_preview_layout_apply_needs_a_choice_and_refuses_an_empty_custom_format(
+    tmp_path: Path,
+):
+    config = layout_config(tmp_path)
+    before = config.read_text()
+
+    async with Client(build_server(create_app(config))) as client:
+        nothing = await client.call_tool("preview_layout", {"apply": True})
+        empty = await client.call_tool("preview_layout", {"custom": " ", "apply": True})
+        both = await client.call_tool(
+            "preview_layout", {"preset": "artist-album", "custom": "$album/$title"}
+        )
+
+    assert nothing.is_error
+    assert empty.is_error
+    assert isinstance(empty.structured_content, dict)
+    assert empty.structured_content["error"]["key"] == "layout_custom.format"
+    assert both.is_error
+    assert config.read_text() == before

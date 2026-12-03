@@ -446,7 +446,30 @@ def target_folder(
     Rendered from the Release alone, so `%aunique{}` adds nothing, and a field only files
     carry (such as `$format`) shows as written."""
     path_format = paths_config(layout, custom_format)["default"]
-    folder_format = path_format.rpartition("/")[0]
+    return _render(path_format.rpartition("/")[0], release, top_genre, None)
+
+
+def example_paths(
+    layout: Layout,
+    release: Release,
+    top_genre: TopLevelGenre,
+    custom_format: str | None = None,
+    extension: str = "flac",
+) -> tuple[str, ...]:
+    """Where the Layout files the first Track of each disc of `release`, relative to the
+    Library: what `preview_layout` shows. Rendered as `target_folder` is."""
+    path_format = paths_config(layout, custom_format)["default"]
+    firsts: dict[int, Track] = {}
+    for t in release.tracks:
+        firsts.setdefault(t.medium, t)
+    return tuple(
+        f"{_render(path_format, release, top_genre, t)}.{extension}" for t in firsts.values()
+    )
+
+
+def _render(
+    path_format: str, release: Release, top_genre: TopLevelGenre, track: Track | None
+) -> str:
     info = _album_info(release)
     values: dict[str, str] = {"albumartist": info.artist or ""}
     # beets renders an unknown year (or month, day) as 0, which `%if` reads as false.
@@ -455,11 +478,23 @@ def target_folder(
         if value is not None and not isinstance(value, list):
             values[key] = str(value)  # pyright: ignore[reportUnknownArgumentType]
     values[TOP_GENRE_FIELD] = top_genre
+    if track is not None:
+        # beets pads the track and disc numbers to two digits; the disc prefix is unpadded.
+        discs = release.medium_count or len({t.medium for t in release.tracks})
+        credit = track.credit or release.credit
+        values.update(
+            title=track.title,
+            artist=credit.name if credit else release.artist,
+            track=f"{track.position:02d}",
+            disc=f"{track.medium:02d}",
+            disctotal=f"{discs:02d}",
+        )
+        values[DISC_PREFIX_FIELD] = f"{track.medium}-" if discs > 1 else ""
     # Values never add folder levels: as beets does, a separator inside one is replaced.
     values = {k: v.replace("/", "_").replace(os.sep, "_") for k, v in values.items()}
     functions = DefaultTemplateFunctions(Album(), None).functions()
     functions["aunique"] = lambda *_: ""
-    rendered = Template(folder_format).substitute(values, functions)
+    rendered = Template(path_format).substitute(values, functions)
     return sanitize_path(rendered)
 
 

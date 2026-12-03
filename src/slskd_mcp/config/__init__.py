@@ -11,6 +11,7 @@ from slskd_mcp.config._models import (
     PathsConfig,
     SlskdConfig,
 )
+from slskd_mcp.config._write import write_layout
 
 __all__ = [
     "Config",
@@ -23,4 +24,5 @@ __all__ = [
     "SlskdConfig",
     "default_config_path",
     "load",
+    "write_layout",
 ]
