@@ -7,7 +7,13 @@ import pytest
 
 from slskd_mcp.clients.slskd import Access
 from slskd_mcp.clients.subsonic import ServerInfo
-from slskd_mcp.config import Config, OpenSubsonicConfig, PathsConfig, SlskdConfig
+from slskd_mcp.config import (
+    Config,
+    DiscogsConfig,
+    OpenSubsonicConfig,
+    PathsConfig,
+    SlskdConfig,
+)
 from slskd_mcp.errors import AuthRejected, ConfigError, ServiceUnavailable
 from slskd_mcp.health import Check, check_setup
 from slskd_mcp.state import LearnedGenres, Store
@@ -62,6 +68,7 @@ async def test_a_working_setup_passes_every_check(tmp_path: Path):
         "opensubsonic.credentials": "ok",
         "opensubsonic.supported": "ok",
         "opensubsonic.library_index": "ok",
+        "discogs.token": "ok",
     }
     assert checks["slskd.api_key"].reason == "set"
     assert checks["opensubsonic.secret"].reason == "password set"
@@ -368,3 +375,25 @@ async def test_a_token_is_reported_as_an_api_key(tmp_path: Path):
     checks = by_name(await check_setup(config, lambda _: slskd, lambda _: library()))
 
     assert checks["opensubsonic.secret"].reason == "API key (token) set"
+
+
+async def test_the_optional_discogs_token_is_reported_set_or_not_set(tmp_path: Path):
+    config, slskd = setup(tmp_path)
+    with_token = config.model_copy(update={"discogs": DiscogsConfig(token="discogs-secret")})
+
+    without = by_name(await check_setup(config, lambda _: slskd, lambda _: library()))
+    with_ = by_name(await check_setup(with_token, lambda _: slskd, lambda _: library()))
+
+    assert (without["discogs.token"].status, without["discogs.token"].reason) == ("ok", "not set")
+    assert (with_["discogs.token"].status, with_["discogs.token"].reason) == ("ok", "set")
+    assert all("discogs-secret" not in f"{c.reason} {c.fix}" for c in with_.values())
+
+
+async def test_a_loaded_config_reports_what_loading_checked(tmp_path: Path):
+    config, slskd = setup(tmp_path)
+
+    checks = by_name(await check_setup(config, lambda _: slskd, lambda _: library()))
+
+    reason = checks["config"].reason
+    for checked in ("parses", "no unknown keys", "[beets]", "overlap"):
+        assert checked in reason

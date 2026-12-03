@@ -1,4 +1,4 @@
-"""Config types. Sections forbid unknown keys; full validation comes with a later ticket."""
+"""Config types. Sections forbid unknown keys; cross-key rules are checked in `_load`."""
 
 from __future__ import annotations
 
