@@ -90,6 +90,8 @@ class FlagRow(Base):
     elsewhere_url: Mapped[str | None] = mapped_column(String, nullable=True)
     last_tried: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     attempts: Mapped[int] = mapped_column(Integer)
+    library_paths: Mapped[list[str]] = mapped_column(JSON, server_default="[]")
+    """thin-genre: the filed files whose genre tag a retry rewrites."""
 
 
 class UnavailableRow(Base):

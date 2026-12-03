@@ -112,6 +112,9 @@ class Store:
                     elsewhere_url=flag.elsewhere_url or existing.elsewhere_url,
                     last_tried=flag.last_tried or existing.last_tried,
                     attempts=max(flag.attempts, existing.attempts),
+                    library_paths=tuple(
+                        dict.fromkeys((*existing.library_paths, *flag.library_paths))
+                    ),
                 )
                 session.delete(existing)
                 session.flush()
@@ -299,6 +302,7 @@ def _flag_row(f: Flag) -> FlagRow:
         elsewhere_url=f.elsewhere_url,
         last_tried=f.last_tried,
         attempts=f.attempts,
+        library_paths=list(f.library_paths),
     )
 
 
@@ -320,6 +324,7 @@ def _flag(row: FlagRow) -> Flag:
         elsewhere_url=row.elsewhere_url,
         last_tried=row.last_tried,
         attempts=row.attempts,
+        library_paths=tuple(row.library_paths),
     )
 
 

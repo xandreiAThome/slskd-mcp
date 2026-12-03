@@ -16,6 +16,7 @@ from slskd_mcp.domain import (
     Download,
     Flag,
     FlagKind,
+    GenreOverride,
     QualityTier,
     QueuedBatch,
     RankingPrefs,
@@ -61,6 +62,7 @@ from slskd_mcp.flow._results import (
     FilingNote,
     Flagged,
     GenreChoice,
+    GenreOverridden,
     ItemError,
     ItemResult,
     NeedsChoice,
@@ -68,6 +70,7 @@ from slskd_mcp.flow._results import (
     NeedsOverrideChoice,
     NeedsReleaseGroupChoice,
     NotFoundItem,
+    OverrideRemoved,
     OverrideUnavailableItem,
     Pending,
     PendingAction,
@@ -77,6 +80,9 @@ from slskd_mcp.flow._results import (
     QueueFailed,
     ReleaseGroupChoice,
     RequestItem,
+    Retagged,
+    StillThin,
+    ThinGenre,
     UnavailableItem,
 )
 from slskd_mcp.flow._services import Services
@@ -156,6 +162,7 @@ class _QueueCandidate:
     track: Track | None
     genre: Decided
     genre_suggested: bool
+    thin: ThinGenre | None
 
 
 @dataclass(frozen=True)
@@ -445,12 +452,15 @@ class Flow:
             return UnavailableItem(release, near_miss, tuple(searched), entry.id, track)
 
         # 6. Confirm, or queue the top Candidate
+        thin = _thin_genre(s, release, genre)
         if auto:
             return await self._queue(
-                s, candidates[0], track, genre=genre, genre_suggested=genre_suggested
+                s, candidates[0], track, genre=genre, genre_suggested=genre_suggested, thin=thin
             )
         shortlist = candidates[: s.config.download.shortlist_size]
-        held = self._hold(s, [_QueueCandidate(c, track, genre, genre_suggested) for c in shortlist])
+        held = self._hold(
+            s, [_QueueCandidate(c, track, genre, genre_suggested, thin) for c in shortlist]
+        )
         choices = tuple(
             CandidateChoice(choice_id, c, recommended=i == 0)
             for i, (choice_id, c) in enumerate(zip(held, shortlist, strict=True))
@@ -458,7 +468,7 @@ class Flow:
         custom = s.config.layout_custom.format if s.config.layout_custom else None
         target = target_folder(s.config.layout, release, genre.top_genre, custom)
         return NeedsChoice(
-            release, _question(release, track), choices, genre.top_genre, target, track
+            release, _question(release, track), choices, genre.top_genre, target, track, thin
         )
 
     def _offer_groups(
@@ -509,9 +519,9 @@ class Flow:
         for sibling in [c for c, p in self._choices.items() if p.offer_id == pending.offer_id]:
             del self._choices[sibling]
         match pending.on_choose:
-            case _QueueCandidate(candidate, track, genre, suggested):
+            case _QueueCandidate(candidate, track, genre, suggested, thin):
                 return await self._queue(
-                    s, candidate, track, genre=genre, genre_suggested=suggested
+                    s, candidate, track, genre=genre, genre_suggested=suggested, thin=thin
                 )
             case _ContinueWithGroup(group, wanted, auto, suggestion):
                 return await self._with_release_group(s, group, wanted, auto, suggestion)
@@ -601,6 +611,7 @@ class Flow:
         *,
         genre: Decided | None = None,
         genre_suggested: bool = False,
+        thin: ThinGenre | None = None,
         missing_flag_id: str | None = None,
     ) -> Queued | QueueFailed:
         """Queue `candidate` (or `track`'s file from it), to be filed under `genre`. With
@@ -637,7 +648,9 @@ class Flow:
         s.store.save_download(download)
         if missing_flag_id is None:
             s.store.clear_unavailables(release.release_group_id, track)
-        return Queued(download, genre_suggested)
+        if thin is not None:
+            thin = _raise_thin_genre(s, release, thin)
+        return Queued(download, genre_suggested, thin)
 
     def _staging_subfolder(self, s: Services, release: Release) -> str:
         base = _safe_folder_name(release.display_name)
@@ -853,7 +866,15 @@ class Flow:
             case Filed():
                 s.store.clear_blocking_flags(d.release.id, d.staging_subfolder)
                 notes = _filing_notes(outcome, s.config.download.quality)
-                return _settled(d, folder, "filed", library_paths=outcome.paths, notes=notes)
+                thin = _attach_to_thin_genre(s, d.release, outcome.paths)
+                return _settled(
+                    d,
+                    folder,
+                    "filed",
+                    library_paths=outcome.paths,
+                    notes=notes,
+                    thin_genre=thin,
+                )
 
     def _filing_failed(
         self, s: Services, d: Download, folder: Path, e: FilingFailed
@@ -953,13 +974,21 @@ class Flow:
         delete_files: bool = False,
     ) -> list[tuple[str, PendingOutcome]]:
         """Retry or dismiss the Flags and Unavailables named by `ids`, by `kind`, or `every`
-        one.
+        one; or accept the genres of the Release groups of thin-genre Flags with a genre
+        override (`override_genre`), or remove overrides named by Release group ID
+        (`remove_override`).
 
         A retry is only ever made on request. `last_tried_before` keeps entries not tried
         since; `mbid` pins a retry of one entry to a MusicBrainz Release. Returns one outcome
         per entry, by its ID."""
         s = self._services()
+        if action == "remove_override":
+            return _remove_overrides(s, ids, kind, every)
         targets = _targets(s, ids, kind, every)
+        if action == "override_genre":
+            if every:
+                targets = [t for t in targets if t.kind == "thin-genre"]
+            return [(f.id, _override_genre(s, f)) for f in _thin_genre_flags(targets)]
         if last_tried_before is not None:
             targets = [t for t in targets if t.tried_at < last_tried_before]
         if mbid is not None and len(targets) != 1:
@@ -1057,7 +1086,31 @@ class Flow:
                     s.store.delete_flag(flag.id)
                 return result
             case "thin-genre":
-                return NotFoundItem(flag.subject, "thin-genre Flags are retried with genres")
+                return await self._retry_thin_genre(s, flag)
+
+    async def _retry_thin_genre(
+        self, s: Services, flag: Flag
+    ) -> Retagged | StillThin | NotFoundItem:
+        """Fetch the votes again. No longer thin: the Flag clears and only the `genre` tag is
+        rewritten, on the filed files and on any Download of the Release group still to be
+        filed. The Top-level genre, and so the folder, stays."""
+        if flag.release is None:
+            return NotFoundItem(flag.subject, "this Flag has no Release to fetch the votes of")
+        release = await s.musicbrainz.lookup_release(flag.release.id)
+        if release is None:
+            return NotFoundItem(flag.subject, "MusicBrainz no longer has this Release")
+        sources = GenreSources(release.release_group_genres, release.genres)
+        if sources.musicbrainz_thin(s.config.musicbrainz.thin_genre_votes):
+            return StillThin(release, ThinGenre(flag.subject, flag.genres, flag.id))
+        genres = _decide_from(s, sources).genres
+        paths = tuple(Path(p) for p in flag.library_paths)
+        if paths:
+            await s.filer.retag_genre(paths, genres)
+        for d in s.store.downloads():
+            if d.release.release_group_id == flag.subject:
+                s.store.save_download(replace(d, genres=genres))
+        s.store.delete_flag(flag.id)
+        return Retagged(release, genres, paths)
 
     async def _resolve_request(
         self, s: Services, flag: Flag
@@ -1145,6 +1198,7 @@ class Flow:
                 s.store.delete_flag(flag.id)
                 s.store.clear_blocking_flags(release.id, flag.staging_subfolder)
                 notes = _filing_notes(outcome, s.config.download.quality)
+                _attach_to_thin_genre(s, release, outcome.paths)
                 return FiledItem(release, outcome.paths, notes)
             case WeakMatch():
                 if flag.kind != "weak-match":
@@ -1191,6 +1245,92 @@ async def _decide_genre(s: Services, release: Release, suggested: tuple[str, ...
         artist = await s.musicbrainz.artist_genres(release.credit.artist_ids[0])
         sources = replace(sources, artist=artist)
     return _decide_from(s, sources)
+
+
+def _thin_genre(s: Services, release: Release, genre: Decided) -> ThinGenre | None:
+    """The thin-genre advisory for `release`: computed from MusicBrainz alone, whatever source
+    filled the gap, unless the user accepted its Release group's genres with an override."""
+    sources = GenreSources(release.release_group_genres, release.genres)
+    if not sources.musicbrainz_thin(s.config.musicbrainz.thin_genre_votes):
+        return None
+    if any(o.release_group_id == release.release_group_id for o in s.store.genre_overrides()):
+        return None
+    return ThinGenre(release.release_group_id, genre.genres)
+
+
+def _raise_thin_genre(s: Services, release: Release, thin: ThinGenre) -> ThinGenre:
+    """Save the thin-genre Flag on the Release group, one for all its editions."""
+    votes = s.config.musicbrainz.thin_genre_votes
+    flag = s.store.raise_flag(
+        Flag(
+            id=new_id("fl"),
+            kind="thin-genre",
+            subject=thin.release_group_id,
+            reason=f"No MusicBrainz genre of {release.display_name} has {votes} or more votes",
+            raised_at=s.clock.now(),
+            release=release,
+            genres=thin.suggested,
+        )
+    )
+    return replace(thin, flag_id=flag.id)
+
+
+def _thin_genre_flags(targets: Sequence[Flag | Unavailable]) -> list[Flag]:
+    """The thin-genre Flags among `targets`: only these take a genre override."""
+    other = [t.id for t in targets if t.kind != "thin-genre"]
+    if other:
+        raise InvalidArguments(
+            f"only a thin-genre Flag takes a genre override, not {', '.join(other)}"
+        )
+    return [t for t in targets if isinstance(t, Flag)]
+
+
+def _override_genre(s: Services, flag: Flag) -> GenreOverridden:
+    """Accept the Flag's Release group's current genres as enough: the Flag clears, and none
+    is raised for its Releases again. No tags or folders change."""
+    assert flag.release is not None
+    release = flag.release
+    name = f"{release.artist} - {release.title}"
+    s.store.save_genre_override(GenreOverride(release.release_group_id, name, s.clock.now()))
+    s.store.delete_flag(flag.id)
+    return GenreOverridden(release.release_group_id, name)
+
+
+def _remove_overrides(
+    s: Services, ids: Sequence[str] | None, kind: PendingKind | None, every: bool
+) -> list[tuple[str, PendingOutcome]]:
+    """Remove the genre overrides of the Release groups `ids`, or all of them."""
+    if sum((ids is not None, kind is not None, every)) != 1:
+        raise InvalidArguments("name the overrides by exactly one of ids, kind or all")
+    if kind is not None and kind != "genre-override":
+        raise InvalidArguments("remove_override removes genre overrides only")
+    saved = [o.release_group_id for o in s.store.genre_overrides()]
+    if ids is not None:
+        unknown = [i for i in ids if i not in saved]
+        if unknown:
+            raise NotFound(f"no genre override for Release group {', '.join(unknown)}")
+        saved = list(dict.fromkeys(ids))
+    for release_group_id in saved:
+        s.store.delete_genre_override(release_group_id)
+    return [(i, OverrideRemoved(i)) for i in saved]
+
+
+def _thin_genre_flag(s: Services, release_group_id: str) -> Flag | None:
+    return next(
+        (f for f in s.store.flags() if f.kind == "thin-genre" and f.subject == release_group_id),
+        None,
+    )
+
+
+def _attach_to_thin_genre(s: Services, release: Release, paths: Sequence[Path]) -> ThinGenre | None:
+    """A Release was filed: its Library paths join its Release group's thin-genre Flag, if
+    any, so a retry can rewrite their `genre` tag."""
+    flag = _thin_genre_flag(s, release.release_group_id)
+    if flag is None:
+        return None
+    added = tuple(dict.fromkeys((*flag.library_paths, *(str(p) for p in paths))))
+    s.store.save_flag(replace(flag, library_paths=added))
+    return ThinGenre(release.release_group_id, flag.genres, flag.id)
 
 
 def _targets(
@@ -1279,6 +1419,7 @@ def _settled(
     flag: FlagKind | None = None,
     flag_id: str | None = None,
     detail: str | None = None,
+    thin_genre: ThinGenre | None = None,
 ) -> DownloadReport:
     """A report for a Download whose transfers are all done."""
     return DownloadReport(
@@ -1292,6 +1433,7 @@ def _settled(
         flag=flag,
         flag_id=flag_id,
         detail=detail,
+        thin_genre=thin_genre,
     )
 
 

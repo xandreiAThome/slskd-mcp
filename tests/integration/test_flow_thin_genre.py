@@ -1,0 +1,226 @@
+"""The thin-genre Flag: raised when a Release group's MusicBrainz genres are thin, shared by its
+editions, accepted with a genre override, and retried by fetching the votes again."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from slskd_mcp.domain import ArtistCredit, CreditedArtist, Flag, Genre, Release
+from slskd_mcp.errors import InvalidArguments
+from slskd_mcp.flow import (
+    Flagged,
+    GenreOverridden,
+    NeedsChoice,
+    OverrideRemoved,
+    Queued,
+    RequestItem,
+    Retagged,
+    StillThin,
+)
+from tests.fakes.releases import JP, US, ok_computer
+from tests.integration.test_flow import World, share_flac, world
+
+pytestmark = pytest.mark.anyio
+
+GROUP = ok_computer().release_group_id
+RADIOHEAD = "a74b1b7f-71a5-4011-9441-d0b5e4122711"
+
+
+def thin(w: World, rid: str = US, *genres: tuple[str, int]) -> Release:
+    """An edition of OK Computer whose MusicBrainz genres have fewer than 2 votes each."""
+    release = replace(
+        ok_computer(rid),
+        release_group_genres=tuple(Genre(n, c) for n, c in genres or (("art rock", 1),)),
+    )
+    w.mb.add(release)
+    return release
+
+
+async def queue(w: World, mbid: str = US) -> Queued:
+    [result] = await w.flow.request([RequestItem(mbid=mbid)])
+    assert isinstance(result, NeedsChoice)
+    queued = await w.flow.choose(result.choices[0].choice_id)
+    assert isinstance(queued, Queued)
+    return queued
+
+
+async def test_a_thin_release_group_raises_one_flag_shared_by_its_editions(tmp_path: Path):
+    w = world(tmp_path)
+    thin(w, US)
+    thin(w, JP)
+    share_flac(w, "u")
+
+    await queue(w, US)
+    await queue(w, JP)
+
+    [flag] = w.services.store.flags()
+    assert flag.kind == "thin-genre"
+    assert flag.subject == GROUP
+    assert not flag.blocking
+    assert flag.voting_url == f"https://musicbrainz.org/release-group/{GROUP}/tags"
+
+
+async def test_the_candidate_choice_shows_the_voting_link_and_genres_to_vote_for(tmp_path: Path):
+    w = world(tmp_path)
+    thin(w, US, ("art rock", 1))
+    share_flac(w, "u")
+
+    [result] = await w.flow.request([RequestItem(mbid=US, genres=("dream pop",))])
+
+    assert isinstance(result, NeedsChoice)
+    assert result.thin_genre is not None
+    assert result.thin_genre.voting_url == f"https://musicbrainz.org/release-group/{GROUP}/tags"
+    assert result.thin_genre.suggested == ("art rock",)
+    assert w.services.store.flags() == [], "saved only once the Download is queued"
+
+
+async def test_the_flag_suggests_the_genres_of_the_source_that_filled_the_gap(tmp_path: Path):
+    w = world(tmp_path)
+    release = thin(w, US, ("art rock", 1))
+    credit = ArtistCredit((CreditedArtist(RADIOHEAD, "Radiohead", "Radiohead"),))
+    w.mb.add(replace(release, credit=credit))
+    w.mb.artist_genres_by_id[RADIOHEAD] = (Genre("alternative rock", 9), Genre("idm", 4))
+    share_flac(w, "u")
+
+    queued = await queue(w, US)
+
+    assert queued.thin_genre is not None, "raised even though the artist filled the gap"
+    [flag] = w.services.store.flags()
+    assert queued.thin_genre.flag_id == flag.id
+    assert flag.genres == ("alternative rock", "idm")
+
+
+async def test_a_release_group_with_enough_votes_raises_no_flag(tmp_path: Path):
+    w = world(tmp_path)
+    thin(w, US, ("art rock", 2))
+    share_flac(w, "u")
+
+    queued = await queue(w, US)
+
+    assert queued.thin_genre is None
+    assert w.services.store.flags() == []
+
+
+async def test_an_override_clears_the_flag_and_stops_it_being_raised_again(tmp_path: Path):
+    w = world(tmp_path)
+    thin(w, US)
+    thin(w, JP)
+    share_flac(w, "u")
+    await queue(w, US)
+    [flag] = w.services.store.flags()
+
+    [(entry, outcome)] = await w.flow.manage_pending("override_genre", ids=[flag.id])
+
+    assert (entry, outcome) == (flag.id, GenreOverridden(GROUP, "Radiohead - OK Computer"))
+    assert w.services.store.flags() == []
+    queued = await queue(w, JP)
+    assert queued.thin_genre is None
+    assert w.services.store.flags() == []
+    [override] = w.flow.list_pending(kind="genre-override").genre_overrides
+    assert override.release_group_id == GROUP
+
+
+async def test_removing_an_override_lets_the_flag_be_raised_again(tmp_path: Path):
+    w = world(tmp_path)
+    thin(w, US)
+    share_flac(w, "u")
+    await queue(w, US)
+    [flag] = w.services.store.flags()
+    await w.flow.manage_pending("override_genre", ids=[flag.id])
+
+    [(entry, outcome)] = await w.flow.manage_pending("remove_override", ids=[GROUP])
+
+    assert (entry, outcome) == (GROUP, OverrideRemoved(GROUP))
+    assert w.services.store.genre_overrides() == []
+    queued = await queue(w, US)
+    assert queued.thin_genre is not None
+
+
+async def test_only_a_thin_genre_flag_takes_a_genre_override(tmp_path: Path):
+    w = world(tmp_path)
+    [missing] = await w.flow.request([RequestItem(artist="Nobody", release="Nothing")])
+    assert isinstance(missing, Flagged)
+
+    with pytest.raises(InvalidArguments):
+        await w.flow.manage_pending("override_genre", ids=[missing.flag_id])
+
+
+async def test_filing_attaches_the_library_paths_and_reports_the_flag(tmp_path: Path):
+    w = world(tmp_path)
+    thin(w, US)
+    share_flac(w, "u")
+    await queue(w, US)
+    [batch] = w.slskd.queued
+    w.slskd.complete(batch)
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "filed"
+    [flag] = w.services.store.flags()
+    assert flag.library_paths == tuple(str(p) for p in report.library_paths)
+    assert report.thin_genre is not None
+    assert report.thin_genre.flag_id == flag.id
+
+
+async def filed_thin(w: World) -> Flag:
+    """OK Computer queued and filed with thin genres: its thin-genre Flag, holding its paths."""
+    thin(w, US)
+    share_flac(w, "u")
+    await queue(w, US)
+    [batch] = w.slskd.queued
+    w.slskd.complete(batch)
+    [report] = await w.flow.check_downloads()
+    assert report.state == "filed"
+    [flag] = w.services.store.flags()
+    return flag
+
+
+async def test_retry_while_still_thin_keeps_the_flag_and_rewrites_nothing(tmp_path: Path):
+    w = world(tmp_path)
+    flag = await filed_thin(w)
+
+    [(_, outcome)] = await w.flow.manage_pending("retry", ids=[flag.id])
+
+    assert isinstance(outcome, StillThin)
+    assert outcome.thin_genre.flag_id == flag.id
+    assert w.filer.retags == []
+    [still] = w.services.store.flags()
+    assert still.attempts == 1
+
+
+async def test_retry_once_voted_rewrites_only_the_genre_tag_and_clears_the_flag(tmp_path: Path):
+    w = world(tmp_path)
+    flag = await filed_thin(w)
+    thin(w, US, ("electronic", 3), ("art rock", 5), ("idm", 1), ("britpop", 2))
+
+    [(_, outcome)] = await w.flow.manage_pending("retry", ids=[flag.id])
+
+    assert isinstance(outcome, Retagged)
+    assert outcome.genres == ("art rock", "electronic", "britpop")
+    assert w.filer.retags == [
+        (tuple(Path(p) for p in flag.library_paths), ("art rock", "electronic", "britpop"))
+    ]
+    assert len(w.filer.calls) == 1, "not filed again: the folder never moves"
+    assert w.services.store.flags() == []
+
+
+async def test_retry_before_filing_updates_the_genres_the_download_files_with(tmp_path: Path):
+    w = world(tmp_path)
+    thin(w, US)
+    share_flac(w, "u")
+    queued = await queue(w, US)
+    [flag] = w.services.store.flags()
+    thin(w, US, ("idm", 4))
+
+    [(_, outcome)] = await w.flow.manage_pending("retry", ids=[flag.id])
+
+    assert isinstance(outcome, Retagged)
+    assert outcome.library_paths == ()
+    assert w.filer.retags == []
+    saved = w.services.store.download(queued.download.id)
+    assert saved is not None
+    assert (saved.top_genre, saved.genres) == (queued.download.top_genre, ("idm",))
+    assert w.services.store.flags() == []

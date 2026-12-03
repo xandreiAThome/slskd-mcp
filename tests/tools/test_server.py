@@ -650,3 +650,81 @@ async def test_auto_download_says_when_it_took_the_suggested_genre(tmp_path: Pat
     assert item["genre_suggested"] is True
     assert item["download"]["top_genre"] == "Electronic"
     assert "suggested" in str(result.content)
+
+
+async def test_a_thin_genre_is_shown_listed_overridden_and_the_override_removed(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    group = ok_computer().release_group_id
+    fakes.mb.add(replace(ok_computer(), release_group_genres=(Genre("art rock", 1),)))
+    fakes.slskd.share(
+        "flacfan", folder_of(*TRACKS, folder="@@flacfan\\Radiohead\\OK Computer (1997)")
+    )
+    voting_url = f"https://musicbrainz.org/release-group/{group}/tags"
+
+    async with Client(build_server(fakes.app())) as client:
+        requested = await call(client, "request_release", {"items": [{"mbid": US}]})
+        [item] = requested["results"]
+        assert item["thin_genre"]["voting_url"] == voting_url
+        assert item["thin_genre"]["suggested_genres"] == ["art rock"]
+        assert item["thin_genre"]["flag_id"] is None
+
+        chosen = await call(client, "choose", {"choice_id": item["choices"][0]["choice_id"]})
+        flag_id = chosen["result"]["thin_genre"]["flag_id"]
+        [batch] = fakes.slskd.queued
+        fakes.slskd.complete(batch)
+        [report] = (await call(client, "check_downloads"))["downloads"]
+        assert report["thin_genre"]["flag_id"] == flag_id
+
+        [flag] = (await call(client, "list_pending", {"kind": "thin-genre"}))["flags"]
+        assert flag["flag_id"] == flag_id
+        assert flag["blocking"] is False
+        assert flag["voting_url"] == voting_url
+        assert flag["suggested_genres"] == ["art rock"]
+        assert flag["library_paths"] == report["library_paths"]
+
+        retried = await call(client, "manage_pending", {"action": "retry", "ids": [flag_id]})
+        assert retried["results"][0]["result"]["status"] == "thin_genre"
+
+        overridden = await call(
+            client, "manage_pending", {"action": "override_genre", "ids": [flag_id]}
+        )
+        [row] = overridden["results"]
+        assert row["result"] == {
+            "status": "overridden",
+            "release_group_mbid": group,
+            "name": "Radiohead - OK Computer",
+        }
+        listed = await call(client, "list_pending", {})
+        assert listed["flags"] == []
+        assert listed["genre_overrides"][0]["release_group_mbid"] == group
+
+        removed = await call(
+            client, "manage_pending", {"action": "remove_override", "ids": [group]}
+        )
+        assert removed["results"][0]["result"]["status"] == "override_removed"
+        assert (await call(client, "list_pending", {}))["genre_overrides"] == []
+
+
+async def test_a_thin_genre_retry_once_voted_reports_the_retagged_files(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    fakes.mb.add(replace(ok_computer(), release_group_genres=(Genre("art rock", 1),)))
+    fakes.slskd.share(
+        "flacfan", folder_of(*TRACKS, folder="@@flacfan\\Radiohead\\OK Computer (1997)")
+    )
+
+    async with Client(build_server(fakes.app())) as client:
+        requested = await call(
+            client, "request_release", {"items": [{"mbid": US}], "auto_download": True}
+        )
+        flag_id = requested["results"][0]["thin_genre"]["flag_id"]
+        [batch] = fakes.slskd.queued
+        fakes.slskd.complete(batch)
+        [report] = (await call(client, "check_downloads"))["downloads"]
+        fakes.mb.add(replace(ok_computer(), release_group_genres=(Genre("art rock", 4),)))
+
+        retried = await call(client, "manage_pending", {"action": "retry", "ids": [flag_id]})
+
+    result = retried["results"][0]["result"]
+    assert result["status"] == "retagged"
+    assert result["genres"] == ["art rock"]
+    assert result["library_paths"] == report["library_paths"]

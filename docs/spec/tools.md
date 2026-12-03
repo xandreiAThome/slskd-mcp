@@ -78,7 +78,8 @@ Entries plus counts per kind. Kinds: `missing-release`, `weak-match`, `filing-fa
 
 - `retry`: optional `last_tried_before`, and an `mbid` for one entry. Returns the same per-item results as `request_release`, so it leads into `choose`; Unavailables retried together come back with one combined table. Re-importing a staged folder returns `filed` (Library paths and notes), or `flagged` again; or `filing_failed` with the `leftovers` when the undo left files in the Library, and then the Flag is dropped and not tried again ([`filing.md`](filing.md)). A staged `missing-release` retried without an `mbid` resolves its original request again. Retrying a `filing-failed` Flag is one fresh attempt, made now; failing again leaves the Flag with the new reason.
 - `dismiss`: optional `delete_files`.
-- `override_genre` and `remove_override`.
+- `override_genre` and `remove_override`. `override_genre` takes thin-genre Flags (by `ids`, `kind: thin-genre`, or `all`, which picks every thin-genre Flag) and returns `overridden`; `remove_override` takes Release group MBIDs as `ids` (or `kind: genre-override` / `all`) and returns `override_removed`.
+- Retrying a `thin-genre` Flag returns `retagged` (enough votes now: the genres written and the files retagged) or `thin_genre` (still too few; the Flag stays).
 - `set_elsewhere_url`.
 
 "Pending" is a tool name only, not a glossary term. Behaviour is in [`state.md`](state.md).

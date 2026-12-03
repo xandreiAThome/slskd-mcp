@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 
 import anyio
@@ -21,6 +22,8 @@ class FakeFiler:
         self.collide_first = False
         self.stuck_in_staging = False
         """The staged files would not leave Staging (slskd owns it)."""
+        self.retags: list[tuple[tuple[Path, ...], tuple[str, ...]]] = []
+        """(paths, genres) of each `retag_genre`."""
         self.hold: anyio.Event | None = None
         """When set, filing waits for this event, as a slow beets import would."""
 
@@ -38,6 +41,9 @@ class FakeFiler:
         self._leftovers = leftovers
 
     # --- Filer ----------------------------------------------------------------------
+
+    async def retag_genre(self, paths: Sequence[Path], genres: Sequence[str]) -> None:
+        self.retags.append((tuple(paths), tuple(genres)))
 
     async def file(self, to_file: ToFile) -> Filed | WeakMatch:
         self.calls.append(to_file)

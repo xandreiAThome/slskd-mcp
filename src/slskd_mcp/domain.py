@@ -437,6 +437,11 @@ BLOCKING_FLAG_KINDS: frozenset[FlagKind] = frozenset(
 """Kinds that hold a Release in Staging until resolved; the rest are advisory."""
 
 
+def genre_voting_url(release_group_id: str) -> str:
+    """Where to vote for a Release group's genres on MusicBrainz."""
+    return f"https://musicbrainz.org/release-group/{release_group_id}/tags"
+
+
 @dataclass(frozen=True)
 class Flag:
     """Something that needs manual curation; one per (subject, kind). See docs/spec/state.md."""
@@ -457,15 +462,26 @@ class Flag:
     """For a missing Release: the original request, so a retry can resolve it again."""
     top_genre: str | None = None
     genres: tuple[str, ...] = ()
+    """The genres it is filed with; for `thin-genre`, the suggested genres to vote for."""
     discogs_id: str | None = None
     discogs_url: str | None = None
     elsewhere_url: str | None = None
     last_tried: datetime | None = None
     attempts: int = 0
+    library_paths: tuple[str, ...] = ()
+    """`thin-genre`: the filed files of the Release group's Releases, whose `genre` tag a
+    retry rewrites."""
 
     @property
     def blocking(self) -> bool:
         return self.kind in BLOCKING_FLAG_KINDS
+
+    @property
+    def voting_url(self) -> str | None:
+        """`thin-genre`: where to vote for the Release group's genres on MusicBrainz."""
+        if self.kind != "thin-genre" or self.release is None:
+            return None
+        return genre_voting_url(self.release.release_group_id)
 
     @property
     def name(self) -> str:

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
 from slskd_mcp.config import Config
@@ -51,6 +52,7 @@ class MusicBrainzPort(Protocol):
 
 class FilerPort(Protocol):
     async def file(self, to_file: ToFile) -> Filed | WeakMatch: ...
+    async def retag_genre(self, paths: Sequence[Path], genres: Sequence[str]) -> None: ...
 
 
 @dataclass(frozen=True)

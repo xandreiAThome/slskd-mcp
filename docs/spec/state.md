@@ -35,7 +35,7 @@ Each kind is fixed as blocking or advisory.
 
 - Raising the same (subject, kind) again updates the existing record. A Release can carry several Flags.
 - `missing-release` keeps the original request (artist, title, single Track or not) so a retry can re-resolve it, plus the Discogs link or `elsewhere_url`. Only the Discogs ID and URL are stored.
-- Two editions of one Release group share one `thin-genre` Flag.
+- Two editions of one Release group share one `thin-genre` Flag: its subject is the Release group MBID.
 
 ## Unavailables
 
@@ -49,7 +49,7 @@ Only when the user asks (`manage_pending` `retry`); never automatic. Targets one
 - **`missing-release`:** re-resolve in MusicBrainz, optionally with an MBID the user pastes in. If there's a staged folder it's imported; otherwise the normal request flow follows.
 - **`weak-match`:** re-import the staged folder, optionally pinned to a user-given MBID.
 - **`filing-failed`:** re-import the staged folder, once, as a fresh attempt.
-- **`thin-genre`:** fetch the votes again. If no longer thin, the Flag clears and only the `genre` tag is rewritten; the folder is never moved.
+- **`thin-genre`:** fetch the votes again. If no longer thin, the Flag clears and only the `genre` tag is rewritten; the folder is never moved. A Download of the Release group not yet filed is filed with the new genres.
 
 ## Clearing
 
