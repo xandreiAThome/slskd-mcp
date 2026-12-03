@@ -434,6 +434,14 @@ class TransferStatus:
     bytes_transferred: int
     average_speed: float
     exception: str | None
+    transfer_id: str = ""
+    """slskd's ID for this transfer, to cancel it."""
+    started_at: datetime | None = None
+    """When bytes started moving, if they have."""
+
+    @property
+    def has_started(self) -> bool:
+        return self.started_at is not None or self.bytes_transferred > 0 or self.is_in_progress
 
     @property
     def is_completed(self) -> bool:
@@ -483,6 +491,18 @@ class Download:
     filing_attempts: int = 0
     """How many times in a row filing this Download has failed; at FILING_ATTEMPTS it is held
     in Staging under a `filing-failed` Flag."""
+    attempts: int = 1
+    """How many Candidates have been tried for the Release, this one included. A fallback is
+    a new Download that counts one more."""
+    excluded_uploaders: tuple[str, ...] = ()
+    """Uploaders that already failed for the Release: a fallback search leaves them out."""
+    awaiting_fallback: bool = False
+    """It failed, and a fallback shortlist waits for the user's choice."""
+    progress_bytes: int = 0
+    """Bytes transferred in the latest batch when last checked."""
+    progress_at: datetime | None = None
+    """When bytes were last seen moving (or the batch was re-queued): what a stall is
+    measured from."""
 
 
 # --- Flags and Unavailables ------------------------------------------------------

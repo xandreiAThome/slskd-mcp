@@ -373,3 +373,27 @@ def test_beets_keys_slskd_mcp_owns_are_refused(tmp_path: Path, table: str, key: 
 
     assert isinstance(error, ConfigError)
     assert error.key == key
+
+
+def test_stall_thresholds_default_to_thirty_minutes_and_six_hours(tmp_path: Path):
+    config = load(write(tmp_path, MINIMAL))
+
+    assert isinstance(config, Config)
+    assert config.download.stall_after_s == 30 * 60
+    assert config.download.queue_stall_after_s == 6 * 3600
+
+
+def test_stall_thresholds_take_a_duration(tmp_path: Path):
+    text = MINIMAL + "\n[download]\nstall_after = '45s'\nqueue_stall_after = '2d'\n"
+
+    config = load(write(tmp_path, text))
+
+    assert isinstance(config, Config)
+    assert (config.download.stall_after_s, config.download.queue_stall_after_s) == (45, 172_800)
+
+
+def test_a_stall_threshold_that_is_not_a_duration_is_an_error(tmp_path: Path):
+    error = load(write(tmp_path, MINIMAL + "\n[download]\nstall_after = 'half an hour'\n"))
+
+    assert isinstance(error, ConfigError)
+    assert error.key == "download.stall_after"

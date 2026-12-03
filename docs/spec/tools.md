@@ -18,7 +18,7 @@ Workflow-step tools: the server enforces the order of steps (MusicBrainz → gen
   - `flagged` (`missing-release`, with its saved `flag_id`, a Discogs link or a "search the web" hint, and an `override_choice_id` for the missing-release override);
   - `duplicate_stopped` (`same-release`);
   - `not_found` (the input isn't a MusicBrainz Release ID or URL, or MusicBrainz has no such Release; not a Flag);
-  - `queue_failed` (under `auto_download`, the uploader went offline before the batch was queued). Interim: only until fallback lands (slice 6), after which the next Candidate is tried as in [downloads.md](downloads.md);
+  - `queue_failed` (a single Track's file isn't on the edition the chosen folder fits). An uploader gone offline before the batch is queued is not reported: under `auto_download` the next Candidate is queued, and `unavailable` is returned when none is left ([downloads.md](downloads.md));
   - `error` (a service failed for this item only, with the service name; the other items still return).
 - A thin genre is an advisory Flag in the result (with the voting link), never a choice.
 - Several items with Candidate choices come back as **one combined table**: the recommended Candidate per Release, with Unavailables and near-misses listed below. The user confirms all at once or swaps rows. A single Release's full shortlist is only expanded on request.
@@ -26,7 +26,7 @@ Workflow-step tools: the server enforces the order of steps (MusicBrainz → gen
 
 ### `choose(choice_id, value?, remember?)`
 
-Continues the flow wherever it stopped; may return another `needs_choice`. Besides the per-item results above, it can return `confirmed` (for a table's `confirm_id`: one result per row it queued, by that row's `choice_id`), `expired` (see the choice protocol) or `queue_failed` (the chosen uploader went offline; interim until fallback lands in slice 6, after which the flow falls back to a new Candidate as in [downloads.md](downloads.md)). Choice kinds:
+Continues the flow wherever it stopped; may return another `needs_choice`. Besides the per-item results above, it can return `confirmed` (for a table's `confirm_id`: one result per row it queued, by that row's `choice_id`), `expired` (see the choice protocol). When the chosen uploader went offline before the batch was queued, it returns a fallback shortlist (`needs_choice`, kind `fallback`) that leaves that uploader out, or `unavailable` when nobody else qualifies ([downloads.md](downloads.md)). Choosing a fallback whose failed Download was cancelled meanwhile is `expired`. Choice kinds:
 
 | Kind | Raised by |
 |---|---|
@@ -53,7 +53,7 @@ Continues the flow wherever it stopped; may return another `needs_choice`. Besid
 
   | State | Detail |
   |---|---|
-  | `in_progress` | percent, speed |
+  | `in_progress` | percent, speed; `replaces` when it is a fallback queued under `auto_download` in place of a failed Download |
   | `filed` | paths, `quality-mismatch`, `path-collision` and `staging-leftover` notes, advisory Flags |
   | `flagged` | `weak-match`, held in Staging, with beets' reason (Tracks missing, files matching no Track); `missing-release` for an override download, held unchecked; or `filing-failed` after filing failed 3 times in a row ([`filing.md`](filing.md)). Saved as a Flag (`flag_id`) for `list_pending`; the Download itself is reported once |
   | `retrying` | automatic retry of failed files |
@@ -62,7 +62,7 @@ Continues the flow wherever it stopped; may return another `needs_choice`. Besid
   | `duplicate` | the existing copy |
   | `unavailable` | near-miss |
   | `filing_failed` | every file is in the Staging folder, but filing failed (e.g. the Library isn't writable), with the reason. The import was undone and is tried again on the next check, up to 3 failures in a row; the third is reported `flagged` (`filing-failed`) instead, and the Download is not tried again until the Flag is retried ([`filing.md`](filing.md)). If the undo left files in the Library, they are listed and the Download is not tried again |
-  | `failed` | a reason per file. Interim: only until failure handling lands (slice 6), which turns it into `retrying`, `awaiting_fallback` or `unavailable` |
+  | `failed` | a reason per file, with no fallback: a Succeeded file slskd never moved into Staging, a batch slskd no longer knows, or a failed missing-release override download (no MusicBrainz Release to rank another Candidate by). The record stays until cancelled. Every other failure is `retrying`, `awaiting_fallback` or `unavailable` |
 
 ### `manage_download(download_id, action)`
 

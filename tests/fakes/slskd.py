@@ -62,6 +62,8 @@ class FakeSlskd:
         self.sees_downloads_dir: Path = downloads_dir
         """The folder slskd really downloads into; differs from `downloads_dir` on a bad mount."""
         self.probed: list[tuple[str, str]] = []
+        self.cancelled: list[tuple[str, str]] = []
+        """(username, transfer ID) of each transfer cancelled."""
         self._hold: anyio.Event | None = None
 
     # --- Scenario setup -------------------------------------------------------------
@@ -92,8 +94,17 @@ class FakeSlskd:
     def progress(
         self, batch_id: str, basename: str, phase: TransferPhase, done: int, speed: float = 0
     ) -> None:
+        """The transfer moves to `phase` with `done` bytes; once bytes move or it is in
+        progress, it has started, at the clock's time."""
+        moving = done > 0 or phase is TransferPhase.IN_PROGRESS
         self.transfers[batch_id] = [
-            replace(t, phase=phase, bytes_transferred=done, average_speed=speed)
+            replace(
+                t,
+                phase=phase,
+                bytes_transferred=done,
+                average_speed=speed,
+                started_at=t.started_at or (self.clock.now() if moving else None),
+            )
             if t.filename.endswith("\\" + basename)
             else t
             for t in self.transfers[batch_id]
@@ -193,11 +204,29 @@ class FakeSlskd:
         ]
         failed = {f.filename for f in failures}
         self.transfers[batch_id] = [
-            TransferStatus(f.filename, f.size, TransferPhase.QUEUED_REMOTELY, 0, 0.0, None)
-            for f in files
+            TransferStatus(
+                f.filename,
+                f.size,
+                TransferPhase.QUEUED_REMOTELY,
+                0,
+                0.0,
+                None,
+                transfer_id=f"{batch_id}/{i}",
+            )
+            for i, f in enumerate(files)
             if f.filename not in failed
         ]
         return QueuedBatch(batch_id, tuple(failures))
+
+    async def cancel(self, username: str, transfer_id: str) -> None:
+        self.cancelled.append((username, transfer_id))
+        for batch_id, transfers in self.transfers.items():
+            self.transfers[batch_id] = [
+                replace(t, phase=TransferPhase.CANCELLED, average_speed=0.0)
+                if t.transfer_id == transfer_id and not t.is_completed
+                else t
+                for t in transfers
+            ]
 
     async def batch_status(self, batch_id: str) -> list[TransferStatus] | None:
         for at, scheduled in list(self._scheduled):

@@ -650,6 +650,7 @@ async def test_tools_publish_output_schemas_and_annotations(tmp_path: Path):
         "check_setup",
         "list_pending",
         "manage_pending",
+        "manage_download",
     }
     assert all(t.output_schema for t in tools.values())
     assert all(t.annotations is not None for t in tools.values())
@@ -657,6 +658,7 @@ async def test_tools_publish_output_schemas_and_annotations(tmp_path: Path):
     assert tools["request_release"].annotations.read_only_hint is False  # type: ignore[union-attr]
     assert tools["list_pending"].annotations.read_only_hint is True  # type: ignore[union-attr]
     assert tools["manage_pending"].annotations.destructive_hint is True  # type: ignore[union-attr]
+    assert tools["manage_download"].annotations.destructive_hint is True  # type: ignore[union-attr]
 
 
 async def test_a_per_item_error_never_echoes_the_secret(tmp_path: Path):
@@ -877,3 +879,81 @@ async def test_a_thin_genre_retry_once_voted_reports_the_retagged_files(tmp_path
     assert result["status"] == "retagged"
     assert result["genres"] == ["art rock"]
     assert result["library_paths"] == report["library_paths"]
+
+
+def share_ok_computer(fakes: Fakes, *users: str) -> None:
+    for i, user in enumerate(users):
+        fakes.slskd.share(
+            user,
+            folder_of(*TRACKS, folder=f"@@{user}\\Radiohead\\OK Computer (1997)"),
+            queue=i,
+        )
+
+
+async def test_a_failed_download_offers_a_fallback_shortlist_to_choose_from(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    share_ok_computer(fakes, "first", "second")
+
+    async with Client(build_server(fakes.app())) as client:
+        requested = await call(client, "request_release", {"items": [{"mbid": US}]})
+        first = requested["results"][0]["choices"][0]["choice_id"]
+        await call(client, "choose", {"choice_id": first})
+        [batch] = fakes.slskd.queued
+        fakes.slskd.complete(batch)
+        fakes.slskd.fail(batch, "02 - Paranoid Android.flac", TransferPhase.REJECTED, "Banned")
+
+        [report] = (await call(client, "check_downloads"))["downloads"]
+
+        assert report["state"] == "awaiting_fallback"
+        assert report["actions"] == ["cancel"]
+        fallback = report["fallback"]
+        assert fallback["kind"] == "fallback"
+        [choice] = fallback["choices"]
+        assert choice["uploader"]["username"] == "second"
+        chosen = await call(client, "choose", {"choice_id": choice["choice_id"]})
+        assert chosen["result"]["status"] == "queued"
+
+
+async def test_a_stalled_download_says_which_threshold_and_what_can_be_done(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    share_ok_computer(fakes, "first")
+
+    async with Client(build_server(fakes.app())) as client:
+        await call(client, "request_release", {"items": [{"mbid": US}], "auto_download": True})
+        fakes.clock.advance(7 * 3600)
+
+        [report] = (await call(client, "check_downloads"))["downloads"]
+
+    assert report["state"] == "stalled"
+    assert report["stall"] == {"threshold": "queue_stall_after", "seconds": 7 * 3600}
+    assert report["actions"] == ["wait", "cancel", "switch"]
+
+
+async def test_manage_download_cancels_or_switches(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    share_ok_computer(fakes, "first", "second")
+
+    async with Client(build_server(fakes.app())) as client:
+        requested = await call(
+            client, "request_release", {"items": [{"mbid": US}], "auto_download": True}
+        )
+        download_id = requested["results"][0]["download"]["download_id"]
+
+        switched = await call(
+            client, "manage_download", {"download_id": download_id, "action": "switch"}
+        )
+        cancelled = await call(
+            client, "manage_download", {"download_id": download_id, "action": "cancel"}
+        )
+        unknown = await client.call_tool(
+            "manage_download", {"download_id": download_id, "action": "cancel"}
+        )
+
+    assert switched["result"]["status"] == "needs_choice"
+    assert switched["result"]["kind"] == "fallback"
+    assert [c["uploader"]["username"] for c in switched["result"]["choices"]] == ["second"]
+    assert cancelled["result"]["status"] == "cancelled"
+    assert cancelled["result"]["download_id"] == download_id
+    assert unknown.is_error
+    assert isinstance(unknown.structured_content, dict)
+    assert unknown.structured_content["error"]["kind"] == "not_found"

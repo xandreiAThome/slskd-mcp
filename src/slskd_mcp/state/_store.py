@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from pydantic import TypeAdapter
-from sqlalchemy import Engine, and_, create_engine, delete, func, or_, select
+from sqlalchemy import Engine, and_, create_engine, delete, func, or_, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -96,6 +97,16 @@ class Store:
         with Session(self._engine) as session:
             return set(session.scalars(select(DownloadRow.staging_subfolder)))
 
+    def record_progress(self, download_id: str, progress_bytes: int, at: datetime) -> None:
+        """Bytes were seen moving in the Download's latest batch: what a stall is measured
+        from. Touches nothing else, so it can't undo a retry made meanwhile."""
+        with Session(self._engine) as session, session.begin():
+            session.execute(
+                update(DownloadRow)
+                .where(DownloadRow.id == download_id)
+                .values(progress_bytes=progress_bytes, progress_at=at)
+            )
+
     def delete_download(self, download_id: str) -> None:
         with Session(self._engine) as session, session.begin():
             session.execute(delete(DownloadRow).where(DownloadRow.id == download_id))
@@ -178,7 +189,7 @@ class Store:
     # --- Unavailables --------------------------------------------------------------
 
     def save_unavailable(self, u: Unavailable) -> Unavailable:
-        """Save `u`, or count another attempt on the saved Unavailable of the same Release and
+        """Save `u`, or add its `attempts` to the saved Unavailable of the same Release and
         Track, keeping its ID and when it was first seen. Returns it as saved."""
         with Session(self._engine) as session, session.begin():
             existing = session.scalars(
@@ -192,7 +203,7 @@ class Store:
                     u,
                     id=existing.id,
                     first_seen=existing.first_seen,
-                    attempts=existing.attempts + 1,
+                    attempts=existing.attempts + u.attempts,
                 )
                 session.delete(existing)
                 session.flush()
@@ -280,6 +291,11 @@ def _to_row(d: Download) -> DownloadRow:
         track=_json(_track.dump_python(d.track, mode="json")) if d.track else None,
         missing_flag_id=d.missing_flag_id,
         filing_attempts=d.filing_attempts,
+        attempts=d.attempts,
+        excluded_uploaders=list(d.excluded_uploaders),
+        awaiting_fallback=d.awaiting_fallback,
+        progress_bytes=d.progress_bytes,
+        progress_at=d.progress_at,
     )
 
 
@@ -299,6 +315,11 @@ def _from_row(row: DownloadRow) -> Download:
         track=_track.validate_python(row.track) if row.track is not None else None,
         missing_flag_id=row.missing_flag_id,
         filing_attempts=row.filing_attempts,
+        attempts=row.attempts,
+        excluded_uploaders=tuple(row.excluded_uploaders),
+        awaiting_fallback=row.awaiting_fallback,
+        progress_bytes=row.progress_bytes,
+        progress_at=row.progress_at,
     )
 
 

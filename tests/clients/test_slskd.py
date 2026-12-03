@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import json
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import unquote
 
@@ -193,6 +194,61 @@ async def test_batch_status_returns_each_transfer():
     assert [t.is_completed for t in transfers] == [True, False, False]
     assert transfers[1].bytes_transferred == 15000000
     assert transfers[1].average_speed == 1200000.0
+
+
+async def test_each_transfer_carries_its_id_and_when_it_started():
+    server = Server(
+        {
+            "GET /api/v0/transfers/downloads/batches/*": [
+                (200, fixture("slskd", "batch-status-in-progress"))
+            ]
+        }
+    )
+
+    transfers = await slskd(server).batch_status(BATCH) or []
+
+    assert [t.transfer_id for t in transfers] == [
+        "00000000-0000-0000-0000-000000000001",
+        "00000000-0000-0000-0000-000000000002",
+        "00000000-0000-0000-0000-000000000003",
+    ]
+    assert transfers[1].started_at == datetime(2026, 12, 1, 12, 1, 5, tzinfo=UTC)
+    assert transfers[2].started_at is None
+    assert [t.has_started for t in transfers] == [True, True, False]
+
+
+async def test_recorded_start_times_are_utc():
+    server = Server(
+        {
+            "GET /api/v0/transfers/downloads/batches/*": [
+                (200, fixture("slskd", "recorded-batch-status-succeeded"))
+            ]
+        }
+    )
+
+    first, *_ = await slskd(server).batch_status(BATCH) or []
+
+    assert first.started_at is not None
+    assert first.started_at.tzinfo is not None
+    assert first.started_at.utcoffset() == timedelta(0)
+
+
+async def test_cancel_sends_delete_for_the_users_transfer():
+    server = Server({"DELETE /api/v0/transfers/downloads/*/*": [(204, None)]})
+
+    await slskd(server).cancel("flac fan", "00000000-0000-0000-0000-000000000002")
+
+    [request] = server.requests
+    assert request.method == "DELETE"
+    assert request.url.raw_path.decode().split("?")[0] == (
+        "/api/v0/transfers/downloads/flac%20fan/00000000-0000-0000-0000-000000000002"
+    )
+
+
+async def test_cancelling_a_transfer_slskd_no_longer_knows_is_quiet():
+    server = Server({})
+
+    await slskd(server).cancel("flacfan", "00000000-0000-0000-0000-000000000009")
 
 
 async def test_errored_transfers_carry_their_reason():
