@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
 import getpass
+import os
+import tempfile
+from collections.abc import Callable
+from pathlib import Path
 from typing import Protocol
 
 
@@ -44,3 +49,25 @@ class ConsoleIO:
 
     def say(self, text: str) -> None:
         print(text)
+
+
+def atomic_write_0600(
+    path: Path,
+    text: str,
+    *,
+    before_replace: Callable[[Path], None] | None = None,
+) -> None:
+    """Atomically write `text` to `path` with mode 0600, running optional validation first."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    temp = Path(name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as out:
+            out.write(text)
+        os.chmod(temp, 0o600)
+        if before_replace is not None:
+            before_replace(temp)
+        os.replace(temp, path)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            temp.unlink()

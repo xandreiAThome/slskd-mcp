@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import contextlib
-import os
 import secrets
-import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -32,7 +30,7 @@ from slskd_mcp.errors import AuthRejected, ConfigError, ServiceUnavailable
 from slskd_mcp.filing import example_paths, suggest_layout
 from slskd_mcp.genres import DEFAULT_TABLE
 from slskd_mcp.setup._clients import ClientRegistrar, default_register_clients
-from slskd_mcp.setup._io import ConsoleIO, SetupIO
+from slskd_mcp.setup._io import ConsoleIO, SetupIO, atomic_write_0600
 
 SLSKD_API_KEY_DOCS = "https://github.com/slskd/slskd/blob/master/docs/config.md#api-keys"
 
@@ -49,11 +47,17 @@ _SAMPLE_RELEASE = Release(
 )
 _SAMPLE_TOP_GENRE = TopLevelGenre("Rock")
 
-QUALITY_PRESETS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("Best available", ("flac-24", "flac", "mp3-320", "mp3-v0")),
-    ("CD-quality lossless first (default)", ("flac", "flac-24", "mp3-320", "mp3-v0")),
-    ("Lossless only", ("flac", "flac-24")),
-    ("Space-saving", ("mp3-320", "mp3-v0", "aac-256")),
+QUALITY_PRESETS: tuple[tuple[str, tuple[QualityTier, ...]], ...] = (
+    (
+        "Best available",
+        (QualityTier.FLAC_24, QualityTier.FLAC, QualityTier.MP3_320, QualityTier.MP3_V0),
+    ),
+    (
+        "CD-quality lossless first (default)",
+        (QualityTier.FLAC, QualityTier.FLAC_24, QualityTier.MP3_320, QualityTier.MP3_V0),
+    ),
+    ("Lossless only", (QualityTier.FLAC, QualityTier.FLAC_24)),
+    ("Space-saving", (QualityTier.MP3_320, QualityTier.MP3_V0, QualityTier.AAC_256)),
 )
 
 
@@ -88,7 +92,7 @@ class _Draft:
     subsonic_token: str = ""
     layout: Layout = Layout.GENRE_ARTIST_ALBUM_YEAR
     layout_custom_format: str = ""
-    quality: tuple[str, ...] = QUALITY_PRESETS[1][1]
+    quality: tuple[QualityTier, ...] = QUALITY_PRESETS[1][1]
     auto_download: bool = False
     discogs_token: str = ""
     musicbrainz_contact: str = ""
@@ -117,7 +121,7 @@ def _draft_from_config(cfg: Config) -> _Draft:
         subsonic_token=cfg.opensubsonic.token or "",
         layout=cfg.layout,
         layout_custom_format=cfg.layout_custom.format if cfg.layout_custom else "",
-        quality=tuple(q.value for q in cfg.download.quality),
+        quality=cfg.download.quality,
         auto_download=cfg.auto_download,
         discogs_token=cfg.discogs.token or "",
         musicbrainz_contact=cfg.musicbrainz.contact or "",
@@ -167,8 +171,8 @@ async def run_setup(
     # 2. Downloads path (pre-filled from slskd if it exists on this host) + probe
     await _step_downloads(active_io, draft, slskd)
 
-    # 3. staging_subdir
-    _step_staging_subdir(active_io, draft)
+    # 3. staging_subdir (re-probe if changed)
+    await _step_staging_subdir(active_io, draft, slskd)
 
     # 4. Library path (overlap rule enforced)
     _step_library(active_io, draft)
@@ -275,12 +279,22 @@ async def _probe_downloads(downloads: Path, staging_subdir: str, slskd: SlskdSet
             probe_file.unlink()
 
 
-def _step_staging_subdir(io: SetupIO, draft: _Draft) -> None:
+async def _step_staging_subdir(io: SetupIO, draft: _Draft, slskd: SlskdSetupPort) -> None:
+    assert draft.downloads is not None
+    probed_subdir = draft.staging_subdir
     while True:
         raw = io.ask("Staging subdirectory (inside downloads)", default=draft.staging_subdir)
         if not raw or Path(raw).is_absolute() or ".." in Path(raw).parts:
             io.say("staging_subdir must be a relative subfolder name without '..'.")
             continue
+        if raw != probed_subdir:
+            if not await _probe_downloads(draft.downloads, raw, slskd):
+                io.say(
+                    f"Probe failed: slskd did not see a test file in {draft.downloads / raw}. "
+                    "Choose a subdirectory inside slskd's downloads directory."
+                )
+                continue
+            io.say(f"Staging subdirectory: ok ({draft.downloads / raw})")
         draft.staging_subdir = raw
         return
 
@@ -310,13 +324,24 @@ async def _step_subsonic(
 ) -> None:
     while True:
         url = io.ask("OpenSubsonic URL", default=draft.subsonic_url)
-        user = io.ask("OpenSubsonic username", default=draft.subsonic_user or None)
-        password = io.ask(
-            "OpenSubsonic password",
-            default=draft.subsonic_password or None,
-            secret=True,
+        user = io.ask(
+            "OpenSubsonic username (leave blank to use an API token)",
+            default=draft.subsonic_user,
         )
-        token = draft.subsonic_token if not password else ""
+        if user:
+            password = io.ask(
+                "OpenSubsonic password",
+                default=draft.subsonic_password or None,
+                secret=True,
+            )
+            token = ""
+        else:
+            password = ""
+            token = io.ask(
+                "OpenSubsonic API token",
+                default=draft.subsonic_token or None,
+                secret=True,
+            )
         client = make_subsonic(url, user, password, token)
         try:
             info = await client.server_info()
@@ -385,7 +410,7 @@ def _step_quality(io: SetupIO, draft: _Draft) -> None:
     io.say("Quality presets:")
     default_idx = 2
     for idx, (label, tiers) in enumerate(QUALITY_PRESETS, start=1):
-        io.say(f"  {idx}. {label}: [{', '.join(tiers)}]")
+        io.say(f"  {idx}. {label}: [{', '.join(t.value for t in tiers)}]")
         if tiers == draft.quality:
             default_idx = idx
     while True:
@@ -405,9 +430,12 @@ def _print_summary(io: SetupIO, draft: _Draft, config_path: Path) -> None:
     io.say(f"  slskd:        {draft.slskd_url}")
     io.say(f"  Downloads:    {draft.downloads} (staging: {draft.staging_subdir})")
     io.say(f"  Library:      {draft.library}")
-    io.say(f"  OpenSubsonic: {draft.subsonic_url} (user: {draft.subsonic_user})")
+    if draft.subsonic_token and not draft.subsonic_password:
+        io.say(f"  OpenSubsonic: {draft.subsonic_url} (token)")
+    else:
+        io.say(f"  OpenSubsonic: {draft.subsonic_url} (user: {draft.subsonic_user})")
     io.say(f"  Layout:       {draft.layout.value}")
-    io.say(f"  Quality:      [{', '.join(draft.quality)}]")
+    io.say(f"  Quality:      [{', '.join(t.value for t in draft.quality)}]")
 
 
 def _step_advanced(io: SetupIO, draft: _Draft) -> None:
@@ -419,6 +447,8 @@ def _step_advanced(io: SetupIO, draft: _Draft) -> None:
     if raw_genre and "=" in raw_genre:
         sub, _, top = raw_genre.partition("=")
         if sub.strip() and top.strip():
+            if not draft.genres_extra:
+                draft.genres_extra = {k: list(v) for k, v in DEFAULT_TABLE.items()}
             subs = draft.genres_extra.setdefault(top.strip(), [])
             if sub.strip() not in subs:
                 subs.append(sub.strip())
@@ -488,22 +518,33 @@ def _write_config(
 
     sub_sec = _ensure_table(doc, "opensubsonic")
     sub_sec["url"] = draft.subsonic_url
-    sub_sec["user"] = draft.subsonic_user
+    use_token = bool(draft.subsonic_token and not draft.subsonic_password)
     if draft.secrets_via_env:
-        sub_sec["password"] = ""
-        if "token" in sub_sec:
+        if use_token:
+            for key in ("user", "password"):
+                if key in sub_sec:
+                    del sub_sec[key]
             sub_sec["token"] = ""
-    elif draft.subsonic_token and not draft.subsonic_password:
+        else:
+            sub_sec["user"] = draft.subsonic_user
+            sub_sec["password"] = ""
+            if "token" in sub_sec:
+                del sub_sec["token"]
+    elif use_token:
+        for key in ("user", "password"):
+            if key in sub_sec:
+                del sub_sec[key]
         sub_sec["token"] = draft.subsonic_token
     else:
+        sub_sec["user"] = draft.subsonic_user
         sub_sec["password"] = draft.subsonic_password
+        if "token" in sub_sec:
+            del sub_sec["token"]
 
     dl_sec = _ensure_table(doc, "download")
     arr = tomlkit.array()
     for tier in draft.quality:
-        # Validate tier string is a known QualityTier
-        QualityTier(tier)
-        arr.append(tier)  # pyright: ignore[reportUnknownMemberType]
+        arr.append(tier.value)  # pyright: ignore[reportUnknownMemberType]
     dl_sec["quality"] = arr
 
     if draft.layout is Layout.CUSTOM and draft.layout_custom_format:
@@ -524,18 +565,14 @@ def _write_config(
             g_sec[k] = v
 
     text = tomlkit.dumps(doc)  # pyright: ignore[reportUnknownMemberType]
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
-    temp = Path(name)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as out:
-            out.write(text)
-        os.chmod(temp, 0o600)
-        if not draft.secrets_via_env:
-            loaded = load(temp)
-            if isinstance(loaded, ConfigError):
-                raise ConfigError(loaded.problem, file=str(path), key=loaded.key)
-        os.replace(temp, path)
-    finally:
-        with contextlib.suppress(FileNotFoundError):
-            temp.unlink()
+
+    def _validate(temp: Path) -> None:
+        loaded = load(temp)
+        if isinstance(loaded, ConfigError):
+            raise ConfigError(loaded.problem, file=str(path), key=loaded.key)
+
+    atomic_write_0600(
+        path,
+        text,
+        before_replace=None if draft.secrets_via_env else _validate,
+    )

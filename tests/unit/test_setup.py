@@ -14,39 +14,9 @@ from slskd_mcp.domain import Layout, QualityTier
 from slskd_mcp.errors import AuthRejected
 from slskd_mcp.setup import run_setup, write_template
 from tests.fakes.clock import FakeClock
+from tests.fakes.setup import FakeSetupIO
 from tests.fakes.slskd import FakeSlskd
 from tests.fakes.subsonic import FakeSubsonic
-
-
-class FakeSetupIO:
-    """Scripted answers and captured output for `run_setup` tests."""
-
-    def __init__(self, answers: list[str], confirms: list[bool] | None = None) -> None:
-        self._answers = list(answers)
-        self._confirms = list(confirms or [])
-        self.prompts: list[str] = []
-        self.lines: list[str] = []
-
-    def ask(self, prompt: str, *, default: str | None = None, secret: bool = False) -> str:
-        del secret
-        self.prompts.append(prompt)
-        if not self._answers:
-            if default is not None:
-                return default
-            raise AssertionError(f"No scripted answer left for prompt: {prompt!r}")
-        raw = self._answers.pop(0)
-        if raw == "" and default is not None:
-            return default
-        return raw
-
-    def confirm(self, prompt: str, *, default: bool = False) -> bool:
-        self.prompts.append(prompt)
-        if not self._confirms:
-            return default
-        return self._confirms.pop(0)
-
-    def say(self, text: str) -> None:
-        self.lines.append(text)
 
 
 def _noop_registrar(*, config_path: Path, is_default_config: bool, io: object) -> None:
@@ -345,7 +315,100 @@ async def test_advanced_steps_and_secrets_via_env(tmp_path: Path) -> None:
     assert "discogs-tok" not in raw
     assert "auto_download = true" in raw
     assert 'contact = "me@example.com"' in raw
-    assert 'Rock = ["shoegaze"]' in raw
+    assert '"shoegaze"' in raw
+    assert '"indie rock"' in raw
+    assert "Jazz =" in raw
+
+
+@pytest.mark.anyio
+async def test_subsonic_token_auth_writes_token_and_clears_user_password(tmp_path: Path) -> None:
+    downloads = tmp_path / "downloads"
+    downloads.mkdir()
+    library = tmp_path / "library"
+    library.mkdir()
+    config_path = tmp_path / "config.toml"
+
+    fake_slskd = FakeSlskd(downloads, FakeClock())
+    seen_creds: list[tuple[str, str, str, str]] = []
+
+    def subsonic_factory(url: str, user: str, pw: str, tok: str) -> FakeSubsonic:
+        seen_creds.append((url, user, pw, tok))
+        return FakeSubsonic()
+
+    io = FakeSetupIO(
+        answers=[
+            "http://localhost:5030",
+            "slskd-secret",
+            "",
+            "",
+            str(library),
+            "http://localhost:4533",
+            "",  # blank username -> use API token
+            "my-api-token",  # OpenSubsonic API token
+            "1",
+            "2",
+        ],
+        confirms=[False],
+    )
+
+    code = await run_setup(
+        config_path,
+        io=io,
+        slskd_factory=lambda url, key: fake_slskd,
+        subsonic_factory=subsonic_factory,
+        register_clients=_noop_registrar,
+    )
+
+    assert code == 0
+    assert seen_creds == [("http://localhost:4533", "", "", "my-api-token")]
+    loaded = load(config_path)
+    assert not isinstance(loaded, Exception)
+    assert loaded.opensubsonic.token == "my-api-token"
+    assert loaded.opensubsonic.user == ""
+    assert loaded.opensubsonic.password == ""
+    raw = config_path.read_text(encoding="utf-8")
+    assert "password" not in raw
+
+
+@pytest.mark.anyio
+async def test_changing_staging_subdir_reprobes_new_folder(tmp_path: Path) -> None:
+    downloads = tmp_path / "downloads"
+    downloads.mkdir()
+    library = tmp_path / "library"
+    library.mkdir()
+    config_path = tmp_path / "config.toml"
+
+    fake_slskd = FakeSlskd(downloads, FakeClock())
+    fake_subsonic = FakeSubsonic()
+
+    io = FakeSetupIO(
+        answers=[
+            "http://localhost:5030",
+            "slskd-secret",
+            "",  # downloads path (probed with default slskd-mcp)
+            "custom-staging",  # changed staging_subdir -> must re-probe
+            str(library),
+            "http://localhost:4533",
+            "alice",
+            "sub-secret",
+            "1",
+            "2",
+        ],
+        confirms=[False],
+    )
+
+    code = await run_setup(
+        config_path,
+        io=io,
+        slskd_factory=lambda url, key: fake_slskd,
+        subsonic_factory=lambda url, user, pw, tok: fake_subsonic,
+        register_clients=_noop_registrar,
+    )
+
+    assert code == 0
+    probed_subdirs = [subdir for subdir, _ in fake_slskd.probed]
+    assert "slskd-mcp" in probed_subdirs
+    assert "custom-staging" in probed_subdirs
 
 
 def test_bare_cli_on_tty_prints_setup_hint(

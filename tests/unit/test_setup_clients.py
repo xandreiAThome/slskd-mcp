@@ -7,28 +7,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from slskd_mcp.setup import CommandResult, default_register_clients
-
-
-class FakeIO:
-    """Minimal SetupIO fake for client registration tests."""
-
-    def __init__(self, confirms: list[bool] | None = None) -> None:
-        self._confirms = list(confirms) if confirms is not None else []
-        self.prompts: list[str] = []
-        self.lines: list[str] = []
-
-    def ask(self, prompt: str, *, default: str | None = None, secret: bool = False) -> str:
-        del prompt, secret
-        return default or ""
-
-    def confirm(self, prompt: str, *, default: bool = False) -> bool:
-        self.prompts.append(prompt)
-        if self._confirms:
-            return self._confirms.pop(0)
-        return default
-
-    def say(self, text: str) -> None:
-        self.lines.append(text)
+from tests.fakes.setup import FakeSetupIO
 
 
 def test_claude_code_cli_registration_and_command_mirroring(tmp_path: Path) -> None:
@@ -48,7 +27,7 @@ def test_claude_code_cli_registration_and_command_mirroring(tmp_path: Path) -> N
         ran.append(list(cmd))
         return CommandResult(returncode=0)
 
-    io = FakeIO(confirms=[True])
+    io = FakeSetupIO(confirms=[True])
     default_register_clients(
         config_path=config_path,
         is_default_config=False,
@@ -91,7 +70,7 @@ def test_uvx_launch_mirrors_uvx_and_omits_default_config(tmp_path: Path) -> None
         ran.append(list(cmd))
         return CommandResult(returncode=0)
 
-    io = FakeIO(confirms=[True])
+    io = FakeSetupIO(confirms=[True])
     default_register_clients(
         config_path=home / ".config/slskd-mcp/config.toml",
         is_default_config=True,
@@ -124,7 +103,7 @@ def test_all_cli_clients_vscode_codex_gemini(tmp_path: Path) -> None:
         ran.append(list(cmd))
         return CommandResult(returncode=0)
 
-    io = FakeIO(confirms=[True, True, True])
+    io = FakeSetupIO(confirms=[True, True, True])
     default_register_clients(
         config_path=home / "config.toml",
         is_default_config=True,
@@ -163,7 +142,7 @@ def test_declining_confirmation_makes_no_changes(tmp_path: Path) -> None:
     cursor_cfg.write_text(original, encoding="utf-8")
     ran: list[list[str]] = []
 
-    io = FakeIO(confirms=[False, False])
+    io = FakeSetupIO(confirms=[False, False])
     default_register_clients(
         config_path=home / "config.toml",
         is_default_config=True,
@@ -197,7 +176,7 @@ def test_claude_desktop_cursor_windsurf_merge_backup_and_idempotency(tmp_path: P
     windsurf_cfg.write_text('{"mcpServers": {}}\n', encoding="utf-8")
 
     # First registration
-    io = FakeIO(confirms=[True, True, True])
+    io = FakeSetupIO(confirms=[True, True, True])
     default_register_clients(
         config_path=home / "config.toml",
         is_default_config=True,
@@ -225,7 +204,7 @@ def test_claude_desktop_cursor_windsurf_merge_backup_and_idempotency(tmp_path: P
 
     # Registering a second time with a different --config updates in place without duplicating
     custom_cfg = tmp_path / "alt.toml"
-    io2 = FakeIO(confirms=[True, True, True])
+    io2 = FakeSetupIO(confirms=[True, True, True])
     default_register_clients(
         config_path=custom_cfg,
         is_default_config=False,
@@ -266,7 +245,7 @@ def test_opencode_jsonc_preserves_comments_and_updates_in_place(tmp_path: Path) 
     )
     oc_cfg.write_text(original, encoding="utf-8")
 
-    io = FakeIO(confirms=[True])
+    io = FakeSetupIO(confirms=[True])
     default_register_clients(
         config_path=home / "config.toml",
         is_default_config=True,
@@ -288,7 +267,7 @@ def test_opencode_jsonc_preserves_comments_and_updates_in_place(tmp_path: Path) 
 
     # Second run updates in place and keeps comments
     custom_cfg = tmp_path / "custom.toml"
-    io2 = FakeIO(confirms=[True])
+    io2 = FakeSetupIO(confirms=[True])
     default_register_clients(
         config_path=custom_cfg,
         is_default_config=False,
@@ -316,7 +295,7 @@ def test_vscode_cli_failure_falls_back_to_jsonc_merge(tmp_path: Path) -> None:
         encoding="utf-8",
     )
 
-    io = FakeIO(confirms=[True])
+    io = FakeSetupIO(confirms=[True, True])
     default_register_clients(
         config_path=home / "config.toml",
         is_default_config=True,
@@ -334,6 +313,32 @@ def test_vscode_cli_failure_falls_back_to_jsonc_merge(tmp_path: Path) -> None:
     assert '"slskd-mcp"' in merged
     assert '"type": "stdio"' in merged
     assert Path(f"{vscode_cfg}.bak").exists()
+    assert len(io.prompts) == 2
+
+
+def test_cli_fallback_declined_does_not_write_file(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    vscode_cfg = home / "Library" / "Application Support" / "Code" / "User" / "mcp.json"
+    vscode_cfg.parent.mkdir(parents=True)
+    original = '{\n  // VS Code MCP servers\n  "servers": {}\n}\n'
+    vscode_cfg.write_text(original, encoding="utf-8")
+
+    io = FakeSetupIO(confirms=[True, False])
+    default_register_clients(
+        config_path=home / "config.toml",
+        is_default_config=True,
+        io=io,
+        home=home,
+        platform="darwin",
+        which=lambda name: "/usr/local/bin/code" if name == "code" else None,
+        run_cmd=lambda _: CommandResult(returncode=1, stderr="code failed"),
+        argv0="/opt/bin/slskd-mcp",
+        executable="/usr/bin/python3",
+    )
+
+    assert vscode_cfg.read_text(encoding="utf-8") == original
+    assert not Path(f"{vscode_cfg}.bak").exists()
+    assert len(io.prompts) == 2
 
 
 def test_malformed_jsonc_prints_snippet_without_corrupting_file(tmp_path: Path) -> None:
@@ -343,7 +348,7 @@ def test_malformed_jsonc_prints_snippet_without_corrupting_file(tmp_path: Path) 
     broken = "{ not valid json !!!"
     cursor_cfg.write_text(broken, encoding="utf-8")
 
-    io = FakeIO(confirms=[True])
+    io = FakeSetupIO(confirms=[True])
     default_register_clients(
         config_path=home / "config.toml",
         is_default_config=True,
@@ -366,7 +371,7 @@ def test_codex_without_cli_prints_toml_snippet(tmp_path: Path) -> None:
     home = tmp_path / "home"
     (home / ".codex").mkdir(parents=True)
 
-    io = FakeIO()
+    io = FakeSetupIO()
     default_register_clients(
         config_path=home / "config.toml",
         is_default_config=True,
@@ -386,7 +391,7 @@ def test_codex_without_cli_prints_toml_snippet(tmp_path: Path) -> None:
 def test_no_clients_detected_says_so(tmp_path: Path) -> None:
     home = tmp_path / "empty-home"
     home.mkdir()
-    io = FakeIO()
+    io = FakeSetupIO()
 
     default_register_clients(
         config_path=home / "config.toml",

@@ -39,6 +39,14 @@ class ClientRegistrar(Protocol):
 
 
 @dataclass(frozen=True)
+class _LaunchCommand:
+    """Resolved command and arguments for launching `slskd-mcp`."""
+
+    command: str
+    args: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class _ClientSpec:
     name: str
     cli_binary: str | None
@@ -77,7 +85,7 @@ def _launch_command(
     which: Callable[[str], str | None],
     argv0: str,
     executable: str,
-) -> tuple[str, list[str]]:
+) -> _LaunchCommand:
     """Mirror how `slskd-mcp setup` was launched, adding `--config` only when non-default."""
     if _is_uvx_env(argv0, executable):
         command = "uvx"
@@ -94,7 +102,7 @@ def _launch_command(
 
     if not is_default_config:
         args.extend(["--config", str(config_path)])
-    return command, args
+    return _LaunchCommand(command=command, args=tuple(args))
 
 
 def _client_specs(home: Path, platform: str, appdata: Path | None) -> list[_ClientSpec]:
@@ -203,21 +211,30 @@ def _is_detected(spec: _ClientSpec, which: Callable[[str], str | None]) -> bool:
 
 def _cli_commands(
     spec: _ClientSpec,
-    command: str,
-    args: list[str],
+    launch: _LaunchCommand,
 ) -> tuple[list[str] | None, list[str]]:
     """Return `(remove_cmd, add_cmd)` for CLI-capable clients."""
     if spec.cli_binary == "claude":
         return (
             ["claude", "mcp", "remove", "--scope", "user", SERVER_NAME],
-            ["claude", "mcp", "add", "--scope", "user", SERVER_NAME, "--", command, *args],
+            [
+                "claude",
+                "mcp",
+                "add",
+                "--scope",
+                "user",
+                SERVER_NAME,
+                "--",
+                launch.command,
+                *launch.args,
+            ],
         )
     if spec.cli_binary == "code":
         payload = {
             "name": SERVER_NAME,
             "type": "stdio",
-            "command": command,
-            "args": args,
+            "command": launch.command,
+            "args": list(launch.args),
         }
         return (
             None,
@@ -226,33 +243,43 @@ def _cli_commands(
     if spec.cli_binary == "codex":
         return (
             ["codex", "mcp", "remove", SERVER_NAME],
-            ["codex", "mcp", "add", SERVER_NAME, "--", command, *args],
+            ["codex", "mcp", "add", SERVER_NAME, "--", launch.command, *launch.args],
         )
     if spec.cli_binary == "gemini":
         return (
             ["gemini", "mcp", "remove", "--scope", "user", SERVER_NAME],
-            ["gemini", "mcp", "add", "--scope", "user", SERVER_NAME, "--", command, *args],
+            [
+                "gemini",
+                "mcp",
+                "add",
+                "--scope",
+                "user",
+                SERVER_NAME,
+                "--",
+                launch.command,
+                *launch.args,
+            ],
         )
     raise ValueError(f"Unsupported CLI client: {spec.name}")
 
 
-def _entry_dict(spec: _ClientSpec, command: str, args: list[str]) -> dict[str, object]:
+def _entry_dict(spec: _ClientSpec, launch: _LaunchCommand) -> dict[str, object]:
     if spec.entry_style == "vscode":
-        return {"type": "stdio", "command": command, "args": args}
+        return {"type": "stdio", "command": launch.command, "args": list(launch.args)}
     if spec.entry_style == "opencode":
-        return {"type": "local", "command": [command, *args]}
-    return {"command": command, "args": args}
+        return {"type": "local", "command": [launch.command, *launch.args]}
+    return {"command": launch.command, "args": list(launch.args)}
 
 
-def _snippet_text(spec: _ClientSpec, command: str, args: list[str]) -> str:
+def _snippet_text(spec: _ClientSpec, launch: _LaunchCommand) -> str:
     if spec.format_kind == "toml":
-        args_toml = ", ".join(json.dumps(a) for a in args)
+        args_toml = ", ".join(json.dumps(a) for a in launch.args)
         return (
             f"[{spec.section_key}.{SERVER_NAME}]\n"
-            f"command = {json.dumps(command)}\n"
+            f"command = {json.dumps(launch.command)}\n"
             f"args = [{args_toml}]"
         )
-    payload = {spec.section_key: {SERVER_NAME: _entry_dict(spec, command, args)}}
+    payload = {spec.section_key: {SERVER_NAME: _entry_dict(spec, launch)}}
     return json.dumps(payload, indent=2)
 
 
@@ -494,12 +521,11 @@ def _merge_jsonc(
 
 def _write_jsonc_config(
     spec: _ClientSpec,
-    command: str,
-    args: list[str],
+    launch: _LaunchCommand,
 ) -> None:
     path = spec.config_path
     existing = path.read_text(encoding="utf-8") if path.exists() else ""
-    merged = _merge_jsonc(existing, spec.section_key, SERVER_NAME, _entry_dict(spec, command, args))
+    merged = _merge_jsonc(existing, spec.section_key, SERVER_NAME, _entry_dict(spec, launch))
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
         backup = Path(f"{path}.bak")
@@ -510,8 +536,7 @@ def _write_jsonc_config(
 def _register_one(
     spec: _ClientSpec,
     *,
-    command: str,
-    args: list[str],
+    launch: _LaunchCommand,
     io: SetupIO,
     which: Callable[[str], str | None],
     run_cmd: Callable[[Sequence[str]], CommandResult],
@@ -519,7 +544,7 @@ def _register_one(
     use_cli = spec.cli_binary is not None and which(spec.cli_binary) is not None
 
     if use_cli:
-        remove_cmd, add_cmd = _cli_commands(spec, command, args)
+        remove_cmd, add_cmd = _cli_commands(spec, launch)
         io.say(f"\n{spec.name}: will run:")
         io.say(f"  {shlex.join(add_cmd)}")
         if not io.confirm(f"Register {SERVER_NAME} in {spec.name}?", default=True):
@@ -532,29 +557,29 @@ def _register_one(
             return
         io.say(f"{spec.name} CLI failed (exit {result.returncode}); falling back.")
 
-    else:
-        snippet = _snippet_text(spec, command, args)
-        if spec.format_kind in ("json", "jsonc"):
-            io.say(f"\n{spec.name}: will update {spec.config_path} with:")
-            io.say(snippet)
-            if not io.confirm(f"Register {SERVER_NAME} in {spec.name}?", default=True):
-                return
-        else:
-            io.say(f"\n{spec.name}: add this to {spec.config_path}:")
-            io.say(snippet)
-            return
+    snippet = _snippet_text(spec, launch)
+    if spec.format_kind not in ("json", "jsonc"):
+        io.say(f"\n{spec.name}: add this to {spec.config_path}:")
+        io.say(snippet)
+        return
 
-    if spec.format_kind in ("json", "jsonc"):
-        try:
-            _write_jsonc_config(spec, command, args)
-        except (OSError, ValueError, json.JSONDecodeError) as exc:
-            io.say(f"Could not merge into {spec.config_path} ({exc}). Add this snippet manually:")
-            io.say(_snippet_text(spec, command, args))
-            return
-        io.say(f"Updated {spec.config_path}.")
-    else:
-        io.say(f"Add this snippet manually to {spec.config_path}:")
-        io.say(_snippet_text(spec, command, args))
+    io.say(f"\n{spec.name}: will update {spec.config_path} with:")
+    io.say(snippet)
+    prompt = (
+        f"Update {spec.config_path} instead?"
+        if use_cli
+        else f"Register {SERVER_NAME} in {spec.name}?"
+    )
+    if not io.confirm(prompt, default=True):
+        return
+
+    try:
+        _write_jsonc_config(spec, launch)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        io.say(f"Could not merge into {spec.config_path} ({exc}). Add this snippet manually:")
+        io.say(snippet)
+        return
+    io.say(f"Updated {spec.config_path}.")
 
 
 def default_register_clients(
@@ -583,7 +608,7 @@ def default_register_clients(
     resolved_argv0 = argv0 if argv0 is not None else (sys.argv[0] if sys.argv else SERVER_NAME)
     resolved_executable = executable if executable is not None else sys.executable
 
-    command, args = _launch_command(
+    launch = _launch_command(
         config_path=config_path,
         is_default_config=is_default_config,
         which=resolved_which,
@@ -600,8 +625,7 @@ def default_register_clients(
     for spec in detected:
         _register_one(
             spec,
-            command=command,
-            args=args,
+            launch=launch,
             io=io,
             which=resolved_which,
             run_cmd=resolved_run,
