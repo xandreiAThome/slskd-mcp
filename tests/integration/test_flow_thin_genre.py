@@ -227,3 +227,15 @@ async def test_retry_before_filing_updates_the_genres_the_download_files_with(tm
     assert saved is not None
     assert (saved.top_genre, saved.genres) == (queued.download.top_genre, ("idm",))
     assert w.services.store.flags() == []
+
+
+async def test_a_later_queue_that_finds_enough_votes_clears_the_flag_and_retags(tmp_path: Path):
+    w = world(tmp_path)
+    flag = await filed_thin(w)
+    thin(w, JP, ("art rock", 5))
+
+    queued = await queue(w, JP)
+
+    assert queued.thin_genre is None
+    assert w.services.store.flags() == []
+    assert w.filer.retags == [(tuple(Path(p) for p in flag.library_paths), ("art rock",))]

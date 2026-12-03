@@ -650,6 +650,11 @@ class Flow:
             s.store.clear_unavailables(release.release_group_id, track)
         if thin is not None:
             thin = _raise_thin_genre(s, release, thin)
+        elif genre is not None and not _is_thin(s, release):
+            try:
+                await _no_longer_thin(s, release.release_group_id, genre.genres)
+            except FilingFailed:
+                pass  # the Flag stays; retrying it rewrites the tags
         return Queued(download, genre_suggested, thin)
 
     def _staging_subfolder(self, s: Services, release: Release) -> str:
@@ -1099,17 +1104,10 @@ class Flow:
         release = await s.musicbrainz.lookup_release(flag.release.id)
         if release is None:
             return NotFoundItem(flag.subject, "MusicBrainz no longer has this Release")
-        sources = GenreSources(release.release_group_genres, release.genres)
-        if sources.musicbrainz_thin(s.config.musicbrainz.thin_genre_votes):
+        if _is_thin(s, release):
             return StillThin(release, ThinGenre(flag.subject, flag.genres, flag.id))
-        genres = _decide_from(s, sources).genres
-        paths = tuple(Path(p) for p in flag.library_paths)
-        if paths:
-            await s.filer.retag_genre(paths, genres)
-        for d in s.store.downloads():
-            if d.release.release_group_id == flag.subject:
-                s.store.save_download(replace(d, genres=genres))
-        s.store.delete_flag(flag.id)
+        genres = _decide_from(s, GenreSources.of(release)).genres
+        paths = await _no_longer_thin(s, flag.subject, genres)
         return Retagged(release, genres, paths)
 
     async def _resolve_request(
@@ -1245,6 +1243,29 @@ async def _decide_genre(s: Services, release: Release, suggested: tuple[str, ...
         artist = await s.musicbrainz.artist_genres(release.credit.artist_ids[0])
         sources = replace(sources, artist=artist)
     return _decide_from(s, sources)
+
+
+def _is_thin(s: Services, release: Release) -> bool:
+    """No MusicBrainz genre of `release` or its Release group has enough votes."""
+    return GenreSources.of(release).musicbrainz_thin(s.config.musicbrainz.thin_genre_votes)
+
+
+async def _no_longer_thin(
+    s: Services, release_group_id: str, genres: tuple[str, ...]
+) -> tuple[Path, ...]:
+    """The Release group has enough votes now: its thin-genre Flag, if any, clears, and only
+    the `genre` tag of its filed files is rewritten (a Download not yet filed is filed with
+    `genres`). Returns the files retagged."""
+    flag = s.store.thin_genre_flag(release_group_id)
+    if flag is None:
+        return ()
+    paths = tuple(Path(p) for p in flag.library_paths)
+    if paths:
+        await s.filer.retag_genre(paths, genres)
+    for d in s.store.downloads_of(release_group_id):
+        s.store.save_download(replace(d, genres=genres))
+    s.store.delete_flag(flag.id)
+    return paths
 
 
 def _thin_genre(s: Services, release: Release, genre: Decided) -> ThinGenre | None:

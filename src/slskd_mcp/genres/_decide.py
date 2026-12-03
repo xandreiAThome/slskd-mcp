@@ -6,7 +6,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
 
-from slskd_mcp.domain import Genre
+from slskd_mcp.domain import Genre, Release
 from slskd_mcp.genres._mapping import GenreMapping, normalise
 
 TAG_GENRES = 3
@@ -27,6 +27,11 @@ class GenreSources:
     """The artist's MusicBrainz genres; only needed when the Release's are thin."""
     suggested: tuple[str, ...] = ()
     """The model's suggested specific genres."""
+
+    @classmethod
+    def of(cls, release: Release, suggested: tuple[str, ...] = ()) -> GenreSources:
+        """`release`'s own MusicBrainz sources, and the model's suggestion."""
+        return cls(release.release_group_genres, release.genres, suggested=suggested)
 
     @property
     def musicbrainz(self) -> tuple[Genre, ...]:

@@ -86,6 +86,10 @@ class Store:
             rows = session.scalars(select(DownloadRow).order_by(DownloadRow.queued_at))
             return [_from_row(r) for r in rows]
 
+    def downloads_of(self, release_group_id: str) -> list[Download]:
+        """The Downloads being followed of any edition in the Release group."""
+        return [d for d in self.downloads() if d.release.release_group_id == release_group_id]
+
     def staging_subfolders(self) -> set[str]:
         """The Staging subfolder of every Download being followed."""
         with Session(self._engine) as session:
@@ -137,6 +141,16 @@ class Store:
         with Session(self._engine) as session:
             rows = session.scalars(select(FlagRow).order_by(FlagRow.raised_at, FlagRow.id))
             return [_flag(r) for r in rows]
+
+    def thin_genre_flag(self, release_group_id: str) -> Flag | None:
+        """The Release group's thin-genre Flag, shared by its editions."""
+        with Session(self._engine) as session:
+            row = session.scalars(
+                select(FlagRow).where(
+                    FlagRow.subject == release_group_id, FlagRow.kind == "thin-genre"
+                )
+            ).one_or_none()
+            return _flag(row) if row else None
 
     def delete_flag(self, flag_id: str) -> None:
         with Session(self._engine) as session, session.begin():
@@ -225,6 +239,10 @@ class Store:
                     saved_at=override.saved_at,
                 )
             )
+
+    def has_genre_override(self, release_group_id: str) -> bool:
+        with Session(self._engine) as session:
+            return session.get(GenreOverrideRow, release_group_id) is not None
 
     def genre_overrides(self) -> list[GenreOverride]:
         with Session(self._engine) as session:
