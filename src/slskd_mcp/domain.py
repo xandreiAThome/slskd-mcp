@@ -57,6 +57,15 @@ class Track:
 
 
 @dataclass(frozen=True)
+class Genre:
+    """A specific genre (e.g. "art rock") with the votes it has; a source without votes gives
+    each genre 1."""
+
+    name: str
+    count: int = 1
+
+
+@dataclass(frozen=True)
 class Release:
     """One edition of a Release group, with its full tracklist.
 
@@ -89,6 +98,10 @@ class Release:
     """ISO 15924 code of the tracklist's script: `Latn`."""
     language: str | None = None
     """ISO 639-3 code of the tracklist's language: `eng`."""
+    genres: tuple[Genre, ...] = ()
+    """The Release's own MusicBrainz genres, as listed (unsorted)."""
+    release_group_genres: tuple[Genre, ...] = ()
+    """The Release group's MusicBrainz genres, as listed (unsorted)."""
 
     @property
     def track_count(self) -> int:
