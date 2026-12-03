@@ -7,7 +7,7 @@ import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Protocol
+from typing import Literal, Protocol
 
 # --- MusicBrainz ---------------------------------------------------------------
 
@@ -407,6 +407,73 @@ class Download:
     track: Track | None = None
     """Set for a single Track: only its file was queued, and it files into its Release's
     folder."""
+    missing_flag_id: str | None = None
+    """Set for a missing-release override download: `release` is only what was requested, not
+    a MusicBrainz Release, so the folder is held in Staging instead of filed."""
+
+
+# --- Flags and Unavailables ------------------------------------------------------
+
+FlagKind = Literal["missing-release", "weak-match", "thin-genre"]
+BLOCKING_FLAG_KINDS: frozenset[FlagKind] = frozenset({"missing-release", "weak-match"})
+"""Kinds that hold a Release in Staging until resolved; the rest are advisory."""
+
+
+@dataclass(frozen=True)
+class Flag:
+    """Something that needs manual curation; one per (subject, kind). See docs/spec/state.md."""
+
+    id: str
+    kind: FlagKind
+    subject: str
+    """What the Flag is about: the request as the user named it, or the Staging subfolder
+    (relative to the Staging root) of a staged folder."""
+    reason: str
+    raised_at: datetime
+    release: Release | None = None
+    """The MusicBrainz Release, when there is one (a weak match)."""
+    track: Track | None = None
+    staging_subfolder: str | None = None
+    """Set when files are held in Staging for this Flag."""
+    request: SearchTerms | None = None
+    """For a missing Release: the original request, so a retry can resolve it again."""
+    top_genre: str | None = None
+    genres: tuple[str, ...] = ()
+    discogs_id: str | None = None
+    discogs_url: str | None = None
+    elsewhere_url: str | None = None
+    last_tried: datetime | None = None
+    attempts: int = 0
+
+    @property
+    def blocking(self) -> bool:
+        return self.kind in BLOCKING_FLAG_KINDS
+
+
+@dataclass(frozen=True)
+class Unavailable:
+    """A Release or single Track nobody shares completely; one per (Release, Track or none)."""
+
+    id: str
+    release: Release
+    top_genre: str
+    """The Top-level genre decided at resolve time, reused on retry."""
+    near_miss: NearMiss | None
+    first_seen: datetime
+    last_tried: datetime
+    attempts: int = 1
+    track: Track | None = None
+    discogs_url: str | None = None
+
+
+@dataclass(frozen=True)
+class GenreOverride:
+    """The user accepted a Release group's current genres as enough: no thin-genre Flag."""
+
+    release_group_id: str
+    name: str
+    """The Release group as the user knows it: `Artist - Title`."""
+    saved_at: datetime
 
 
 # --- Library -------------------------------------------------------------------

@@ -2,30 +2,41 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from pydantic import TypeAdapter
-from sqlalchemy import Engine, create_engine, delete, select
+from sqlalchemy import Engine, create_engine, delete, func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from slskd_mcp.domain import (
+    BLOCKING_FLAG_KINDS,
     Candidate,
     Download,
     EnqueueFailure,
+    Flag,
+    FlagKind,
+    GenreOverride,
+    NearMiss,
     Release,
+    SearchTerms,
     Track,
     TransferStatus,
+    Unavailable,
 )
 from slskd_mcp.state._migrate import MIGRATIONS, cant_open, migrate
-from slskd_mcp.state._models import DownloadRow
+from slskd_mcp.state._models import DownloadRow, FlagRow, GenreOverrideRow, UnavailableRow
 
 _release = TypeAdapter(Release)
 _candidate = TypeAdapter(Candidate)
 _enqueue_failures = TypeAdapter(list[EnqueueFailure])
 _transfers = TypeAdapter(list[TransferStatus])
 _track = TypeAdapter(Track)
+_terms = TypeAdapter(SearchTerms)
+_near_miss = TypeAdapter(NearMiss)
+_flag_kind: TypeAdapter[FlagKind] = TypeAdapter(FlagKind)
 
 
 class Store:
@@ -84,6 +95,151 @@ class Store:
         with Session(self._engine) as session, session.begin():
             session.execute(delete(DownloadRow).where(DownloadRow.id == download_id))
 
+    # --- Flags ---------------------------------------------------------------------
+
+    def raise_flag(self, flag: Flag) -> Flag:
+        """Save `flag`, or update the Flag of the same (subject, kind), which keeps its ID and
+        when it was first raised. Returns the Flag as saved."""
+        with Session(self._engine) as session, session.begin():
+            existing = session.scalars(
+                select(FlagRow).where(FlagRow.subject == flag.subject, FlagRow.kind == flag.kind)
+            ).one_or_none()
+            if existing is not None:
+                flag = replace(
+                    flag,
+                    id=existing.id,
+                    raised_at=existing.raised_at,
+                    elsewhere_url=flag.elsewhere_url or existing.elsewhere_url,
+                    last_tried=flag.last_tried or existing.last_tried,
+                    attempts=max(flag.attempts, existing.attempts),
+                )
+                session.delete(existing)
+                session.flush()
+            session.add(_flag_row(flag))
+        return flag
+
+    def save_flag(self, flag: Flag) -> Flag:
+        """Replace the saved Flag with `flag`'s ID, e.g. with a new subject."""
+        with Session(self._engine) as session, session.begin():
+            session.merge(_flag_row(flag))
+        return flag
+
+    def flag(self, flag_id: str) -> Flag | None:
+        with Session(self._engine) as session:
+            row = session.get(FlagRow, flag_id)
+            return _flag(row) if row else None
+
+    def flags(self) -> list[Flag]:
+        """Every Flag, oldest first."""
+        with Session(self._engine) as session:
+            rows = session.scalars(select(FlagRow).order_by(FlagRow.raised_at, FlagRow.id))
+            return [_flag(r) for r in rows]
+
+    def delete_flag(self, flag_id: str) -> None:
+        with Session(self._engine) as session, session.begin():
+            session.execute(delete(FlagRow).where(FlagRow.id == flag_id))
+
+    def clear_blocking_flags(self, release_id: str, staging_subfolder: str) -> None:
+        """A Release was filed from `staging_subfolder`: its blocking Flags are resolved."""
+        with Session(self._engine) as session, session.begin():
+            session.execute(
+                delete(FlagRow).where(
+                    FlagRow.kind.in_(BLOCKING_FLAG_KINDS),
+                    or_(
+                        FlagRow.release_id == release_id,
+                        FlagRow.staging_subfolder == staging_subfolder,
+                    ),
+                )
+            )
+
+    # --- Unavailables --------------------------------------------------------------
+
+    def save_unavailable(self, u: Unavailable) -> Unavailable:
+        """Save `u`, or count another attempt on the saved Unavailable of the same Release and
+        Track, keeping its ID and when it was first seen. Returns it as saved."""
+        with Session(self._engine) as session, session.begin():
+            existing = session.scalars(
+                select(UnavailableRow).where(
+                    UnavailableRow.release_id == u.release.id,
+                    UnavailableRow.recording_id == _recording_id(u.track),
+                )
+            ).one_or_none()
+            if existing is not None:
+                u = replace(
+                    u,
+                    id=existing.id,
+                    first_seen=existing.first_seen,
+                    attempts=existing.attempts + 1,
+                )
+                session.delete(existing)
+                session.flush()
+            session.add(_unavailable_row(u))
+        return u
+
+    def unavailable(self, unavailable_id: str) -> Unavailable | None:
+        with Session(self._engine) as session:
+            row = session.get(UnavailableRow, unavailable_id)
+            return _unavailable(row) if row else None
+
+    def unavailables(self) -> list[Unavailable]:
+        """Every Unavailable, first seen first."""
+        with Session(self._engine) as session:
+            rows = session.scalars(
+                select(UnavailableRow).order_by(UnavailableRow.first_seen, UnavailableRow.id)
+            )
+            return [_unavailable(r) for r in rows]
+
+    def delete_unavailable(self, unavailable_id: str) -> None:
+        with Session(self._engine) as session, session.begin():
+            session.execute(delete(UnavailableRow).where(UnavailableRow.id == unavailable_id))
+
+    def clear_unavailables(self, release_group_id: str, track: Track | None) -> None:
+        """A Download was queued for the Release group, or for one Track of it: the
+        Unavailable of any edition for the same Release or Track is resolved."""
+        with Session(self._engine) as session, session.begin():
+            session.execute(
+                delete(UnavailableRow).where(
+                    UnavailableRow.release_group_id == release_group_id,
+                    UnavailableRow.recording_id == _recording_id(track),
+                )
+            )
+
+    def pending_counts(self) -> tuple[int, int]:
+        """How many Flags and Unavailables are waiting."""
+        with Session(self._engine) as session:
+            flags = session.scalar(select(func.count()).select_from(FlagRow)) or 0
+            unavailables = session.scalar(select(func.count()).select_from(UnavailableRow)) or 0
+            return flags, unavailables
+
+    # --- Genre overrides -----------------------------------------------------------
+
+    def save_genre_override(self, override: GenreOverride) -> None:
+        with Session(self._engine) as session, session.begin():
+            session.merge(
+                GenreOverrideRow(
+                    release_group_id=override.release_group_id,
+                    name=override.name,
+                    saved_at=override.saved_at,
+                )
+            )
+
+    def genre_overrides(self) -> list[GenreOverride]:
+        with Session(self._engine) as session:
+            rows = session.scalars(select(GenreOverrideRow).order_by(GenreOverrideRow.saved_at))
+            return [GenreOverride(r.release_group_id, r.name, r.saved_at) for r in rows]
+
+    def delete_genre_override(self, release_group_id: str) -> None:
+        with Session(self._engine) as session, session.begin():
+            session.execute(
+                delete(GenreOverrideRow).where(
+                    GenreOverrideRow.release_group_id == release_group_id
+                )
+            )
+
+
+def _recording_id(track: Track | None) -> str:
+    return track.recording_id if track else ""
+
 
 def _to_row(d: Download) -> DownloadRow:
     return DownloadRow(
@@ -100,6 +256,7 @@ def _to_row(d: Download) -> DownloadRow:
         enqueue_failures=_enqueue_failures.dump_python(list(d.enqueue_failures), mode="json"),
         arrived=_transfers.dump_python(list(d.arrived), mode="json"),
         track=_json(_track.dump_python(d.track, mode="json")) if d.track else None,
+        missing_flag_id=d.missing_flag_id,
     )
 
 
@@ -117,6 +274,81 @@ def _from_row(row: DownloadRow) -> Download:
         retries=row.retries,
         arrived=tuple(_transfers.validate_python(row.arrived)),
         track=_track.validate_python(row.track) if row.track is not None else None,
+        missing_flag_id=row.missing_flag_id,
+    )
+
+
+def _flag_row(f: Flag) -> FlagRow:
+    return FlagRow(
+        id=f.id,
+        kind=f.kind,
+        subject=f.subject,
+        reason=f.reason,
+        raised_at=f.raised_at,
+        release_id=f.release.id if f.release else None,
+        release=_json(_release.dump_python(f.release, mode="json")) if f.release else None,
+        track=_json(_track.dump_python(f.track, mode="json")) if f.track else None,
+        staging_subfolder=f.staging_subfolder,
+        request=_json(_terms.dump_python(f.request, mode="json")) if f.request else None,
+        top_genre=f.top_genre,
+        genres=list(f.genres),
+        discogs_id=f.discogs_id,
+        discogs_url=f.discogs_url,
+        elsewhere_url=f.elsewhere_url,
+        last_tried=f.last_tried,
+        attempts=f.attempts,
+    )
+
+
+def _flag(row: FlagRow) -> Flag:
+    return Flag(
+        id=row.id,
+        kind=_flag_kind.validate_python(row.kind),
+        subject=row.subject,
+        reason=row.reason,
+        raised_at=row.raised_at,
+        release=_release.validate_python(row.release) if row.release is not None else None,
+        track=_track.validate_python(row.track) if row.track is not None else None,
+        staging_subfolder=row.staging_subfolder,
+        request=_terms.validate_python(row.request) if row.request is not None else None,
+        top_genre=row.top_genre,
+        genres=tuple(row.genres),
+        discogs_id=row.discogs_id,
+        discogs_url=row.discogs_url,
+        elsewhere_url=row.elsewhere_url,
+        last_tried=row.last_tried,
+        attempts=row.attempts,
+    )
+
+
+def _unavailable_row(u: Unavailable) -> UnavailableRow:
+    return UnavailableRow(
+        id=u.id,
+        release_id=u.release.id,
+        release_group_id=u.release.release_group_id,
+        recording_id=_recording_id(u.track),
+        release=_json(_release.dump_python(u.release, mode="json")),
+        track=_json(_track.dump_python(u.track, mode="json")) if u.track else None,
+        top_genre=u.top_genre,
+        near_miss=_json(_near_miss.dump_python(u.near_miss, mode="json")) if u.near_miss else None,
+        discogs_url=u.discogs_url,
+        first_seen=u.first_seen,
+        last_tried=u.last_tried,
+        attempts=u.attempts,
+    )
+
+
+def _unavailable(row: UnavailableRow) -> Unavailable:
+    return Unavailable(
+        id=row.id,
+        release=_release.validate_python(row.release),
+        top_genre=row.top_genre,
+        near_miss=_near_miss.validate_python(row.near_miss) if row.near_miss else None,
+        first_seen=row.first_seen,
+        last_tried=row.last_tried,
+        attempts=row.attempts,
+        track=_track.validate_python(row.track) if row.track is not None else None,
+        discogs_url=row.discogs_url,
     )
 
 
