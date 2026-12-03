@@ -17,7 +17,7 @@ from slskd_mcp.flow import (
     NotFoundItem,
     Queued,
     RequestItem,
-    Unavailable,
+    UnavailableItem,
 )
 from tests.fakes.releases import JP, TRACKS, US, ok_computer
 from tests.fakes.slskd import folder_of
@@ -152,7 +152,7 @@ async def test_an_ampersand_and_and_name_the_same_artist(tmp_path: Path):
     [result] = await w.flow.request([RequestItem(artist="Simon and Garfunkel", release="Bookends")])
 
     # Picked, not asked about as a close match; nobody shares it.
-    assert isinstance(result, Unavailable)
+    assert isinstance(result, UnavailableItem)
     assert result.release.title == "Bookends"
 
 
@@ -324,7 +324,7 @@ async def test_a_single_track_nobody_shares_is_unavailable(tmp_path: Path):
 
     [result] = await w.flow.request([PARANOID])
 
-    assert isinstance(result, Unavailable)
+    assert isinstance(result, UnavailableItem)
     assert result.track is not None
 
 

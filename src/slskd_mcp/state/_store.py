@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from pydantic import TypeAdapter
-from sqlalchemy import Engine, create_engine, delete, func, or_, select
+from sqlalchemy import Engine, and_, create_engine, delete, func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -140,14 +140,19 @@ class Store:
             session.execute(delete(FlagRow).where(FlagRow.id == flag_id))
 
     def clear_blocking_flags(self, release_id: str, staging_subfolder: str) -> None:
-        """A Release was filed from `staging_subfolder`: its blocking Flags are resolved."""
+        """A Release was filed from `staging_subfolder`: the blocking Flags on that folder are
+        resolved, and those on the Release that hold no staged folder. A Flag on another
+        staged copy of the Release still holds its own files, so it stays."""
         with Session(self._engine) as session, session.begin():
             session.execute(
                 delete(FlagRow).where(
                     FlagRow.kind.in_(BLOCKING_FLAG_KINDS),
                     or_(
-                        FlagRow.release_id == release_id,
                         FlagRow.staging_subfolder == staging_subfolder,
+                        and_(
+                            FlagRow.staging_subfolder.is_(None),
+                            FlagRow.release_id == release_id,
+                        ),
                     ),
                 )
             )
@@ -175,11 +180,6 @@ class Store:
                 session.flush()
             session.add(_unavailable_row(u))
         return u
-
-    def unavailable(self, unavailable_id: str) -> Unavailable | None:
-        with Session(self._engine) as session:
-            row = session.get(UnavailableRow, unavailable_id)
-            return _unavailable(row) if row else None
 
     def unavailables(self) -> list[Unavailable]:
         """Every Unavailable, first seen first."""

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Literal, get_args
 
 from slskd_mcp.domain import (
     Candidate,
@@ -17,8 +17,8 @@ from slskd_mcp.domain import (
     ReleaseGroupSummary,
     SearchTerms,
     Track,
+    Unavailable,
 )
-from slskd_mcp.domain import Unavailable as UnavailableEntry
 
 
 @dataclass(frozen=True)
@@ -125,7 +125,10 @@ class Queued:
 
 
 @dataclass(frozen=True)
-class Unavailable:
+class UnavailableItem:
+    """Nobody shares the Release (or Track) completely: saved as the Unavailable
+    `unavailable_id`, to retry later."""
+
     release: Release
     near_miss: NearMiss | None
     searched: tuple[str, ...]
@@ -161,7 +164,7 @@ ItemResult = (
     | NeedsOverrideChoice
     | Queued
     | QueueFailed
-    | Unavailable
+    | UnavailableItem
     | Flagged
     | NotFoundItem
     | ItemError
@@ -217,22 +220,8 @@ class FilingNote:
 
 # --- list_pending and manage_pending ---------------------------------------------------
 
-PendingKind = Literal[
-    "missing-release",
-    "weak-match",
-    "filing-failed",
-    "thin-genre",
-    "unavailable",
-    "genre-override",
-]
-PENDING_KINDS: tuple[PendingKind, ...] = (
-    "missing-release",
-    "weak-match",
-    "filing-failed",
-    "thin-genre",
-    "unavailable",
-    "genre-override",
-)
+PendingKind = FlagKind | Literal["unavailable", "genre-override"]
+PENDING_KINDS: tuple[PendingKind, ...] = (*get_args(FlagKind), "unavailable", "genre-override")
 PendingAction = Literal["retry", "dismiss"]
 
 
@@ -241,7 +230,7 @@ class Pending:
     """What `list_pending` matched, plus counts per kind of everything waiting."""
 
     flags: tuple[Flag, ...]
-    unavailables: tuple[UnavailableEntry, ...]
+    unavailables: tuple[Unavailable, ...]
     genre_overrides: tuple[GenreOverride, ...]
     counts: dict[PendingKind, int]
 
@@ -257,6 +246,17 @@ class FiledItem:
 
 
 @dataclass(frozen=True)
+class FilingFailedItem:
+    """A retried staged folder failed to file, and the undo left files in the Library. Filing
+    again would collide with them, so the Flag is dropped: it is not tried again."""
+
+    input: str
+    reason: str
+    leftovers: tuple[Path, ...]
+    status: Literal["filing_failed"] = "filing_failed"
+
+
+@dataclass(frozen=True)
 class Dismissed:
     entry_id: str
     deleted: Path | None = None
@@ -264,7 +264,7 @@ class Dismissed:
     status: Literal["dismissed"] = "dismissed"
 
 
-PendingOutcome = ItemResult | FiledItem | Dismissed
+PendingOutcome = ItemResult | FiledItem | FilingFailedItem | Dismissed
 """A retry leads into the request flow, or files a staged folder; a dismiss removes the entry."""
 
 

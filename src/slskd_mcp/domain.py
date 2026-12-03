@@ -454,6 +454,16 @@ class Flag:
     def blocking(self) -> bool:
         return self.kind in BLOCKING_FLAG_KINDS
 
+    @property
+    def name(self) -> str:
+        """The Flag as the user knows it: its subject."""
+        return self.subject
+
+    @property
+    def tried_at(self) -> datetime:
+        """When it was last retried, or raised if it never was."""
+        return self.last_tried or self.raised_at
+
 
 @dataclass(frozen=True)
 class Unavailable:
@@ -469,6 +479,20 @@ class Unavailable:
     attempts: int = 1
     track: Track | None = None
     discogs_url: str | None = None
+
+    @property
+    def kind(self) -> Literal["unavailable"]:
+        return "unavailable"
+
+    @property
+    def name(self) -> str:
+        """The Release (and single Track) as the user knows it."""
+        return self.release.display_name + (f" {self.track.title}" if self.track else "")
+
+    @property
+    def tried_at(self) -> datetime:
+        """When it was last tried: first seen, or retried since."""
+        return self.last_tried
 
 
 @dataclass(frozen=True)

@@ -5,18 +5,22 @@ from __future__ import annotations
 from datetime import timedelta
 from pathlib import Path
 
+import anyio
 import pytest
 
+from slskd_mcp.domain import Flag
 from slskd_mcp.errors import NotFound
 from slskd_mcp.flow import (
     Dismissed,
+    DownloadReport,
     FiledItem,
+    FilingFailedItem,
     Flagged,
     NeedsChoice,
     NeedsOverrideChoice,
     Queued,
     RequestItem,
-    Unavailable,
+    UnavailableItem,
 )
 from tests.fakes.releases import JP, TRACKS, US, ok_computer
 from tests.fakes.slskd import folder_of
@@ -25,12 +29,14 @@ from tests.integration.test_flow import World, settled, share_flac, world
 pytestmark = pytest.mark.anyio
 
 NOTHING = RequestItem(artist="Nobody", release="Nothing")
+OK_COMPUTER = RequestItem(artist="Radiohead", release="OK Computer")
+ALBUM_FOLDER = "@@u\\Radiohead\\OK Computer"
 
 
-async def unavailable(w: World) -> Unavailable:
+async def unavailable(w: World) -> UnavailableItem:
     share_flac(w, "partial", tracks=TRACKS[:2])
     [result] = await w.flow.request([RequestItem(mbid=US)])
-    assert isinstance(result, Unavailable)
+    assert isinstance(result, UnavailableItem)
     return result
 
 
@@ -106,7 +112,7 @@ async def test_retrying_a_still_unavailable_release_counts_the_attempt(tmp_path:
 
     [(_, result)] = await w.flow.manage_pending("retry", kind="unavailable")
 
-    assert isinstance(result, Unavailable)
+    assert isinstance(result, UnavailableItem)
     assert result.unavailable_id == entry.unavailable_id
     [saved] = w.flow.list_pending().unavailables
     assert saved.attempts == 2
@@ -118,7 +124,7 @@ async def test_retry_skips_entries_tried_since_last_tried_before(tmp_path: Path)
     await unavailable(w)
 
     outcomes = await w.flow.manage_pending(
-        "retry", all=True, last_tried_before=w.clock.now() - timedelta(days=1)
+        "retry", every=True, last_tried_before=w.clock.now() - timedelta(days=1)
     )
 
     assert outcomes == []
@@ -204,14 +210,35 @@ async def test_dismissing_with_delete_files_removes_the_staged_folder(tmp_path: 
     assert not folder.exists()
 
 
-async def test_filing_a_release_clears_its_blocking_flags(tmp_path: Path):
+async def test_filing_another_copy_of_a_release_keeps_the_flag_on_its_other_staged_folder(
+    tmp_path: Path,
+):
     w = world(tmp_path)
-    await weak_match(w)
+    flag_id = await weak_match(w)
     w.filer.match()
 
     await weak_match_free_download(w)
 
-    assert w.flow.list_pending().flags == ()
+    [flag] = w.flow.list_pending().flags
+    assert flag.id == flag_id
+    assert flag.staging_subfolder == "Radiohead - OK Computer (1997)"
+
+
+async def test_retrying_a_weak_match_whose_undo_left_files_reports_them_and_drops_the_flag(
+    tmp_path: Path,
+):
+    w = world(tmp_path)
+    flag_id = await weak_match(w)
+    stuck = w.filer.library / "Unsorted" / "Radiohead" / "OK Computer" / "01 Airbag.flac"
+    w.filer.fail("beets could not file the Release: disk full", leftovers=(stuck,))
+
+    [(_, result)] = await w.flow.manage_pending("retry", ids=[flag_id])
+
+    assert isinstance(result, FilingFailedItem)
+    assert result.leftovers == (stuck,)
+    assert "disk full" in result.reason
+    assert w.flow.list_pending().flags == (), "not tried again: it would collide"
+    assert (w.staging / "Radiohead - OK Computer (1997)").is_dir()
 
 
 async def weak_match_free_download(w: World) -> None:
@@ -287,6 +314,30 @@ async def test_a_filing_failed_retry_that_fails_again_stays_flagged(tmp_path: Pa
     assert flag.attempts == 1
 
 
+async def test_a_download_cancelled_while_its_last_filing_fails_raises_no_flag(tmp_path: Path):
+    w = world(tmp_path)
+    dl = await settled(w)
+    w.filer.fail("beets could not file the Release: Library is read-only")
+    for _ in range(2):
+        await w.flow.check_downloads(download_ids=[dl])
+    w.filer.hold = anyio.Event()
+    reports: list[DownloadReport] = []
+
+    async def check() -> None:
+        reports.extend(await w.flow.check_downloads(download_ids=[dl]))
+
+    async with anyio.create_task_group() as tg:
+        tg.start_soon(check)
+        await anyio.wait_all_tasks_blocked()
+        w.services.store.delete_download(dl)  # cancelled meanwhile
+        w.filer.hold.set()
+
+    [report] = reports
+    assert report.state == "filing_failed"
+    assert report.flag is None
+    assert w.flow.list_pending().flags == ()
+
+
 # --- missing-release -------------------------------------------------------------------
 
 
@@ -360,6 +411,72 @@ async def test_the_missing_release_override_downloads_unchecked_and_holds_it(tmp
     assert isinstance(filed, FiledItem)
     assert w.filer.calls[-1].folder == w.staging / queued.download.staging_subfolder
     assert w.flow.list_pending().flags == ()
+
+
+async def staged_override(
+    w: World, item: RequestItem, folder: str, *files: tuple[str, int]
+) -> Flag:
+    """`item` is missing from MusicBrainz; its override download is held in Staging. Returns
+    the missing-release Flag on the staged folder."""
+    w.mb.releases.clear()
+    [flagged] = await w.flow.request([item])
+    assert isinstance(flagged, Flagged) and flagged.override_choice_id is not None
+    w.slskd.share("u", folder_of(*files, folder=folder))
+    offered = await w.flow.choose(flagged.override_choice_id)
+    assert isinstance(offered, NeedsOverrideChoice)
+    queued = await w.flow.choose(offered.choices[0].choice_id)
+    assert isinstance(queued, Queued)
+    w.slskd.complete(list(w.slskd.queued)[-1])
+    [report] = await w.flow.check_downloads()
+    assert (report.state, report.flag) == ("flagged", "missing-release")
+    [flag] = w.flow.list_pending().flags
+    return flag
+
+
+async def test_a_staged_missing_release_retried_without_mbid_resolves_again_and_files(
+    tmp_path: Path,
+):
+    w = world(tmp_path)
+    flag = await staged_override(w, OK_COMPUTER, ALBUM_FOLDER, *TRACKS)
+    w.mb.add_group(ok_computer())
+
+    [(_, result)] = await w.flow.manage_pending("retry", ids=[flag.id])
+
+    assert isinstance(result, FiledItem)
+    assert w.filer.calls[-1].release.id == US
+    assert w.filer.calls[-1].folder == w.staging / (flag.staging_subfolder or "")
+    assert w.flow.list_pending().flags == ()
+
+
+async def test_a_staged_missing_release_still_missing_on_retry_stays_flagged(tmp_path: Path):
+    w = world(tmp_path)
+    flag = await staged_override(w, OK_COMPUTER, ALBUM_FOLDER, *TRACKS)
+
+    [(_, result)] = await w.flow.manage_pending("retry", ids=[flag.id])
+
+    assert isinstance(result, Flagged)
+    assert (result.flag, result.flag_id) == ("missing-release", flag.id)
+    assert w.filer.calls == []
+    [still] = w.flow.list_pending().flags
+    assert still.staging_subfolder == flag.staging_subfolder
+    assert still.attempts == 1
+
+
+async def test_a_staged_missing_single_track_files_only_that_track(tmp_path: Path):
+    w = world(tmp_path)
+    flag = await staged_override(
+        w,
+        RequestItem(artist="Radiohead", track="Paranoid Android"),
+        "@@u\\Radiohead\\Paranoid Android",
+        TRACKS[1],
+    )
+    w.mb.add(ok_computer())
+
+    [(_, result)] = await w.flow.manage_pending("retry", ids=[flag.id], mbid=US)
+
+    assert isinstance(result, FiledItem)
+    track = w.filer.calls[-1].track
+    assert track is not None and track.title == "Paranoid Android"
 
 
 # --- list_pending and targets --------------------------------------------------------------

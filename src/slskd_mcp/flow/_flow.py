@@ -26,15 +26,15 @@ from slskd_mcp.domain import (
     SharedFile,
     Track,
     TransferStatus,
+    Unavailable,
     remote_basename,
 )
-from slskd_mcp.domain import Unavailable as UnavailableEntry
 from slskd_mcp.errors import (
     AuthRejected,
     FilingFailed,
+    InvalidArguments,
     NotFound,
     ServiceUnavailable,
-    SlskdMcpError,
 )
 from slskd_mcp.filing import Filed, ToFile, WeakMatch
 from slskd_mcp.flow._resolve import (
@@ -56,6 +56,7 @@ from slskd_mcp.flow._results import (
     DownloadState,
     FiledItem,
     FileFailure,
+    FilingFailedItem,
     FilingNote,
     Flagged,
     ItemError,
@@ -72,7 +73,7 @@ from slskd_mcp.flow._results import (
     QueueFailed,
     ReleaseGroupChoice,
     RequestItem,
-    Unavailable,
+    UnavailableItem,
 )
 from slskd_mcp.flow._services import Services
 from slskd_mcp.flow._text import plain
@@ -85,9 +86,9 @@ CHOICE_TTL = 30 * 60.0
 MAX_WAIT = 30.0
 POLL_INTERVAL = 2.0
 STAGING_RECHECKS = (0.5, 1.0, 2.0)
+"""slskd marks a transfer Succeeded slightly before it moves the file; look again briefly."""
 FILING_ATTEMPTS = 3
 """Failed filings in a row before a Download is held in Staging under a filing-failed Flag."""
-"""slskd marks a transfer Succeeded slightly before it moves the file; look again briefly."""
 
 _UUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 _MBID = re.compile(rf"^{_UUID}$")
@@ -100,6 +101,11 @@ _UNSAFE_PATH_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 MISSING_HINT = (
     "No Discogs check ran. Search the web for it: if it exists, it can be added to "
     "MusicBrainz and requested again."
+)
+STAGED_MISSING_HINT = (
+    "The files stay in the Staging folder. Once the Release is in MusicBrainz, retry: the "
+    "original request is resolved again, or pass its MusicBrainz Release ID (mbid). Or dismiss "
+    "it (delete_files removes the folder)."
 )
 RETRY_HINT = (
     "The files stay in the Staging folder. Retry with the right MusicBrainz Release ID (mbid), "
@@ -300,7 +306,7 @@ class Flow:
         if not candidates:
             now = s.clock.now()
             entry = s.store.save_unavailable(
-                UnavailableEntry(
+                Unavailable(
                     id=new_id("un"),
                     release=release,
                     top_genre=PLACEHOLDER_TOP_GENRE,
@@ -310,7 +316,7 @@ class Flow:
                     track=track,
                 )
             )
-            return Unavailable(release, near_miss, tuple(searched), entry.id, track)
+            return UnavailableItem(release, near_miss, tuple(searched), entry.id, track)
 
         # 6. Confirm, or queue the top Candidate
         if auto:
@@ -401,7 +407,13 @@ class Flow:
         prefs = RankingPrefs(quality=s.config.download.quality)
         candidates = unchecked(wanted, await s.slskd.search(text), prefs)
         if not candidates:
-            return NotFoundItem(search.input, f"nobody on Soulseek shares a folder for {text!r}")
+            # Not saved as an Unavailable: there is no MusicBrainz Release to retry it by. The
+            # missing-release Flag stays; retrying it offers the override again.
+            return NotFoundItem(
+                search.input,
+                f"Unavailable: no Soulseek user is sharing a folder for {text!r} right now. The "
+                "missing-release Flag stays; retry it later to offer the override again",
+            )
         shortlist = candidates[: s.config.download.shortlist_size]
         held = self._hold(s, [_QueueOverride(c, search.flag_id) for c in shortlist])
         choices = tuple(
@@ -582,14 +594,11 @@ class Flow:
             s.store.save_flag(
                 replace(flag, subject=d.staging_subfolder, staging_subfolder=d.staging_subfolder)
             )
-        return _settled(
-            d,
-            folder,
-            "flagged",
-            flag="missing-release",
-            flag_id=flag_id,
-            detail=f"{reason}. Once it is in MusicBrainz, retry the Flag with its mbid to file it",
+        detail = (
+            f"{reason}. Once it is in MusicBrainz, retry the Flag to file it (with its mbid, if "
+            "the request alone doesn't find it)"
         )
+        return _flagged_report(d, folder, "missing-release", flag_id, detail)
 
     # --- Failures, step 1: retry from the same Candidate -------------------------
 
@@ -681,28 +690,7 @@ class Flow:
         s.store.delete_download(d.id)
         match outcome:
             case WeakMatch():
-                flag = s.store.raise_flag(
-                    Flag(
-                        id=new_id("fl"),
-                        kind="weak-match",
-                        subject=d.staging_subfolder,
-                        reason=outcome.reason,
-                        raised_at=s.clock.now(),
-                        release=d.release,
-                        track=d.track,
-                        staging_subfolder=d.staging_subfolder,
-                        top_genre=d.top_genre,
-                        genres=d.genres,
-                    )
-                )
-                return _settled(
-                    d,
-                    folder,
-                    "flagged",
-                    flag="weak-match",
-                    flag_id=flag.id,
-                    detail=outcome.reason,
-                )
+                return _hold_staged(s, d, folder, "weak-match", outcome.reason, outcome.reason)
             case Filed():
                 s.store.clear_blocking_flags(d.release.id, d.staging_subfolder)
                 notes = _filing_notes(outcome, s.config.download.quality)
@@ -715,35 +703,17 @@ class Flow:
         in a row have failed: then the Download is no longer followed, and its folder is held
         in Staging under a blocking filing-failed Flag. Reported once."""
         attempts = d.filing_attempts + 1
+        if s.store.download(d.id) is None:  # cancelled meanwhile: nothing to count or hold
+            return _settled(d, folder, "filing_failed", detail=str(e))
         if attempts < FILING_ATTEMPTS:
-            if s.store.download(d.id) is not None:  # not cancelled meanwhile
-                s.store.save_download(replace(d, filing_attempts=attempts))
+            s.store.save_download(replace(d, filing_attempts=attempts))
             return _settled(d, folder, "filing_failed", detail=str(e))
         s.store.delete_download(d.id)
-        flag = s.store.raise_flag(
-            Flag(
-                id=new_id("fl"),
-                kind="filing-failed",
-                subject=d.staging_subfolder,
-                reason=str(e),
-                raised_at=s.clock.now(),
-                release=d.release,
-                track=d.track,
-                staging_subfolder=d.staging_subfolder,
-                top_genre=d.top_genre,
-                genres=d.genres,
-            )
+        detail = (
+            f"{e}. Failed {attempts} times in a row, so it is no longer tried automatically: "
+            "the files stay in the Staging folder. Fix the cause, then retry the Flag"
         )
-        return _settled(
-            d,
-            folder,
-            "flagged",
-            flag="filing-failed",
-            flag_id=flag.id,
-            detail=f"{e}. Failed {attempts} times in a row, so it is no longer tried "
-            "automatically: the files stay in the Staging folder. Fix the cause, then retry the "
-            "Flag",
-        )
+        return _hold_staged(s, d, folder, "filing-failed", str(e), detail)
 
     async def _missing_from_staging(
         self, s: Services, folder: Path, transfers: Sequence[TransferStatus]
@@ -805,9 +775,7 @@ class Flow:
 
         return Pending(
             flags=tuple(f for f in flags if keep(f.kind, _flag_about(f), f.raised_at)),
-            unavailables=tuple(
-                u for u in unavailables if keep("unavailable", _unavailable_about(u), u.first_seen)
-            ),
+            unavailables=tuple(u for u in unavailables if keep(u.kind, u.name, u.first_seen)),
             genre_overrides=tuple(
                 o for o in overrides if keep("genre-override", o.name, o.saved_at)
             ),
@@ -820,22 +788,23 @@ class Flow:
         *,
         ids: Sequence[str] | None = None,
         kind: PendingKind | None = None,
-        all: bool = False,
+        every: bool = False,
         last_tried_before: datetime | None = None,
         mbid: str | None = None,
         delete_files: bool = False,
     ) -> list[tuple[str, PendingOutcome]]:
-        """Retry or dismiss the Flags and Unavailables named by `ids`, by `kind`, or `all`.
+        """Retry or dismiss the Flags and Unavailables named by `ids`, by `kind`, or `every`
+        one.
 
         A retry is only ever made on request. `last_tried_before` keeps entries not tried
         since; `mbid` pins a retry of one entry to a MusicBrainz Release. Returns one outcome
         per entry, by its ID."""
         s = self._services()
-        targets = _targets(s, ids, kind, all)
+        targets = _targets(s, ids, kind, every)
         if last_tried_before is not None:
-            targets = [t for t in targets if _last_tried(t) < last_tried_before]
+            targets = [t for t in targets if t.tried_at < last_tried_before]
         if mbid is not None and len(targets) != 1:
-            raise SlskdMcpError("an mbid pins the retry of one entry: name exactly one ID")
+            raise InvalidArguments("an mbid pins the retry of one entry: name exactly one ID")
         outcomes: list[tuple[str, PendingOutcome]] = []
         for target in targets:
             if action == "dismiss":
@@ -844,14 +813,12 @@ class Flow:
             try:
                 outcome = await self._retry_entry(s, target, mbid)
             except (ServiceUnavailable, AuthRejected) as e:
-                outcome = ItemError(_entry_about(target), e.service, str(e))
+                outcome = ItemError(target.name, e.service, str(e))
             outcomes.append((target.id, outcome))
         return outcomes
 
-    def _dismiss(
-        self, s: Services, target: Flag | UnavailableEntry, delete_files: bool
-    ) -> Dismissed:
-        if isinstance(target, UnavailableEntry):
+    def _dismiss(self, s: Services, target: Flag | Unavailable, delete_files: bool) -> Dismissed:
+        if isinstance(target, Unavailable):
             s.store.delete_unavailable(target.id)
             return Dismissed(target.id)
         s.store.delete_flag(target.id)
@@ -864,9 +831,9 @@ class Flow:
         return Dismissed(target.id, deleted=folder)
 
     async def _retry_entry(
-        self, s: Services, target: Flag | UnavailableEntry, mbid: str | None
+        self, s: Services, target: Flag | Unavailable, mbid: str | None
     ) -> PendingOutcome:
-        if isinstance(target, UnavailableEntry):
+        if isinstance(target, Unavailable):
             # Searched and ranked again through the normal Candidate choice, or queued under
             # auto_download; still unavailable counts another attempt.
             group = ReleaseGroup(
@@ -903,29 +870,18 @@ class Flow:
                     return NotFoundItem(flag.subject, "this Flag has no staged Release to file")
                 return await self._file_staged(s, flag, release, track)
             case "missing-release" if flag.staging_subfolder is not None:
-                # An override download is staged: import it once MusicBrainz has the Release.
-                if mbid is None:
-                    return NotFoundItem(
-                        flag.subject,
-                        "the folder is staged; pass the MusicBrainz Release ID (mbid) to "
-                        "file it by",
-                    )
-                pinned = await self._pinned(s, mbid)
-                if isinstance(pinned, NotFoundItem):
-                    return pinned
-                return await self._file_staged(s, flag, pinned, None)
-            case "missing-release":
-                terms = flag.request or SearchTerms()
-                item = (
-                    RequestItem(mbid=mbid)
-                    if mbid is not None
-                    else RequestItem(
-                        artist=terms.artist,
-                        release=terms.release,
-                        track=terms.track,
-                        query=terms.query,
-                    )
+                # An override download is staged: import it once MusicBrainz has the Release,
+                # found again from the original request, or pinned by the mbid.
+                resolved = await (
+                    self._resolve_request(s, flag)
+                    if mbid is None
+                    else self._pin_request(s, flag, mbid)
                 )
+                if isinstance(resolved, NotFoundItem | Flagged):
+                    return resolved
+                return await self._file_staged(s, flag, *resolved)
+            case "missing-release":
+                item = RequestItem(mbid=mbid) if mbid is not None else _request_item(flag)
                 result = await self._request_one(s, item, s.config.auto_download)
                 if not isinstance(result, Flagged | NotFoundItem | ItemError):
                     # Resolved in MusicBrainz: the normal request flow takes over.
@@ -933,6 +889,43 @@ class Flow:
                 return result
             case "thin-genre":
                 return NotFoundItem(flag.subject, "thin-genre Flags are retried with genres")
+
+    async def _resolve_request(
+        self, s: Services, flag: Flag
+    ) -> tuple[Release, Track | None] | Flagged:
+        """The Release (and single Track) a missing-release Flag's original request names, now
+        that MusicBrainz may have it; else the Flag, still standing."""
+        item = _request_item(flag)
+        terms = item.terms
+        find = find_track if terms.track else find_release_groups
+        found = await find(s.musicbrainz, Wanted(item.describe(), terms))
+        if not found.groups:
+            reason = (
+                "MusicBrainz still has no official Release matching this, after "
+                f"{_listed(found.tried)}"
+            )
+        elif len(found.groups) > 1 or found.close:
+            reason = "MusicBrainz has several Release groups that could be this"
+        elif target := await soulseek_target(s.musicbrainz, found.groups[0], found.wanted):
+            return target.release, target.track
+        else:
+            reason = f"MusicBrainz lists no Release of {found.groups[0].title} to file it by"
+        return Flagged(flag.subject, reason, STAGED_MISSING_HINT, flag.id)
+
+    async def _pin_request(
+        self, s: Services, flag: Flag, mbid: str
+    ) -> tuple[Release, Track | None] | NotFoundItem:
+        """The Release `mbid` names, and on it the single Track the Flag's request asked for."""
+        pinned = await self._pinned(s, mbid)
+        if isinstance(pinned, NotFoundItem):
+            return pinned
+        title = flag.request.track if flag.request else None
+        if not title:
+            return pinned, None
+        track = track_on(pinned, (), title)
+        if track is None:
+            return NotFoundItem(mbid, f"this Release has no Track named {title!r}")
+        return pinned, track
 
     async def _pinned(self, s: Services, mbid: str) -> Release | NotFoundItem:
         release_id = _parse_release_id(mbid)
@@ -943,7 +936,7 @@ class Flow:
 
     async def _file_staged(
         self, s: Services, flag: Flag, release: Release, track: Track | None
-    ) -> FiledItem | Flagged:
+    ) -> FiledItem | FilingFailedItem | Flagged:
         """Import a Flag's staged folder as `release`. Filing clears its blocking Flags; a
         weak match leaves (or turns it into) a weak-match Flag on the folder."""
         assert flag.staging_subfolder is not None
@@ -961,6 +954,17 @@ class Flow:
                     )
                 )
             except FilingFailed as e:
+                if e.leftovers:
+                    # Filing again would collide with the leftovers, as in check_downloads: the
+                    # Flag is dropped so it isn't retried, and its files stay in Staging.
+                    s.store.delete_flag(flag.id)
+                    stuck = ", ".join(str(p) for p in e.leftovers)
+                    return FilingFailedItem(
+                        flag.subject,
+                        f"{e}. Not tried again: the undo left {stuck} in the Library; remove "
+                        "them by hand, then re-request the Release",
+                        e.leftovers,
+                    )
                 if flag.kind != "filing-failed":
                     return Flagged(
                         flag.subject, f"filing failed: {e}", RETRY_HINT, flag.id, flag.kind
@@ -992,18 +996,14 @@ class Flow:
 
 def _targets(
     s: Services, ids: Sequence[str] | None, kind: PendingKind | None, every: bool
-) -> list[Flag | UnavailableEntry]:
+) -> list[Flag | Unavailable]:
     if sum((ids is not None, kind is not None, every)) != 1:
-        raise SlskdMcpError("name the entries by exactly one of ids, kind or all")
+        raise InvalidArguments("name the entries by exactly one of ids, kind or all")
     if kind == "genre-override":
-        raise SlskdMcpError("genre overrides are removed with remove_override, not retried")
-    entries: list[Flag | UnavailableEntry] = [*s.store.flags(), *s.store.unavailables()]
+        raise InvalidArguments("genre overrides are removed with remove_override, not retried")
+    entries: list[Flag | Unavailable] = [*s.store.flags(), *s.store.unavailables()]
     if ids is None:
-        return [
-            e
-            for e in entries
-            if every or kind == (e.kind if isinstance(e, Flag) else "unavailable")
-        ]
+        return [e for e in entries if every or kind == e.kind]
     by_id = {e.id: e for e in entries}
     unknown = [i for i in ids if i not in by_id]
     if unknown:
@@ -1011,10 +1011,12 @@ def _targets(
     return [by_id[i] for i in dict.fromkeys(ids)]
 
 
-def _last_tried(entry: Flag | UnavailableEntry) -> datetime:
-    if isinstance(entry, UnavailableEntry):
-        return entry.last_tried
-    return entry.last_tried or entry.raised_at
+def _request_item(flag: Flag) -> RequestItem:
+    """A missing-release Flag's original request, to resolve again."""
+    terms = flag.request or SearchTerms()
+    return RequestItem(
+        artist=terms.artist, release=terms.release, track=terms.track, query=terms.query
+    )
 
 
 def _flag_about(f: Flag) -> str:
@@ -1024,14 +1026,6 @@ def _flag_about(f: Flag) -> str:
     if f.request is not None:
         about += [t for t in (f.request.artist, f.request.release, f.request.track) if t]
     return " ".join(about)
-
-
-def _unavailable_about(u: UnavailableEntry) -> str:
-    return u.release.display_name + (f" {u.track.title}" if u.track else "")
-
-
-def _entry_about(entry: Flag | UnavailableEntry) -> str:
-    return entry.subject if isinstance(entry, Flag) else _unavailable_about(entry)
 
 
 async def _queue_files(
@@ -1047,6 +1041,33 @@ async def _queue_files(
         )
     except NotFound as e:
         return QueueFailed(str(e))
+
+
+def _hold_staged(
+    s: Services, d: Download, folder: Path, kind: FlagKind, reason: str, detail: str
+) -> DownloadReport:
+    """Hold `d`'s staged folder under a blocking Flag of `kind`, and report it `flagged`."""
+    flag = s.store.raise_flag(
+        Flag(
+            id=new_id("fl"),
+            kind=kind,
+            subject=d.staging_subfolder,
+            reason=reason,
+            raised_at=s.clock.now(),
+            release=d.release,
+            track=d.track,
+            staging_subfolder=d.staging_subfolder,
+            top_genre=d.top_genre,
+            genres=d.genres,
+        )
+    )
+    return _flagged_report(d, folder, kind, flag.id, detail)
+
+
+def _flagged_report(
+    d: Download, folder: Path, kind: FlagKind, flag_id: str, detail: str
+) -> DownloadReport:
+    return _settled(d, folder, "flagged", flag=kind, flag_id=flag_id, detail=detail)
 
 
 def _settled(
