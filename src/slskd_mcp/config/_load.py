@@ -27,7 +27,6 @@ SECRET_ENV = {
 """Secrets that may come from config or env; env wins."""
 REQUIRED_SECRETS = (("slskd", "api_key"),)
 """Each is required on its own; OpenSubsonic needs a password or a token, checked below."""
-SETUP_HINT = "run `slskd-mcp setup` to create one"
 
 
 def default_config_path(flag: str | None) -> Path:
@@ -45,7 +44,7 @@ def load(path: Path, *, retired: Mapping[str, Retired] = RETIRED) -> Config | Co
     try:
         raw = tomllib.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        return ConfigError(f"config file not found; {SETUP_HINT}", file=file)
+        return ConfigError("config file not found", file=file)
     except OSError as e:
         return ConfigError(f"can't read the config file: {e.strerror}", file=file)
     except tomllib.TOMLDecodeError as e:

@@ -1480,15 +1480,14 @@ def _scrub(result: CallToolResult, secrets: list[str]) -> CallToolResult:
     return CallToolResult(content=content, structured_content=structured, is_error=result.is_error)
 
 
-SETUP = "slskd-mcp setup"
+_SETUP_POINTER = "fix the config file, or run `slskd-mcp setup`"
+"""Ends every config error's message; `ConfigError.problem` never carries it."""
 
 
 def _error(e: SlskdMcpError) -> CallToolResult:
     match e:
         case ConfigError():
-            message = e.problem
-            if SETUP not in message:
-                message += f"; fix the config file, or run `{SETUP}`"
+            message = f"{e.problem}; {_SETUP_POINTER}"
             detail = ErrorDetail(kind="config", message=message, file=e.file, key=e.key)
         case ServiceUnavailable():
             detail = ErrorDetail(kind="service_unavailable", message=str(e), service=e.service)

@@ -81,12 +81,12 @@ def test_a_missing_key_says_where_to_set_it(tmp_path: Path):
     assert "SLSKD_API_KEY" in error.problem
 
 
-def test_a_missing_file_points_to_setup(tmp_path: Path):
+def test_a_missing_file_is_a_config_error_at_its_path(tmp_path: Path):
     error = load(tmp_path / "nope.toml")
 
     assert isinstance(error, ConfigError)
     assert error.file == str(tmp_path / "nope.toml")
-    assert "slskd-mcp setup" in error.problem
+    assert error.problem == "config file not found"
 
 
 def test_invalid_toml_is_a_config_error(tmp_path: Path):

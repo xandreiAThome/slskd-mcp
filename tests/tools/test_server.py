@@ -1069,6 +1069,20 @@ def config_file(tmp_path: Path, extra: str = "") -> str:
     )
 
 
+async def test_a_missing_config_file_points_to_setup_once(tmp_path: Path):
+    path = tmp_path / "config.toml"
+
+    async with Client(build_server(create_app(path))) as client:
+        result = await client.call_tool("list_pending", {})
+
+    assert isinstance(result.structured_content, dict)
+    error = result.structured_content["error"]
+    assert error["file"] == str(path)
+    assert error["message"] == (
+        "config file not found; fix the config file, or run `slskd-mcp setup`"
+    )
+
+
 async def test_editing_the_config_between_tool_calls_takes_effect_without_a_restart(
     tmp_path: Path,
 ):

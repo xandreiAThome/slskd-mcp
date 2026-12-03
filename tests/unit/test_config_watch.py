@@ -72,5 +72,5 @@ def test_a_deleted_file_is_reported_and_a_restored_one_loads(tmp_path: Path):
     save_config(path, MINIMAL)
     restored = watcher.current()
 
-    assert isinstance(missing, ConfigError) and "slskd-mcp setup" in missing.problem
+    assert isinstance(missing, ConfigError) and missing.problem == "config file not found"
     assert isinstance(restored, Config)
