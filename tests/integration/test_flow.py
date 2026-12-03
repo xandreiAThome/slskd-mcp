@@ -16,7 +16,6 @@ from slskd_mcp.flow import (
     NeedsChoice,
     NotFoundItem,
     Queued,
-    QueueFailed,
     RequestItem,
     Services,
     UnavailableItem,
@@ -59,6 +58,7 @@ def world(
     auto_download: bool = False,
     shortlist_size: int = 5,
     retry_failed_files: int = 1,
+    max_fallbacks: int = 3,
     quality: tuple[QualityTier, ...] = (QualityTier.FLAC, QualityTier.MP3_320),
     genres: dict[str, list[str]] | None = None,
 ) -> World:
@@ -78,6 +78,7 @@ def world(
             quality=quality,
             shortlist_size=shortlist_size,
             retry_failed_files=retry_failed_files,
+            max_fallbacks=max_fallbacks,
         ),
         genres=genres,
     )
@@ -612,7 +613,7 @@ async def test_a_file_that_reaches_staging_during_the_re_check_is_filed(tmp_path
     assert w.clock.sleeps, "found on a re-check, not the first look"
 
 
-async def test_with_no_retries_a_settled_download_with_a_failed_file_failed(tmp_path: Path):
+async def test_with_no_retries_a_failed_file_goes_straight_to_fallback(tmp_path: Path):
     w = world(tmp_path, retry_failed_files=0)
     await queued(w)
     [batch] = w.slskd.queued
@@ -623,7 +624,7 @@ async def test_with_no_retries_a_settled_download_with_a_failed_file_failed(tmp_
 
     [report] = await w.flow.check_downloads()
 
-    assert report.state == "failed"
+    assert report.state == "unavailable"
     [failure] = report.failures
     assert failure.filename == "02 - Paranoid Android.flac"
     assert failure.reason.startswith("errored")
@@ -705,7 +706,7 @@ async def test_a_retryable_failure_is_retried(tmp_path: Path, phase: TransferPha
         (TransferPhase.UNKNOWN_FAILURE, "A final state slskd-mcp doesn't know"),
     ],
 )
-async def test_a_failure_that_is_not_retryable_fails_the_download(
+async def test_a_failure_that_is_not_retryable_goes_straight_to_fallback(
     tmp_path: Path, phase: TransferPhase, exception: str
 ):
     w = world(tmp_path)
@@ -713,7 +714,7 @@ async def test_a_failure_that_is_not_retryable_fails_the_download(
 
     [report] = await w.flow.check_downloads()
 
-    assert report.state == "failed"
+    assert report.state == "unavailable"
     assert report.flag is None
     assert [f.filename for f in report.failures] == [PARANOID]
     assert exception in report.failures[0].reason
@@ -729,7 +730,7 @@ async def test_one_failure_that_is_not_retryable_means_nothing_is_retried(tmp_pa
 
     [report] = await w.flow.check_downloads()
 
-    assert report.state == "failed"
+    assert report.state == "unavailable"
     assert sorted(f.filename for f in report.failures) == ["01 - Airbag.flac", PARANOID]
     assert len(w.slskd.queued) == 1
 
@@ -768,7 +769,7 @@ async def test_a_retry_underway_is_reported_as_retrying(tmp_path: Path):
     assert report.speed == 1_000_000
 
 
-async def test_a_file_that_fails_again_after_its_last_retry_fails_the_download(
+async def test_a_file_that_fails_again_after_its_last_retry_falls_back(
     tmp_path: Path,
 ):
     w = world(tmp_path)
@@ -779,7 +780,7 @@ async def test_a_file_that_fails_again_after_its_last_retry_fails_the_download(
 
     [report] = await w.flow.check_downloads()
 
-    assert report.state == "failed"
+    assert report.state == "unavailable"
     assert [f.filename for f in report.failures] == [PARANOID]
     assert "Inactivity timeout" in report.failures[0].reason
     assert len(w.slskd.queued) == 2
@@ -796,20 +797,19 @@ async def test_retry_failed_files_sets_how_many_times_a_file_is_retried(tmp_path
 
     [report] = await w.flow.check_downloads()
 
-    assert report.state == "failed"
+    assert report.state == "unavailable"
     assert len(w.slskd.queued) == 3
 
 
-async def test_an_uploader_gone_offline_before_the_retry_fails_the_download(tmp_path: Path):
+async def test_an_uploader_gone_offline_before_the_retry_ends_the_candidate(tmp_path: Path):
     w = world(tmp_path)
     await failed_once(w, TransferPhase.ERRORED, "Remote connection closed")
     w.slskd.go_offline("u")
 
     [report] = await w.flow.check_downloads()
-    [again] = await w.flow.check_downloads()
 
-    assert report.state == "failed"
-    assert again.state == "failed"
+    assert report.state == "unavailable", "nobody else shares it"
+    assert await w.flow.check_downloads() == [], "reported once"
     assert len(w.slskd.queued) == 1
 
 
@@ -842,7 +842,7 @@ async def test_overlapping_checks_retry_a_failed_file_once(tmp_path: Path):
     assert len(w.slskd.queued) == 2
 
 
-async def test_a_file_that_failed_to_enqueue_fails_the_download(tmp_path: Path):
+async def test_a_file_that_failed_to_enqueue_falls_back(tmp_path: Path):
     w = world(tmp_path)
     w.slskd.fail_enqueue("03 - Subterranean Homesick Alien.flac")
     await queued(w)
@@ -851,7 +851,7 @@ async def test_a_file_that_failed_to_enqueue_fails_the_download(tmp_path: Path):
 
     [report] = await w.flow.check_downloads()
 
-    assert report.state == "failed"
+    assert report.state == "unavailable"
     assert [f.filename for f in report.failures] == ["03 - Subterranean Homesick Alien.flac"]
 
 
@@ -910,7 +910,9 @@ async def test_an_unknown_download_id_is_not_found(tmp_path: Path):
         await w.flow.check_downloads(download_ids=["dl-nope"])
 
 
-async def test_an_uploader_gone_offline_before_queueing_is_reported(tmp_path: Path):
+async def test_an_uploader_gone_offline_before_queueing_leaves_nothing_else_unavailable(
+    tmp_path: Path,
+):
     w = world(tmp_path)
     share_flac(w, "u")
     choice = await request_choice(w)
@@ -918,8 +920,8 @@ async def test_an_uploader_gone_offline_before_queueing_is_reported(tmp_path: Pa
 
     result = await w.flow.choose(choice.choices[0].choice_id)
 
-    assert isinstance(result, QueueFailed)
-    assert "offline" in result.reason
+    assert isinstance(result, UnavailableItem)
+    assert w.slskd.queued == {}
 
 
 async def test_a_near_miss_from_the_first_search_survives_an_empty_retry(tmp_path: Path):

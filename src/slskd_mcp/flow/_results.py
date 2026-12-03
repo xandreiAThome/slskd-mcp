@@ -97,7 +97,9 @@ class NeedsChoice:
     """Set for a single Track: only its file is downloaded from the chosen folder."""
     thin_genre: ThinGenre | None = None
     status: Literal["needs_choice"] = "needs_choice"
-    kind: Literal["candidate"] = "candidate"
+    kind: Literal["candidate", "fallback"] = "candidate"
+    """`fallback`: the shortlist after a Candidate failed (or was switched away from, or went
+    offline), its uploader left out."""
 
 
 @dataclass(frozen=True)
@@ -219,6 +221,8 @@ class ItemError:
 @dataclass(frozen=True)
 class QueueFailed:
     reason: str
+    uploader_offline: bool = False
+    """The uploader couldn't be reached to queue the batch: a fallback leaves them out."""
     status: Literal["queue_failed"] = "queue_failed"
 
 
@@ -258,14 +262,44 @@ class FileFailure:
     reason: str
 
 
-DownloadState = Literal["in_progress", "retrying", "filing_failed", "filed", "flagged", "failed"]
+DownloadState = Literal[
+    "in_progress",
+    "retrying",
+    "stalled",
+    "awaiting_fallback",
+    "unavailable",
+    "filing_failed",
+    "filed",
+    "flagged",
+    "failed",
+]
 """`retrying`: some files failed and only those were queued again from the same Candidate.
+`stalled`: not settled, and no bytes have moved for `stall_after` (started) or
+`queue_stall_after` (still queued remotely); never acted on automatically.
+`awaiting_fallback`: it failed, and a fallback shortlist waits for a choice.
+`unavailable`: it failed, and no other Candidate qualifies, or `max_fallbacks` have failed.
 `filing_failed`: every file is in Staging but filing failed. It is tried again on the next
 check, up to FILING_ATTEMPTS in a row (then it is `flagged` filing-failed), unless the undo left
-files in the Library."""
+files in the Library. `failed`: it failed with no fallback: slskd reported a file done that
+isn't in Staging, slskd lost the batch, or a missing-release override download failed."""
 
-UNDERWAY: frozenset[DownloadState] = frozenset({"in_progress", "retrying"})
+UNDERWAY: frozenset[DownloadState] = frozenset({"in_progress", "retrying", "stalled"})
 """The states of a Download whose transfers are still running; every other state is settled."""
+
+DownloadAction = Literal["wait", "cancel", "switch"]
+"""What the user can do about a Download; `wait` is doing nothing."""
+
+ManageAction = Literal["cancel", "switch"]
+"""`manage_download`'s actions; `discard` and `file_anyway` come with duplicate checks."""
+
+
+@dataclass(frozen=True)
+class Stall:
+    """No bytes have moved for `seconds`, past the `threshold` config key."""
+
+    threshold: Literal["stall_after", "queue_stall_after"]
+    seconds: float
+
 
 NoteKind = Literal["quality-mismatch", "path-collision", "staging-leftover"]
 
@@ -404,3 +438,25 @@ class DownloadReport:
     """Why it was flagged, or why filing failed."""
     thin_genre: ThinGenre | None = None
     """A `filed` Download's Release group has a thin-genre Flag."""
+    stall: Stall | None = None
+    fallback: NeedsChoice | None = None
+    """`awaiting_fallback`: the fallback shortlist, handled with `choose`."""
+    unavailable: UnavailableItem | None = None
+    """`unavailable`: the saved Unavailable, with its near-miss."""
+    replaces: str | None = None
+    """Under auto_download, a fallback queued in place of the failed Download with this ID."""
+    actions: tuple[DownloadAction, ...] = ()
+
+
+@dataclass(frozen=True)
+class Cancelled:
+    """The Download's transfers were cancelled, its Staging folder and record deleted."""
+
+    download_id: str
+    deleted: Path | None
+    status: Literal["cancelled"] = "cancelled"
+
+
+ManageDownloadOutcome = Cancelled | NeedsChoice | UnavailableItem
+"""`cancel` cancels; `switch` cancels, then offers a fallback shortlist, or the Release is
+Unavailable when nothing else qualifies."""

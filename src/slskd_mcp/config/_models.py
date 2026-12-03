@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 from platformdirs import user_data_path
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from slskd_mcp.domain import Layout, QualityTier
 
@@ -36,14 +37,45 @@ class MusicBrainzConfig(_Section):
     thin_genre_votes: int = 2
 
 
+_DURATION = re.compile(r"^\s*(\d+)\s*([smhd])\s*$")
+_UNIT_SECONDS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
+
+
+def seconds(duration: str) -> int:
+    """A duration such as `'30m'` or `'6h'`, in seconds."""
+    match = _DURATION.match(duration)
+    if match is None:
+        raise ValueError("a duration such as '45s', '30m', '6h' or '2d'")
+    return int(match.group(1)) * _UNIT_SECONDS[match.group(2)]
+
+
+def _duration(value: str) -> str:
+    seconds(value)
+    return value
+
+
+Duration = Annotated[str, AfterValidator(_duration)]
+
+
 class DownloadConfig(_Section):
     quality: tuple[QualityTier, ...] = Field(default=DEFAULT_QUALITY, min_length=1)
     duration_tolerance: int = Field(default=5, ge=0)
     shortlist_size: int = Field(default=5, ge=1)
-    stall_after: str = "30m"
-    queue_stall_after: str = "6h"
+    stall_after: Duration = "30m"
+    """Started, but no bytes moving for this long: stalled."""
+    queue_stall_after: Duration = "6h"
+    """Still queued remotely, never started, for this long: stalled."""
     retry_failed_files: int = Field(default=1, ge=0)
     max_fallbacks: int = Field(default=3, ge=0)
+    """Candidates that may fail for a Release before it is Unavailable."""
+
+    @property
+    def stall_after_s(self) -> int:
+        return seconds(self.stall_after)
+
+    @property
+    def queue_stall_after_s(self) -> int:
+        return seconds(self.queue_stall_after)
 
 
 class LayoutCustomConfig(_Section):

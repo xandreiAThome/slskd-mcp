@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import uuid
 from collections.abc import Iterable, Sequence
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, cast
 from urllib.parse import quote
@@ -134,6 +135,15 @@ class Slskd:
         if response.status_code == 404:
             return None
         return [t.to_domain() for t in _WireBatch.model_validate(response.json()).transfers]
+
+    async def cancel(self, username: str, transfer_id: str) -> None:
+        """Cancel one transfer. One slskd no longer knows is already gone, so a 404 is quiet.
+        Whether slskd deletes the partial file itself is unverified (verify.md #7)."""
+        await self._request(
+            "DELETE",
+            f"/transfers/downloads/{quote(username, safe='')}/{quote(transfer_id, safe='')}",
+            allow={404},
+        )
 
     # --- Health -----------------------------------------------------------------
 
@@ -271,6 +281,8 @@ class _WireTransfer(_Wire):
     bytes_transferred: int = Field(default=0, alias="bytesTransferred")
     average_speed: float = Field(default=0.0, alias="averageSpeed")
     exception: str | None = None
+    id: str = ""
+    started_at: datetime | None = Field(default=None, alias="startedAt")
 
     def to_domain(self) -> TransferStatus:
         phase = _phase(self.state)
@@ -283,7 +295,16 @@ class _WireTransfer(_Wire):
             bytes_transferred=self.bytes_transferred,
             average_speed=self.average_speed,
             exception=self.exception,
+            transfer_id=self.id,
+            started_at=_utc(self.started_at),
         )
+
+
+def _utc(at: datetime | None) -> datetime | None:
+    """slskd writes `startedAt` with a `Z` but some other times without one; all are UTC."""
+    if at is None or at.tzinfo is not None:
+        return at
+    return at.replace(tzinfo=UTC)
 
 
 _QUEUE_FULL_REASONS = ("too many files", "too many megabytes", "queue full", "queue is full")

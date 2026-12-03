@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, Integer, MetaData, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, Integer, MetaData, String, UniqueConstraint
 from sqlalchemy.engine import Dialect
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import TypeDecorator
@@ -65,6 +65,14 @@ class DownloadRow(Base):
     """Set for a missing-release override download: held in Staging, never filed."""
     filing_attempts: Mapped[int] = mapped_column(Integer, server_default="0")
     """How many times in a row filing has failed."""
+    attempts: Mapped[int] = mapped_column(Integer, server_default="1")
+    """How many Candidates have been tried for the Release, this one included."""
+    excluded_uploaders: Mapped[list[str]] = mapped_column(JSON, server_default="[]")
+    """Uploaders that already failed for the Release, left out of a fallback search."""
+    awaiting_fallback: Mapped[bool] = mapped_column(Boolean, server_default="0")
+    progress_bytes: Mapped[int] = mapped_column(Integer, server_default="0")
+    progress_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
+    """When bytes were last seen moving: what a stall is measured from."""
 
 
 class FlagRow(Base):

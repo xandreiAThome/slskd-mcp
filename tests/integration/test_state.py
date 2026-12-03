@@ -104,6 +104,36 @@ def test_a_downloads_filing_attempts_are_read_back_after_reopening(tmp_path: Pat
     assert Store.open(db).download(d.id) == d
 
 
+def test_a_downloads_fallback_and_progress_are_read_back_after_reopening(tmp_path: Path):
+    db = tmp_path / "state.db"
+    d = replace(
+        a_download(),
+        attempts=3,
+        excluded_uploaders=("first", "second"),
+        awaiting_fallback=True,
+        progress_bytes=12_000_000,
+        progress_at=datetime(2026, 12, 1, 13, tzinfo=UTC),
+    )
+    Store.open(db).save_download(d)
+
+    assert Store.open(db).download(d.id) == d
+
+
+def test_recording_progress_changes_only_the_progress(tmp_path: Path):
+    store = Store.open(tmp_path / "state.db")
+    d = a_download()
+    store.save_download(d)
+    store.save_download(replace(d, batch_id="batch-2", retries=1))
+    at = datetime(2026, 12, 1, 13, tzinfo=UTC)
+
+    store.record_progress(d.id, 5_000_000, at)
+
+    saved = store.download(d.id)
+    assert saved is not None
+    assert (saved.batch_id, saved.retries) == ("batch-2", 1)
+    assert (saved.progress_bytes, saved.progress_at) == (5_000_000, at)
+
+
 # --- Flags ---------------------------------------------------------------------------
 
 
@@ -210,6 +240,15 @@ def test_the_same_release_unavailable_again_counts_another_attempt(tmp_path: Pat
     assert again.id == first.id
     assert (again.first_seen, again.last_tried, again.attempts) == (first.first_seen, later, 2)
     assert store.unavailables() == [again]
+
+
+def test_an_unavailable_after_several_candidates_failed_counts_each_of_them(tmp_path: Path):
+    store = Store.open(tmp_path / "state.db")
+    store.save_unavailable(an_unavailable("un-first"))
+
+    again = store.save_unavailable(replace(an_unavailable("un-second"), attempts=3))
+
+    assert again.attempts == 4
 
 
 def test_a_single_track_is_unavailable_apart_from_its_release(tmp_path: Path):

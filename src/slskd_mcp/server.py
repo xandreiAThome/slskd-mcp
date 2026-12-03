@@ -43,10 +43,12 @@ from slskd_mcp.errors import (
 )
 from slskd_mcp.filing import Filer
 from slskd_mcp.flow import (
+    Cancelled,
     ChoiceExpired,
     ChooseOutcome,
     ChoseTogether,
     Dismissed,
+    DownloadAction,
     DownloadReport,
     DownloadState,
     FiledItem,
@@ -57,6 +59,8 @@ from slskd_mcp.flow import (
     GenreOverridden,
     ItemError,
     ItemResult,
+    ManageAction,
+    ManageDownloadOutcome,
     NeedsChoice,
     NeedsGenreChoice,
     NeedsOverrideChoice,
@@ -115,7 +119,12 @@ Download is tagged and filed in the same call, with no second confirmation: repo
 paths and any notes. `flagged` (weak-match) means beets couldn't match the files to the Release \
 confidently, so they were left in the Staging folder for the user to look at. `flagged` \
 (filing-failed) means filing failed 3 times in a row (the Library isn't writable, the disk is \
-full): it is no longer tried automatically and the files stay in the Staging folder.
+full): it is no longer tried automatically and the files stay in the Staging folder. \
+`awaiting_fallback` means the download failed: show its `fallback` shortlist (other uploaders' \
+folders, kind `fallback`) and choose one like a Candidate. Under auto_download the next folder \
+is queued instead, reported with `replaces`. `unavailable` means nothing else qualifies, or 3 \
+folders failed. `stalled` means no bytes are moving; nothing happens automatically: ask whether \
+to wait, cancel or switch (manage_download), and act only on the user's answer.
 4. Flags and Unavailables are saved. list_pending lists them; manage_pending retries or \
 dismisses them, only when the user asks. A retry returns results like request_release. A \
 weak-match or a staged missing-release can be retried with the right MusicBrainz Release ID \
@@ -335,7 +344,11 @@ class ThinGenreOut(BaseModel):
 
 class NeedsChoiceOut(BaseModel):
     status: Literal["needs_choice"] = "needs_choice"
-    kind: Literal["candidate"] = "candidate"
+    kind: Literal["candidate", "fallback"] = Field(
+        default="candidate",
+        description="fallback: the shortlist after a Candidate failed, was switched away from, "
+        "or its uploader went offline; uploaders that already failed are left out",
+    )
     question: str
     release: ReleaseOut
     track: TrackOut | None = Field(
@@ -559,6 +572,14 @@ class FilingNoteOut(BaseModel):
     )
 
 
+class StallOut(BaseModel):
+    threshold: Literal["stall_after", "queue_stall_after"] = Field(
+        description="stall_after: started, but no bytes moving; queue_stall_after: still "
+        "queued by the uploader, never started"
+    )
+    seconds: float = Field(description="How long no bytes have moved")
+
+
 class DownloadStatusOut(BaseModel):
     download_id: str
     state: DownloadState
@@ -581,10 +602,40 @@ class DownloadStatusOut(BaseModel):
     thin_genre: ThinGenreOut | None = Field(
         description="filed: the Release group's genres are thin; its Flag now holds these paths"
     )
+    stall: StallOut | None = Field(description="stalled: which threshold, and for how long")
+    fallback: NeedsChoiceOut | None = Field(
+        description="awaiting_fallback: the fallback shortlist; pass a choice_id to choose"
+    )
+    unavailable: UnavailableOut | None = Field(
+        description="unavailable: no other Candidate qualifies, or max_fallbacks Candidates "
+        "failed; saved as an Unavailable"
+    )
+    replaces: str | None = Field(
+        description="Under auto_download, a fallback queued in place of the failed Download "
+        "with this ID"
+    )
+    actions: list[DownloadAction] = Field(
+        description="What manage_download can do with it now; wait means doing nothing"
+    )
 
 
 class CheckDownloadsResult(BaseModel):
     downloads: list[DownloadStatusOut]
+
+
+class CancelledOut(BaseModel):
+    status: Literal["cancelled"] = "cancelled"
+    download_id: str
+    deleted_folder: str | None = Field(
+        description="The Staging folder deleted with its partial files, if there was one"
+    )
+
+
+class ManageDownloadResult(BaseModel):
+    result: CancelledOut | NeedsChoiceOut | UnavailableOut = Field(
+        description="cancel: cancelled. switch: a fallback shortlist (needs_choice, kind "
+        "fallback) to choose from, or unavailable when nothing else qualifies"
+    )
 
 
 class RequestOut(BaseModel):
@@ -868,17 +919,7 @@ def _near_miss(n: NearMiss | None) -> NearMissOut | None:
 def _request_item(result: ItemResult) -> ItemOut:
     match result:
         case NeedsChoice():
-            return NeedsChoiceOut(
-                question=result.question,
-                release=_release(result.release),
-                track=_track(result.track),
-                top_genre=result.top_genre,
-                target=result.target,
-                thin_genre=_thin_genre(result.thin_genre),
-                choices=[
-                    _candidate(c.choice_id, c.recommended, c.candidate) for c in result.choices
-                ],
-            )
+            return _needs_choice(result)
         case Queued() | QueueFailed():
             return _queue_outcome(result)
         case NeedsGenreChoice():
@@ -916,13 +957,7 @@ def _request_item(result: ItemResult) -> ItemOut:
                 ],
             )
         case UnavailableItem():
-            return UnavailableOut(
-                unavailable_id=result.unavailable_id,
-                release=_release(result.release),
-                track=_track(result.track),
-                near_miss=_near_miss(result.near_miss),
-                searched=list(result.searched),
-            )
+            return _unavailable(result)
         case Flagged():
             return FlaggedOut(
                 flag=result.flag,
@@ -940,6 +975,42 @@ def _request_item(result: ItemResult) -> ItemOut:
             return NotFoundOut(input=result.input, reason=result.reason)
         case ItemError():
             return ItemErrorOut(input=result.input, service=result.service, message=result.message)
+
+
+def _needs_choice(result: NeedsChoice) -> NeedsChoiceOut:
+    return NeedsChoiceOut(
+        kind=result.kind,
+        question=result.question,
+        release=_release(result.release),
+        track=_track(result.track),
+        top_genre=result.top_genre,
+        target=result.target,
+        thin_genre=_thin_genre(result.thin_genre),
+        choices=[_candidate(c.choice_id, c.recommended, c.candidate) for c in result.choices],
+    )
+
+
+def _unavailable(result: UnavailableItem) -> UnavailableOut:
+    return UnavailableOut(
+        unavailable_id=result.unavailable_id,
+        release=_release(result.release),
+        track=_track(result.track),
+        near_miss=_near_miss(result.near_miss),
+        searched=list(result.searched),
+    )
+
+
+def _manage_download_outcome(
+    result: ManageDownloadOutcome,
+) -> CancelledOut | NeedsChoiceOut | UnavailableOut:
+    match result:
+        case Cancelled():
+            deleted = str(result.deleted) if result.deleted else None
+            return CancelledOut(download_id=result.download_id, deleted_folder=deleted)
+        case NeedsChoice():
+            return _needs_choice(result)
+        case UnavailableItem():
+            return _unavailable(result)
 
 
 def _choose_outcome(result: ChooseOutcome) -> ChooseOut:
@@ -1035,6 +1106,11 @@ def _status(r: DownloadReport) -> DownloadStatusOut:
         flag_id=r.flag_id,
         detail=r.detail,
         thin_genre=_thin_genre(r.thin_genre),
+        stall=StallOut(threshold=r.stall.threshold, seconds=r.stall.seconds) if r.stall else None,
+        fallback=_needs_choice(r.fallback) if r.fallback else None,
+        unavailable=_unavailable(r.unavailable) if r.unavailable else None,
+        replaces=r.replaces,
+        actions=list(r.actions),
     )
 
 
@@ -1318,13 +1394,20 @@ def build_server(app: App) -> MCPServer:
     ) -> Annotated[CallToolResult, CheckDownloadsResult]:
         """Report each Download's progress, and tag and file the finished ones into the Library.
 
-        States: in_progress (percent, speed); retrying (some files failed and only those
-        were queued again from the same uploader: failures lists them); filed (Library paths,
-        plus quality-mismatch, path-collision and staging-leftover notes); flagged (weak-match,
+        States: in_progress (percent, speed; `replaces` when it is a fallback queued under
+        auto_download); retrying (some files failed and only those were queued again from the
+        same uploader: failures lists them); stalled (no bytes moving: `stall` says which
+        threshold and how long; never acted on automatically, offer wait, cancel or switch);
+        awaiting_fallback (it failed: `fallback` is a shortlist of other uploaders' folders to
+        choose from); unavailable (it failed and nothing else qualifies, or 3 Candidates
+        failed: saved as an Unavailable, reported once); filed (Library paths, plus
+        quality-mismatch, path-collision and staging-leftover notes); flagged (weak-match,
         a missing-release override, or filing-failed after 3 failed filings in a row: held in
         the Staging folder and saved as the Flag `flag_id`, reported once); failed (a reason
-        per file); filing_failed (in Staging, but filing failed: see detail; tried again next
-        call unless the detail says otherwise).
+        per file, with no fallback: slskd reported a file done that never reached the Staging
+        folder, slskd lost the batch, or a missing-release override download failed);
+        filing_failed (in Staging, but filing failed: see detail; tried again next call unless
+        the detail says otherwise). `actions` lists what manage_download can do with each.
         """
 
         async def run() -> CallToolResult:
@@ -1334,6 +1417,31 @@ def build_server(app: App) -> MCPServer:
                 f"{o.release.artist} - {o.release.title}: {o.state} {o.percent:g}%" for o in outs
             )
             return _ok(CheckDownloadsResult(downloads=outs), summary or "no Downloads")
+
+        return await guarded(run)
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            read_only_hint=False, destructive_hint=True, open_world_hint=True
+        ),
+    )
+    async def manage_download(
+        download_id: Annotated[str, Field(description="The dl- ID from check_downloads")],
+        action: Annotated[
+            ManageAction,
+            Field(
+                description="cancel: cancel its transfers in slskd, delete its Staging folder "
+                "(partial files included) and stop following it. switch: cancel, then offer "
+                "a fallback shortlist of other uploaders' folders, handled with choose"
+            ),
+        ],
+    ) -> Annotated[CallToolResult, ManageDownloadResult]:
+        """Cancel a Download, or switch it to another uploader. Usable at any time, for
+        example on a stalled Download, but only when the user asks."""
+
+        async def run() -> CallToolResult:
+            result = _manage_download_outcome(await app.flow.manage_download(download_id, action))
+            return _ok(ManageDownloadResult(result=result), result.status.replace("_", " "))
 
         return await guarded(run)
 
