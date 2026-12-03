@@ -62,7 +62,7 @@ include_external_packages = true
 name = "Imports point down the layers"
 type = "layers"
 layers = [
-    "slskd_mcp.__main__ : slskd_mcp.server : (slskd_mcp.setup) : slskd_mcp.health",
+    "slskd_mcp.__main__ : slskd_mcp.server : slskd_mcp.setup : slskd_mcp.health",
     "slskd_mcp.flow",
     "slskd_mcp.duplicates",
     "slskd_mcp.ranking | slskd_mcp.genres | slskd_mcp.filing | slskd_mcp.state | slskd_mcp.clients | slskd_mcp.config",
@@ -75,6 +75,7 @@ type = "forbidden"
 source_modules = [
     "slskd_mcp.__main__",
     "slskd_mcp.server",
+    "slskd_mcp.setup",
     "slskd_mcp.health",
     "slskd_mcp.flow",
     "slskd_mcp.duplicates",
@@ -95,6 +96,7 @@ name = "Only server imports mcp"
 type = "forbidden"
 source_modules = [
     "slskd_mcp.__main__",
+    "slskd_mcp.setup",
     "slskd_mcp.health",
     "slskd_mcp.flow",
     "slskd_mcp.duplicates",
@@ -117,6 +119,7 @@ type = "forbidden"
 source_modules = [
     "slskd_mcp.__main__",
     "slskd_mcp.server",
+    "slskd_mcp.setup",
     "slskd_mcp.health",
     "slskd_mcp.flow",
     "slskd_mcp.duplicates",
@@ -138,6 +141,7 @@ type = "forbidden"
 source_modules = [
     "slskd_mcp.__main__",
     "slskd_mcp.server",
+    "slskd_mcp.setup",
     "slskd_mcp.health",
     "slskd_mcp.flow",
     "slskd_mcp.duplicates",
