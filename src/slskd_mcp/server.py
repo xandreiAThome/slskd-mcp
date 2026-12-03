@@ -1480,7 +1480,7 @@ def _scrub(result: CallToolResult, secrets: list[str]) -> CallToolResult:
     return CallToolResult(content=content, structured_content=structured, is_error=result.is_error)
 
 
-_SETUP_POINTER = "fix the config file, or run `slskd-mcp setup`"
+_SETUP_POINTER = "run `slskd-mcp setup` to create or fix it"
 """Ends every config error's message; `ConfigError.problem` never carries it."""
 
 

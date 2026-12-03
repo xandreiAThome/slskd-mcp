@@ -543,7 +543,7 @@ async def test_a_broken_config_is_the_shared_error_shape_except_for_check_setup(
     assert result.structured_content == {
         "error": {
             "kind": "config",
-            "message": "unknown key; fix the config file, or run `slskd-mcp setup`",
+            "message": "unknown key; run `slskd-mcp setup` to create or fix it",
             "file": "/c/config.toml",
             "key": "download.qualty",
             "service": None,
@@ -1078,9 +1078,7 @@ async def test_a_missing_config_file_points_to_setup_once(tmp_path: Path):
     assert isinstance(result.structured_content, dict)
     error = result.structured_content["error"]
     assert error["file"] == str(path)
-    assert error["message"] == (
-        "config file not found; fix the config file, or run `slskd-mcp setup`"
-    )
+    assert error["message"] == ("config file not found; run `slskd-mcp setup` to create or fix it")
 
 
 async def test_editing_the_config_between_tool_calls_takes_effect_without_a_restart(

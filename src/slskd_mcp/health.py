@@ -57,7 +57,7 @@ async def check_setup(
                 "config",
                 "fail",
                 f"{where}: {config.problem}" if where else config.problem,
-                "fix the config file, or run `slskd-mcp setup`",
+                "run `slskd-mcp setup` to create or fix it",
             )
         ]
     checks = [
