@@ -1092,3 +1092,41 @@ async def test_editing_the_config_between_tool_calls_takes_effect_without_a_rest
     assert "slskd-mcp setup" in error["message"]
     assert not fixed.is_error
     assert "sekrit" not in str(broken) + str(fixed)
+
+
+EVERY_TOOL: dict[str, dict[str, Any]] = {
+    "request_release": {"items": [{"mbid": US}]},
+    "choose": {"choice_id": "c-any"},
+    "check_downloads": {},
+    "manage_download": {"download_id": "dl-any", "action": "cancel"},
+    "check_setup": {},
+    "list_pending": {},
+    "manage_pending": {"action": "retry", "kind": "unavailable"},
+}
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        pytest.param(
+            "[discogs]\ntoken = 'sekrit-token'\ntokn = 'sekrit-token'\n", id="unknown-key"
+        ),
+        pytest.param("[discogs]\ntoken = ['sekrit-token']\n", id="secret-of-wrong-type"),
+        pytest.param("[discogs]\ntoken = 'sekrit-token\n", id="invalid-toml-on-a-secret"),
+        pytest.param("[discogs]\ntoken = 'sekrit-token'\n[beets]\ngenre = 1\n", id="owned-beets"),
+    ],
+)
+async def test_no_secret_appears_in_any_tool_output_when_the_config_is_invalid(
+    tmp_path: Path, broken: str
+):
+    path = tmp_path / "config.toml"
+    save_config(path, config_file(tmp_path) + broken)
+
+    async with Client(build_server(create_app(path))) as client:
+        tools = {tool.name for tool in (await client.list_tools()).tools}
+        results = {name: await client.call_tool(name, args) for name, args in EVERY_TOOL.items()}
+
+    assert tools == set(EVERY_TOOL)
+    for name, result in results.items():
+        assert name == "check_setup" or result.is_error, name
+        assert "sekrit" not in f"{result.content} {result.structured_content}", name
