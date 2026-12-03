@@ -541,6 +541,21 @@ async def test_example_paths_are_where_the_first_track_of_each_disc_is_filed(
     assert example_paths(layout, release, ROCK, custom_format) == (filed[0], filed[2])
 
 
+@pytest.mark.parametrize(
+    ("custom_format", "problem"),
+    [
+        ("$albumartist/%left{$album}/$track $title", "%left"),
+        ("$albumartist/%if{$year,a,b,c}/$title", "%if"),
+        ("   ", "needs a format"),
+    ],
+)
+def test_example_paths_refuse_a_custom_format_that_does_not_render(
+    custom_format: str, problem: str
+):
+    with pytest.raises(ValueError, match=problem):
+        example_paths(Layout.CUSTOM, ok_computer(), ROCK, custom_format)
+
+
 @pytest.mark.parametrize(("layout", "custom_format"), LAYOUTS)
 async def test_the_exported_beets_config_reproduces_the_layout_in_a_plain_beets_run(
     tmp_path: Path, layout: Layout, custom_format: str | None

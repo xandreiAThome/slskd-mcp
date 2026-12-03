@@ -7,6 +7,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
+import anyio
+
 from slskd_mcp.domain import Layout
 from slskd_mcp.filing._layout import artist_dash_album_format
 
@@ -21,13 +23,18 @@ class LayoutSuggestion:
     reason: str
 
 
-def suggest_layout(library: Path, top_genres: Iterable[str]) -> LayoutSuggestion | None:
+async def suggest_layout(library: Path, top_genres: Iterable[str]) -> LayoutSuggestion | None:
     """The preset closest to how the Library is already laid out, or a `custom` format derived
     from it; None when the Library has no folders to go by.
 
     Reads only the top two folder levels. A first level named after Top-level genres
     (`top_genres`) is a genre tree; folders whose names end in `(YYYY)` carry the year.
     """
+    genres = list(top_genres)
+    return await anyio.to_thread.run_sync(lambda: _suggest(library, genres))
+
+
+def _suggest(library: Path, top_genres: list[str]) -> LayoutSuggestion | None:
     first = _folders(library)
     if not first:
         return None
@@ -52,16 +59,22 @@ def suggest_layout(library: Path, top_genres: Iterable[str]) -> LayoutSuggestion
         )
     second = [f for parent in first for f in _folders(parent)]
     dated = [f for f in second if _YEAR_SUFFIX.search(f.name)]
-    if second and _most(dated, second):
+    if not second:
+        return LayoutSuggestion(
+            Layout.ARTIST_ALBUM,
+            None,
+            f"none of the {len(first)} top folders holds a folder, so there is no year to keep",
+        )
+    if _most(dated, second):
         return LayoutSuggestion(
             Layout.ARTIST_ALBUM_YEAR,
             None,
-            f"top folders are artists; {len(dated)} of {len(second)} album folders end in a year",
+            f"top folders are artists; {len(dated)} of {len(second)} Release folders end in a year",
         )
     return LayoutSuggestion(
         Layout.ARTIST_ALBUM,
         None,
-        f"top folders are artists; {len(second) - len(dated)} of {len(second)} album folders "
+        f"top folders are artists; {len(second) - len(dated)} of {len(second)} Release folders "
         "have no year",
     )
 

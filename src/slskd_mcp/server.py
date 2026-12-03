@@ -11,7 +11,7 @@ import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated, Any, Literal, Protocol
+from typing import Annotated, Any, Literal, Protocol, get_args
 
 import anyio
 from mcp.server.mcpserver import MCPServer
@@ -42,7 +42,6 @@ from slskd_mcp.domain import (
     Release,
     ReleaseGroupSummary,
     SystemClock,
-    TopLevelGenre,
     Track,
     Unavailable,
 )
@@ -53,7 +52,7 @@ from slskd_mcp.errors import (
     ServiceUnavailable,
     SlskdMcpError,
 )
-from slskd_mcp.filing import Filer, beets_export, example_paths, suggest_layout
+from slskd_mcp.filing import Filer
 from slskd_mcp.flow import (
     Cancelled,
     ChoiceExpired,
@@ -90,6 +89,7 @@ from slskd_mcp.flow import (
     PendingOutcome,
     Queued,
     QueueFailed,
+    RenderedLayout,
     RequestItem,
     Retagged,
     Services,
@@ -97,7 +97,7 @@ from slskd_mcp.flow import (
     ThinGenre,
     UnavailableItem,
 )
-from slskd_mcp.genres import DEFAULT_TABLE
+from slskd_mcp.flow import preview_layout as flow_preview_layout
 from slskd_mcp.state import LearnedGenres, Store
 
 INSTRUCTIONS = """\
@@ -1001,9 +1001,11 @@ class PreviewLayoutResult(BaseModel):
     )
     beets_config: dict[str, Any] = Field(
         description="For a plain beets run that lays files out as the chosen Layout (or the "
-        "current one when none is chosen): its `paths:`, with the disc prefix defined through "
-        "beets' `inline` plugin. Set `$top_genre` per Release with "
-        "`beet import --set top_genre=<genre>`"
+        "current one when none is chosen): its `paths:`, and the disc prefix defined through "
+        "beets' `inline` plugin. Merge it into the user's beets config: add `inline` to their "
+        "existing `plugins:` list rather than replacing the list. `beet import --set "
+        "top_genre=<genre>` sets one Top-level genre for the whole run, so import one genre's "
+        "folders per run"
     )
     applied: bool
 
@@ -1497,32 +1499,18 @@ def _ok(model: BaseModel, summary: str) -> CallToolResult:
     )
 
 
-_SAMPLE_RELEASE = Release(
-    id="sample",
-    title="OK Computer",
-    artist="Radiohead",
-    date="1997-05-21",
-    country=None,
-    release_group_id="sample",
-    medium_count=1,
-    tracks=(Track(1, 1, "Airbag", None, "sample"),),
-    original_date="1997-05-21",
-)
-"""What preview_layout renders each Layout against: the spec's own example."""
-_SAMPLE_TOP_GENRE = TopLevelGenre("Rock")
-_PRESETS = [layout for layout in Layout if layout is not Layout.CUSTOM]
 PresetName = Literal[
     "genre-artist-album-year", "genre-artist-album", "artist-album-year", "artist-album"
 ]
+"""The `preset` argument's values: the schema needs them spelled out."""
+assert set(get_args(PresetName)) == {p.value for p in Layout.presets()}
 
 
-def _layout_out(layout: Layout, custom_format: str | None = None) -> LayoutOut:
+def _layout_out(rendered: RenderedLayout) -> LayoutOut:
     return LayoutOut(
-        layout=layout,
-        custom_format=custom_format if layout is Layout.CUSTOM else None,
-        example_paths=list(
-            example_paths(layout, _SAMPLE_RELEASE, _SAMPLE_TOP_GENRE, custom_format)
-        ),
+        layout=rendered.layout,
+        custom_format=rendered.custom_format,
+        example_paths=list(rendered.example_paths),
     )
 
 
@@ -1817,46 +1805,30 @@ def build_server(app: App) -> MCPServer:
         run. With apply, write the chosen `preset` or `custom` format to the config."""
 
         async def run() -> CallToolResult:
-            if preset is not None and custom is not None:
-                raise SlskdMcpError("pass a preset or a custom format, not both")
-            if custom is not None and not custom.strip():
-                raise ConfigError(
-                    "the custom Layout needs a beets path format", key="layout_custom.format"
-                )
-            chosen = Layout(preset) if preset else Layout.CUSTOM if custom is not None else None
-            if apply:
-                if chosen is None:
-                    raise SlskdMcpError("apply needs a preset or a custom format")
-                if app.config_path is None:
-                    raise SlskdMcpError("the config isn't a file here, so it can't be written")
-                config_module.write_layout(app.config_path, chosen, custom)
-            config = app.refresh()
-            current_format = config.layout_custom.format if config.layout_custom else None
-            top_genres = list(config.genres if config.genres is not None else DEFAULT_TABLE)
-            suggested = await anyio.to_thread.run_sync(
-                lambda: suggest_layout(config.library, top_genres)
+            preview = await flow_preview_layout(
+                app.refresh,
+                app.config_path,
+                preset=Layout(preset) if preset else None,
+                custom=custom,
+                apply=apply,
             )
-            suggestion = None
-            if suggested is not None:
-                rendered = _layout_out(suggested.layout, suggested.custom_format)
-                suggestion = LayoutSuggestionOut(**rendered.model_dump(), reason=suggested.reason)
-            exported = (
-                beets_export(chosen, custom)
-                if chosen is not None
-                else beets_export(config.layout, current_format)
-            )
+            suggested = preview.suggestion
             result = PreviewLayoutResult(
-                presets=[_layout_out(p) for p in _PRESETS],
-                custom=_layout_out(Layout.CUSTOM, custom) if custom is not None else None,
-                current=_layout_out(config.layout, current_format),
-                suggestion=suggestion,
-                beets_config=exported,
-                applied=apply,
+                presets=[_layout_out(p) for p in preview.presets],
+                custom=_layout_out(preview.custom) if preview.custom else None,
+                current=_layout_out(preview.current),
+                suggestion=LayoutSuggestionOut(
+                    **_layout_out(suggested).model_dump(), reason=suggested.reason
+                )
+                if suggested
+                else None,
+                beets_config=preview.beets_config,
+                applied=preview.applied,
             )
-            summary = f"current: {config.layout}"
-            if suggestion is not None:
-                summary += f"; suggested: {suggestion.layout}"
-            if apply:
+            summary = f"current: {preview.current.layout}"
+            if suggested is not None:
+                summary += f"; suggested: {suggested.layout}"
+            if preview.applied:
                 summary += " (applied)"
             return _ok(result, summary)
 

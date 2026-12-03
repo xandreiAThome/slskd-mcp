@@ -1,6 +1,7 @@
 """The request, choice, download and pending workflows."""
 
 from slskd_mcp.flow._flow import Flow
+from slskd_mcp.flow._layout import preview_layout
 from slskd_mcp.flow._results import (
     PENDING_KINDS,
     Cancelled,
@@ -25,6 +26,7 @@ from slskd_mcp.flow._results import (
     GenreOverridden,
     ItemError,
     ItemResult,
+    LayoutPreview,
     ManageAction,
     ManageDownloadOutcome,
     NeedsChoice,
@@ -43,10 +45,12 @@ from slskd_mcp.flow._results import (
     Queued,
     QueueFailed,
     ReleaseGroupChoice,
+    RenderedLayout,
     RequestItem,
     Retagged,
     Stall,
     StillThin,
+    SuggestedLayout,
     ThinGenre,
     UnavailableItem,
 )
@@ -85,6 +89,7 @@ __all__ = [
     "GenreOverridden",
     "ItemError",
     "ItemResult",
+    "LayoutPreview",
     "ManageAction",
     "ManageDownloadOutcome",
     "MusicBrainzPort",
@@ -104,12 +109,15 @@ __all__ = [
     "QueueFailed",
     "Queued",
     "ReleaseGroupChoice",
+    "RenderedLayout",
     "RequestItem",
     "Retagged",
     "Services",
     "SlskdPort",
     "Stall",
     "StillThin",
+    "SuggestedLayout",
     "ThinGenre",
     "UnavailableItem",
+    "preview_layout",
 ]

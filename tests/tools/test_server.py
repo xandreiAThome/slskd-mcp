@@ -1151,6 +1151,23 @@ async def test_preview_layout_apply_needs_a_choice_and_refuses_an_empty_custom_f
     assert nothing.is_error
     assert empty.is_error
     assert isinstance(empty.structured_content, dict)
-    assert empty.structured_content["error"]["key"] == "layout_custom.format"
+    assert empty.structured_content["error"]["kind"] == "error", "a bad argument, not the config"
     assert both.is_error
+    assert config.read_text() == before
+
+
+async def test_preview_layout_apply_refuses_a_custom_format_that_does_not_render(
+    tmp_path: Path,
+):
+    config = layout_config(tmp_path)
+    before = config.read_text()
+
+    async with Client(build_server(create_app(config))) as client:
+        refused = await client.call_tool(
+            "preview_layout", {"custom": "$albumartist/%left{$album}/$title", "apply": True}
+        )
+
+    assert refused.is_error
+    assert isinstance(refused.structured_content, dict)
+    assert "%left" in refused.structured_content["error"]["message"]
     assert config.read_text() == before

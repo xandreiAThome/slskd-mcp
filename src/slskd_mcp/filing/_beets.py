@@ -457,18 +457,27 @@ def example_paths(
     extension: str = "flac",
 ) -> tuple[str, ...]:
     """Where the Layout files the first Track of each disc of `release`, relative to the
-    Library: what `preview_layout` shows. Rendered as `target_folder` is."""
+    Library: what `preview_layout` shows. Rendered as `target_folder` is.
+
+    Raises ValueError when a `custom` format is blank or a template function in it fails
+    (wrong arguments), where beets would write the error into the path instead."""
     path_format = paths_config(layout, custom_format)["default"]
     firsts: dict[int, Track] = {}
     for t in release.tracks:
         firsts.setdefault(t.medium, t)
     return tuple(
-        f"{_render(path_format, release, top_genre, t)}.{extension}" for t in firsts.values()
+        f"{_render(path_format, release, top_genre, t, strict=True)}.{extension}"
+        for t in firsts.values()
     )
 
 
 def _render(
-    path_format: str, release: Release, top_genre: TopLevelGenre, track: Track | None
+    path_format: str,
+    release: Release,
+    top_genre: TopLevelGenre,
+    track: Track | None,
+    *,
+    strict: bool = False,
 ) -> str:
     info = _album_info(release)
     values: dict[str, str] = {"albumartist": info.artist or ""}
@@ -494,8 +503,28 @@ def _render(
     values = {k: v.replace("/", "_").replace(os.sep, "_") for k, v in values.items()}
     functions = DefaultTemplateFunctions(Album(), None).functions()
     functions["aunique"] = lambda *_: ""
+    failures: list[str] = []
+    if strict:
+        functions = {name: _noting(name, f, failures) for name, f in functions.items()}
     rendered = Template(path_format).substitute(values, functions)
+    if failures:
+        raise ValueError(f"the format doesn't render: {failures[0]}")
     return sanitize_path(rendered)
+
+
+def _noting(
+    name: str, function: Callable[..., object], failures: list[str]
+) -> Callable[..., object]:
+    """`function`, noting in `failures` an error that beets would render into the path."""
+
+    def call(*args: str) -> object:
+        try:
+            return function(*args)
+        except Exception as e:
+            failures.append(f"%{name}{{}}: {e}")
+            raise
+
+    return call
 
 
 def _album_info(release: Release) -> AlbumInfo:

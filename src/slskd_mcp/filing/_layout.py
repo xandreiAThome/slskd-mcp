@@ -36,7 +36,7 @@ def paths_config(layout: Layout, custom_format: str | None = None) -> dict[str, 
     artist (`Various Artists`), and singles and EPs are filed like albums.
     """
     if layout is Layout.CUSTOM:
-        if not custom_format:
+        if custom_format is None or not custom_format.strip():
             raise ValueError("the custom Layout needs a format")
         path_format = custom_format
     else:
@@ -59,8 +59,9 @@ def beets_export(layout: Layout, custom_format: str | None = None) -> dict[str, 
     """The beets config a plain beets run needs to lay files out as the Layout does: the
     `paths:` it compiles to, plus the disc prefix defined with beets' `inline` plugin.
 
-    `$top_genre` is a per-Release field slskd-mcp sets from the Download record; a plain run
-    sets it with `beet import --set top_genre=<genre>`.
+    It is merged into the user's own beets config: `inline` joins their existing `plugins:`
+    list. `$top_genre` is a per-Release field slskd-mcp sets from the Download record; a plain
+    run sets it with `beet import --set top_genre=<genre>`, one genre for the whole run.
     """
     return {
         "plugins": ["inline"],
