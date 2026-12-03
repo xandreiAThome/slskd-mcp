@@ -123,12 +123,22 @@ def test_thin_musicbrainz_genres_give_way_to_the_artist_genres():
     assert decision == Decided("Rock", ("art rock", "indie rock"), "artist")
 
 
-def test_thin_musicbrainz_genres_are_still_used_when_no_other_source_has_any():
+def test_thin_musicbrainz_genres_give_way_to_the_models_suggestion():
+    sources = GenreSources(release_group=mb(("techno", 1)), suggested=("trap",))
+
+    decision = decide(sources, GenreMapping(TABLE), thin_votes=2)
+
+    assert decision == Decided("Hip Hop", ("trap",), "suggestion")
+
+
+def test_thin_musicbrainz_genres_alone_are_not_used():
     decision = decide(
         GenreSources(release_group=mb(("techno", 1))), GenreMapping(TABLE), thin_votes=2
     )
 
-    assert decision == Decided("Electronic", ("techno",), "musicbrainz")
+    assert isinstance(decision, Unclear)
+    assert decision.genres == ()
+    assert decision.source is None
 
 
 def test_the_models_suggested_genres_come_last():

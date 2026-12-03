@@ -40,7 +40,8 @@ def thin(w: World, rid: str = US, *genres: tuple[str, int]) -> Release:
 
 
 async def queue(w: World, mbid: str = US) -> Queued:
-    [result] = await w.flow.request([RequestItem(mbid=mbid)])
+    """Request and queue `mbid`, with the model suggesting "art rock" to fill a thin gap."""
+    [result] = await w.flow.request([RequestItem(mbid=mbid, genres=("art rock",))])
     assert isinstance(result, NeedsChoice)
     queued = await w.flow.choose(result.choices[0].choice_id)
     assert isinstance(queued, Queued)
@@ -63,7 +64,9 @@ async def test_a_thin_release_group_raises_one_flag_shared_by_its_editions(tmp_p
     assert flag.voting_url == f"https://musicbrainz.org/release-group/{GROUP}/tags"
 
 
-async def test_the_candidate_choice_shows_the_voting_link_and_genres_to_vote_for(tmp_path: Path):
+async def test_the_candidate_choice_shows_the_voting_link_and_the_suggested_genres_to_vote_for(
+    tmp_path: Path,
+):
     w = world(tmp_path)
     thin(w, US, ("art rock", 1))
     share_flac(w, "u")
@@ -73,7 +76,7 @@ async def test_the_candidate_choice_shows_the_voting_link_and_genres_to_vote_for
     assert isinstance(result, NeedsChoice)
     assert result.thin_genre is not None
     assert result.thin_genre.voting_url == f"https://musicbrainz.org/release-group/{GROUP}/tags"
-    assert result.thin_genre.suggested == ("art rock",)
+    assert result.thin_genre.suggested == ("dream pop",), "the source that filled the gap"
     assert w.services.store.flags() == [], "saved only once the Download is queued"
 
 

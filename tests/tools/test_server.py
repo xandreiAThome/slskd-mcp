@@ -662,7 +662,9 @@ async def test_a_thin_genre_is_shown_listed_overridden_and_the_override_removed(
     voting_url = f"https://musicbrainz.org/release-group/{group}/tags"
 
     async with Client(build_server(fakes.app())) as client:
-        requested = await call(client, "request_release", {"items": [{"mbid": US}]})
+        requested = await call(
+            client, "request_release", {"items": [{"mbid": US, "genres": ["art rock"]}]}
+        )
         [item] = requested["results"]
         assert item["thin_genre"]["voting_url"] == voting_url
         assert item["thin_genre"]["suggested_genres"] == ["art rock"]
@@ -714,7 +716,9 @@ async def test_a_thin_genre_retry_once_voted_reports_the_retagged_files(tmp_path
 
     async with Client(build_server(fakes.app())) as client:
         requested = await call(
-            client, "request_release", {"items": [{"mbid": US}], "auto_download": True}
+            client,
+            "request_release",
+            {"items": [{"mbid": US, "genres": ["art rock"]}], "auto_download": True},
         )
         flag_id = requested["results"][0]["thin_genre"]["flag_id"]
         [batch] = fakes.slskd.queued

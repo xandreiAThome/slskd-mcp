@@ -75,13 +75,11 @@ def decide(sources: GenreSources, mapping: GenreMapping, *, thin_votes: int) -> 
     genre; the highest total wins.
 
     MusicBrainz's Release group and Release genres come first unless thin; then Discogs, the
-    artist's genres, MusicBrainz's thin genres after all, and last the model's suggestion."""
-    musicbrainz = sources.musicbrainz
+    artist's genres, and last the model's suggestion."""
     chain: list[tuple[Source, Sequence[Genre]]] = [
-        ("musicbrainz", () if sources.musicbrainz_thin(thin_votes) else musicbrainz),
+        ("musicbrainz", () if sources.musicbrainz_thin(thin_votes) else sources.musicbrainz),
         ("discogs", _summed(sources.discogs)),
         ("artist", _summed(sources.artist)),
-        ("musicbrainz", musicbrainz),
         ("suggestion", _summed(Genre(g) for g in sources.suggested)),
     ]
     found = [entry for entry in chain if entry[1]]
