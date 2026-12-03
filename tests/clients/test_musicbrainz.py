@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from slskd_mcp.clients.musicbrainz import SEARCH_LIMIT, MusicBrainz
-from slskd_mcp.domain import SearchMode, SearchTerms
+from slskd_mcp.domain import Genre, SearchMode, SearchTerms
 from slskd_mcp.errors import ServiceUnavailable
 from tests.fakes.clock import FakeClock
 from tests.fixtures.load import fixture
@@ -541,7 +541,7 @@ async def test_a_release_group_browse_carries_what_the_tags_and_layout_need():
     await client(server, clock).release_group_releases(RG)
 
     inc = set(server.requests[0][1].url.params["inc"].split(" "))
-    assert inc >= {"recordings", "media", "artist-credits", "release-groups", "labels"}
+    assert inc >= {"recordings", "media", "artist-credits", "release-groups", "labels", "genres"}
 
 
 async def test_a_malformed_search_is_empty_so_the_looser_searches_run_next():
@@ -631,3 +631,44 @@ async def test_artist_search_asks_for_as_many_as_the_other_searches():
 
     [(_, request)] = server.requests
     assert request.url.params["limit"] == str(SEARCH_LIMIT)
+
+
+async def test_a_looked_up_release_carries_its_own_and_its_release_groups_genres():
+    clock = FakeClock()
+    server = Server(
+        clock, {f"/ws/2/release/{US}": [(200, fixture("musicbrainz", "release-ok-computer-us"))]}
+    )
+
+    release = await client(server, clock).lookup_release(US)
+
+    assert release is not None
+    assert release.genres == (Genre("rock", 1),)
+    by_name = {g.name: g.count for g in release.release_group_genres}
+    assert by_name["alternative rock"] == 28
+    assert by_name["art rock"] == 15
+    assert len(by_name) == 14
+
+
+async def test_artist_genres_come_from_an_artist_lookup():
+    clock = FakeClock()
+    server = Server(
+        clock,
+        {f"/ws/2/artist/{RADIOHEAD}": [(200, fixture("musicbrainz", "artist-radiohead-genres"))]},
+    )
+
+    genres = await client(server, clock).artist_genres(RADIOHEAD)
+
+    assert genres == (
+        Genre("electronic", 9),
+        Genre("alternative rock", 31),
+        Genre("art rock", 22),
+    )
+    [(_, request)] = server.requests
+    assert request.url.params["inc"] == "genres"
+
+
+async def test_an_unknown_artist_has_no_genres():
+    clock = FakeClock()
+    server = Server(clock, {f"/ws/2/artist/{RADIOHEAD}": [(404, {"error": "Not Found"})]})
+
+    assert await client(server, clock).artist_genres(RADIOHEAD) == ()

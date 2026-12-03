@@ -314,7 +314,7 @@ async def test_only_the_single_tracks_file_is_queued_and_it_files_into_its_relea
     [to_file] = w.filer.calls
     assert to_file.track is not None and to_file.track.title == "Paranoid Android"
     assert [p.relative_to(w.filer.library).as_posix() for p in report.library_paths] == [
-        "Unsorted/Radiohead/OK Computer/02 Paranoid Android.flac"
+        "Rock/Radiohead/OK Computer/02 Paranoid Android.flac"
     ]
 
 

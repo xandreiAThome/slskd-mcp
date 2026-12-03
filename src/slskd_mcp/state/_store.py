@@ -22,6 +22,7 @@ from slskd_mcp.domain import (
     NearMiss,
     Release,
     SearchTerms,
+    TopLevelGenre,
     Track,
     TransferStatus,
     Unavailable,
@@ -86,6 +87,10 @@ class Store:
             rows = session.scalars(select(DownloadRow).order_by(DownloadRow.queued_at))
             return [_from_row(r) for r in rows]
 
+    def downloads_of(self, release_group_id: str) -> list[Download]:
+        """The Downloads being followed of any edition in the Release group."""
+        return [d for d in self.downloads() if d.release.release_group_id == release_group_id]
+
     def staging_subfolders(self) -> set[str]:
         """The Staging subfolder of every Download being followed."""
         with Session(self._engine) as session:
@@ -112,6 +117,9 @@ class Store:
                     elsewhere_url=flag.elsewhere_url or existing.elsewhere_url,
                     last_tried=flag.last_tried or existing.last_tried,
                     attempts=max(flag.attempts, existing.attempts),
+                    library_paths=tuple(
+                        dict.fromkeys((*existing.library_paths, *flag.library_paths))
+                    ),
                 )
                 session.delete(existing)
                 session.flush()
@@ -134,6 +142,16 @@ class Store:
         with Session(self._engine) as session:
             rows = session.scalars(select(FlagRow).order_by(FlagRow.raised_at, FlagRow.id))
             return [_flag(r) for r in rows]
+
+    def thin_genre_flag(self, release_group_id: str) -> Flag | None:
+        """The Release group's thin-genre Flag, shared by its editions."""
+        with Session(self._engine) as session:
+            row = session.scalars(
+                select(FlagRow).where(
+                    FlagRow.subject == release_group_id, FlagRow.kind == "thin-genre"
+                )
+            ).one_or_none()
+            return _flag(row) if row else None
 
     def delete_flag(self, flag_id: str) -> None:
         with Session(self._engine) as session, session.begin():
@@ -223,6 +241,10 @@ class Store:
                 )
             )
 
+    def has_genre_override(self, release_group_id: str) -> bool:
+        with Session(self._engine) as session:
+            return session.get(GenreOverrideRow, release_group_id) is not None
+
     def genre_overrides(self) -> list[GenreOverride]:
         with Session(self._engine) as session:
             rows = session.scalars(select(GenreOverrideRow).order_by(GenreOverrideRow.saved_at))
@@ -270,7 +292,7 @@ def _from_row(row: DownloadRow) -> Download:
         staging_subfolder=row.staging_subfolder,
         enqueue_failures=tuple(_enqueue_failures.validate_python(row.enqueue_failures)),
         queued_at=row.queued_at,
-        top_genre=row.top_genre,
+        top_genre=_top_genre(row.top_genre),
         genres=tuple(row.genres),
         retries=row.retries,
         arrived=tuple(_transfers.validate_python(row.arrived)),
@@ -299,6 +321,7 @@ def _flag_row(f: Flag) -> FlagRow:
         elsewhere_url=f.elsewhere_url,
         last_tried=f.last_tried,
         attempts=f.attempts,
+        library_paths=list(f.library_paths),
     )
 
 
@@ -313,13 +336,14 @@ def _flag(row: FlagRow) -> Flag:
         track=_track.validate_python(row.track) if row.track is not None else None,
         staging_subfolder=row.staging_subfolder,
         request=_terms.validate_python(row.request) if row.request is not None else None,
-        top_genre=row.top_genre,
+        top_genre=_top_genre(row.top_genre),
         genres=tuple(row.genres),
         discogs_id=row.discogs_id,
         discogs_url=row.discogs_url,
         elsewhere_url=row.elsewhere_url,
         last_tried=row.last_tried,
         attempts=row.attempts,
+        library_paths=tuple(row.library_paths),
     )
 
 
@@ -344,7 +368,7 @@ def _unavailable(row: UnavailableRow) -> Unavailable:
     return Unavailable(
         id=row.id,
         release=_release.validate_python(row.release),
-        top_genre=row.top_genre,
+        top_genre=TopLevelGenre(row.top_genre),
         near_miss=_near_miss.validate_python(row.near_miss) if row.near_miss else None,
         first_seen=row.first_seen,
         last_tried=row.last_tried,
@@ -357,3 +381,7 @@ def _unavailable(row: UnavailableRow) -> Unavailable:
 def _json(value: Any) -> dict[str, Any]:
     assert isinstance(value, dict)
     return value  # pyright: ignore[reportUnknownVariableType]
+
+
+def _top_genre(name: str | None) -> TopLevelGenre | None:
+    return None if name is None else TopLevelGenre(name)

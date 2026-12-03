@@ -66,7 +66,8 @@ class Config(BaseModel):
     opensubsonic: dict[str, object] | None = None
     discogs: dict[str, object] | None = None
     layout_custom: LayoutCustomConfig | None = None
-    genres: dict[str, object] | None = None
+    genres: dict[str, list[str]] | None = None
+    """Top-level genre → the MusicBrainz genres under it. Replaces the shipped table."""
     beets: dict[str, Any] = Field(default_factory=lambda: dict[str, Any]())
     """Passed through to the generated beets config, minus the keys slskd-mcp owns."""
 

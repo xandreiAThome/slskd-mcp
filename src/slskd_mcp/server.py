@@ -54,13 +54,16 @@ from slskd_mcp.flow import (
     FilingNote,
     Flagged,
     Flow,
+    GenreOverridden,
     ItemError,
     ItemResult,
     NeedsChoice,
+    NeedsGenreChoice,
     NeedsOverrideChoice,
     NeedsReleaseGroupChoice,
     NoteKind,
     NotFoundItem,
+    OverrideRemoved,
     OverrideUnavailableItem,
     PendingAction,
     PendingKind,
@@ -68,10 +71,13 @@ from slskd_mcp.flow import (
     Queued,
     QueueFailed,
     RequestItem,
+    Retagged,
     Services,
+    StillThin,
+    ThinGenre,
     UnavailableItem,
 )
-from slskd_mcp.state import Store
+from slskd_mcp.state import LearnedGenres, Store
 
 INSTRUCTIONS = """\
 slskd-mcp finds Releases on Soulseek (through slskd), downloads them into a Staging folder, then \
@@ -85,15 +91,20 @@ URL. Use `query` only for text you can't split. The server resolves each item in
 searches Soulseek and ranks the folders it finds.
 2. A `needs_choice` result asks something. kind `release_group`: more than one Release group \
 fits, or MusicBrainz has only close matches; ask which one and pass its `choice_id` to \
-choose, which continues the request. kind \
+choose, which continues the request. kind `genre`: the Release's Top-level genre (its folder \
+in the Library) is unclear; suggest the best fit from its specific genres, ask, and choose it \
+(remember, on by default, saves the fit for next time). kind \
 `candidate`: the Soulseek folders, recommended first; show the choice (quality, completeness, \
-uploader) in a compact table, ask, then call choose with the chosen `choice_id`. With several \
+uploader) and the `target` folder in a compact table, ask, then call choose with the chosen \
+`choice_id`. With several \
 items, `table` holds one row per Release (its recommended Candidate) with the Unavailables \
 below: show that one table and let the user confirm all rows or swap some. To swap a row, \
 choose another `choice_id` from that item's own result; then choose the table's `confirm_id` \
 to queue every row not yet decided, in one call. Expand a Release's full shortlist only when \
-asked. Choices expire after about 30 minutes; if one has expired, run the request again. A \
-single Track downloads only its file, filed into its Release's folder.
+asked. Under auto_download, pass your suggested Top-level genre as each item's `genre`: it is \
+taken when the fit is unclear, and the result says so (`genre_suggested`). Choices expire \
+after about 30 minutes; if one has expired, run the request again. A single Track downloads \
+only its file, filed into its Release's folder.
 `flagged` (missing-release): MusicBrainz has no such Release, so nothing was downloaded; \
 follow the hint. If the user wants it anyway, offer the missing-release override: choose its \
 `override_choice_id` to pick a Soulseek folder, downloaded unchecked and held in the Staging \
@@ -111,6 +122,13 @@ weak-match or a staged missing-release can be retried with the right MusicBrainz
 (`mbid`); a filing-failed Flag is retried once the user has fixed the cause. Dismissing keeps \
 staged files unless delete_files is passed. Responses end with "N Flags, M Unavailables \
 waiting" while anything is.
+A `thin_genre` on a Candidate choice, a queued Download or a filed one is advisory, never a \
+choice: MusicBrainz has too few genre votes for the Release group. Mention the `voting_url` and \
+the `suggested_genres` to vote for. It is saved as a thin-genre Flag; retrying it fetches the \
+votes again and, once there are enough, rewrites only the files' genre tag. If the user is \
+happy with the genres as they are, manage_pending `override_genre` on the Flag (or on the \
+Release group MBID, flagged or not) clears it and stops it being raised again for that Release \
+group; `remove_override` (by Release group MBID) undoes that.
 
 check_setup diagnoses the setup and works even when the config is broken.
 """
@@ -222,6 +240,7 @@ def create_app(config_path: Path) -> App:
             filer=filer,
             clock=clock,
             store=store,
+            learned_genres=LearnedGenres.in_folder(config.data_folder),
         )
 
     def close() -> None:
@@ -294,6 +313,24 @@ class DownloadOut(BaseModel):
     uploader: str
     quality: str
     staging_subfolder: str
+    top_genre: str | None = Field(
+        description="The Top-level genre: its first folder in the Library. None for a "
+        "missing-release override download, decided once its Release resolves"
+    )
+    genres: list[str] = Field(description="Specific genres, for the files' genre tag")
+
+
+class ThinGenreOut(BaseModel):
+    """Advisory, never a choice: MusicBrainz has too few genre votes for the Release group."""
+
+    voting_url: str = Field(description="Where to vote for the Release group's genres")
+    suggested_genres: list[str] = Field(
+        description="Genres to vote for, from whichever source filled the gap"
+    )
+    flag_id: str | None = Field(
+        description="The saved thin-genre Flag; none yet on a Candidate choice, since it is "
+        "saved once the Download is queued"
+    )
 
 
 class NeedsChoiceOut(BaseModel):
@@ -305,7 +342,30 @@ class NeedsChoiceOut(BaseModel):
         description="Set for a single Track: only its file is downloaded from the chosen "
         "folder, and it is filed into the Release's folder"
     )
+    top_genre: str = Field(description="The Top-level genre decided for the Release")
+    target: str = Field(
+        description="The Library folder it is filed in, relative to the Library, e.g. "
+        "'Rock/Radiohead/OK Computer (1997)'"
+    )
+    thin_genre: ThinGenreOut | None
     choices: list[CandidateOut]
+
+
+class GenreChoiceOut(BaseModel):
+    choice_id: str
+    top_genre: str
+
+
+class NeedsGenreChoiceOut(BaseModel):
+    status: Literal["needs_choice"] = "needs_choice"
+    kind: Literal["genre"] = "genre"
+    question: str
+    release: ReleaseOut
+    track: TrackOut | None
+    genres: list[str] = Field(description="The specific genres found for the Release")
+    choices: list[GenreChoiceOut] = Field(
+        description="The candidate Top-level genres: the tied ones, or every one when none fit"
+    )
 
 
 class ReleaseGroupChoiceOut(BaseModel):
@@ -369,6 +429,10 @@ class NeedsOverrideChoiceOut(BaseModel):
 class QueuedOut(BaseModel):
     status: Literal["queued"] = "queued"
     download: DownloadOut
+    genre_suggested: bool = Field(
+        description="The Top-level genre was unclear, so your suggested `genre` was taken"
+    )
+    thin_genre: ThinGenreOut | None
 
 
 class UnavailableOut(BaseModel):
@@ -418,6 +482,7 @@ class ExpiredOut(BaseModel):
 
 ItemOut = (
     NeedsChoiceOut
+    | NeedsGenreChoiceOut
     | NeedsReleaseGroupChoiceOut
     | NeedsOverrideChoiceOut
     | QueuedOut
@@ -442,9 +507,6 @@ class ConfirmedOut(BaseModel):
     results: list[ConfirmedRowOut] = Field(
         description="One per row still undecided, in table order; swapped rows are left out"
     )
-
-
-ChooseOut = ItemOut | ExpiredOut | ConfirmedOut
 
 
 class TableRowOut(BaseModel):
@@ -483,10 +545,6 @@ class RequestReleaseResult(BaseModel):
     )
 
 
-class ChooseResult(BaseModel):
-    result: ChooseOut
-
-
 class FileFailureOut(BaseModel):
     filename: str
     reason: str
@@ -520,6 +578,9 @@ class DownloadStatusOut(BaseModel):
     )
     flag_id: str | None = Field(description="The saved Flag, for list_pending and manage_pending")
     detail: str | None = Field(description="Why it was flagged, or why filing failed")
+    thin_genre: ThinGenreOut | None = Field(
+        description="filed: the Release group's genres are thin; its Flag now holds these paths"
+    )
 
 
 class CheckDownloadsResult(BaseModel):
@@ -548,6 +609,11 @@ class FlagOut(BaseModel):
     request: RequestOut | None = Field(description="missing-release: the original request")
     discogs_url: str | None
     elsewhere_url: str | None
+    voting_url: str | None = Field(description="thin-genre: where to vote for the genres")
+    suggested_genres: list[str] = Field(description="thin-genre: genres to vote for")
+    library_paths: list[str] = Field(
+        description="thin-genre: the filed files whose genre tag a retry rewrites"
+    )
 
 
 class UnavailableEntryOut(BaseModel):
@@ -578,6 +644,9 @@ class FiledOut(BaseModel):
     release: ReleaseOut
     library_paths: list[str]
     notes: list[FilingNoteOut]
+    thin_genre: ThinGenreOut | None = Field(
+        description="The Release group's genres are thin; its Flag now holds these paths"
+    )
 
 
 class FilingFailedOut(BaseModel):
@@ -589,13 +658,64 @@ class FilingFailedOut(BaseModel):
     )
 
 
+ChooseOut = ItemOut | FiledOut | FilingFailedOut | ExpiredOut | ConfirmedOut
+"""A genre choice can also file a retried staged folder."""
+
+
+class ChooseResult(BaseModel):
+    result: ChooseOut
+
+
 class DismissedOut(BaseModel):
     status: Literal["dismissed"] = "dismissed"
     entry_id: str
     deleted_folder: str | None = Field(description="The staged folder removed with delete_files")
 
 
-PendingOut = ItemOut | FiledOut | FilingFailedOut | DismissedOut
+class OverriddenOut(BaseModel):
+    """The Release group's genres are accepted as they are: no thin-genre Flag again."""
+
+    status: Literal["overridden"] = "overridden"
+    release_group_mbid: str
+    name: str
+
+
+class OverrideRemovedOut(BaseModel):
+    status: Literal["override_removed"] = "override_removed"
+    release_group_mbid: str
+
+
+class RetaggedOut(BaseModel):
+    """A thin-genre Flag retried with enough votes now: cleared, and only the genre tag of
+    its filed files rewritten; nothing moved."""
+
+    status: Literal["retagged"] = "retagged"
+    release: ReleaseOut
+    genres: list[str]
+    library_paths: list[str] = Field(
+        description="The files retagged; empty when nothing is filed yet, and the Download "
+        "will be tagged with these genres"
+    )
+
+
+class StillThinOut(BaseModel):
+    """A thin-genre Flag retried: still too few votes, so it stays."""
+
+    status: Literal["thin_genre"] = "thin_genre"
+    release: ReleaseOut
+    thin_genre: ThinGenreOut
+
+
+PendingOut = (
+    ItemOut
+    | FiledOut
+    | FilingFailedOut
+    | DismissedOut
+    | OverriddenOut
+    | OverrideRemovedOut
+    | RetaggedOut
+    | StillThinOut
+)
 
 
 class PendingRowOut(BaseModel):
@@ -649,6 +769,15 @@ class RequestItemIn(BaseModel):
         default=None,
         description="Free text, only for what can't be split into the fields above; it goes "
         "to MusicBrainz search as is",
+    )
+    genre: str | None = Field(
+        default=None,
+        description="Your suggested Top-level genre: taken under auto_download when the fit "
+        "is unclear",
+    )
+    genres: list[str] = Field(
+        default_factory=lambda: list[str](),
+        description="Your suggested specific genres: used only when no other source has any",
     )
 
 
@@ -719,6 +848,16 @@ def _download(d: Download) -> DownloadOut:
         uploader=d.candidate.username,
         quality=d.candidate.quality,
         staging_subfolder=d.staging_subfolder,
+        top_genre=d.top_genre,
+        genres=list(d.genres),
+    )
+
+
+def _thin_genre(t: ThinGenre | None) -> ThinGenreOut | None:
+    if t is None:
+        return None
+    return ThinGenreOut(
+        voting_url=t.voting_url, suggested_genres=list(t.suggested), flag_id=t.flag_id
     )
 
 
@@ -733,12 +872,26 @@ def _request_item(result: ItemResult) -> ItemOut:
                 question=result.question,
                 release=_release(result.release),
                 track=_track(result.track),
+                top_genre=result.top_genre,
+                target=result.target,
+                thin_genre=_thin_genre(result.thin_genre),
                 choices=[
                     _candidate(c.choice_id, c.recommended, c.candidate) for c in result.choices
                 ],
             )
         case Queued() | QueueFailed():
             return _queue_outcome(result)
+        case NeedsGenreChoice():
+            return NeedsGenreChoiceOut(
+                question=result.question,
+                release=_release(result.release),
+                track=_track(result.track),
+                genres=list(result.genres),
+                choices=[
+                    GenreChoiceOut(choice_id=c.choice_id, top_genre=c.top_genre)
+                    for c in result.choices
+                ],
+            )
         case NeedsReleaseGroupChoice():
             return NeedsReleaseGroupChoiceOut(
                 input=result.input,
@@ -799,6 +952,8 @@ def _choose_outcome(result: ChooseOutcome) -> ChooseOut:
                     ConfirmedRowOut(choice_id=c, result=_request_item(r)) for c, r in result.results
                 ]
             )
+        case FiledItem() | FilingFailedItem():
+            return _filed_outcome(result)
         case _:
             return _request_item(result)
 
@@ -855,7 +1010,11 @@ def _row_name(release: ReleaseOut, track: TrackOut | None) -> str:
 def _queue_outcome(result: Queued | QueueFailed) -> QueuedOut | QueueFailedOut:
     match result:
         case Queued():
-            return QueuedOut(download=_download(result.download))
+            return QueuedOut(
+                download=_download(result.download),
+                genre_suggested=result.genre_suggested,
+                thin_genre=_thin_genre(result.thin_genre),
+            )
         case QueueFailed():
             return QueueFailedOut(reason=result.reason)
 
@@ -875,6 +1034,7 @@ def _status(r: DownloadReport) -> DownloadStatusOut:
         flag=r.flag,
         flag_id=r.flag_id,
         detail=r.detail,
+        thin_genre=_thin_genre(r.thin_genre),
     )
 
 
@@ -897,6 +1057,9 @@ def _flag(f: Flag, staging: Path) -> FlagOut:
         else None,
         discogs_url=f.discogs_url,
         elsewhere_url=f.elsewhere_url,
+        voting_url=f.voting_url,
+        suggested_genres=list(f.genres) if f.kind == "thin-genre" else [],
+        library_paths=list(f.library_paths),
     )
 
 
@@ -916,13 +1079,14 @@ def _genre_override(o: GenreOverride) -> GenreOverrideOut:
     return GenreOverrideOut(release_group_mbid=o.release_group_id, name=o.name, saved_at=o.saved_at)
 
 
-def _pending_outcome(result: PendingOutcome) -> PendingOut:
+def _filed_outcome(result: FiledItem | FilingFailedItem) -> FiledOut | FilingFailedOut:
     match result:
         case FiledItem():
             return FiledOut(
                 release=_release(result.release),
                 library_paths=[str(p) for p in result.library_paths],
                 notes=[_note(n) for n in result.notes],
+                thin_genre=_thin_genre(result.thin_genre),
             )
         case FilingFailedItem():
             return FilingFailedOut(
@@ -930,9 +1094,29 @@ def _pending_outcome(result: PendingOutcome) -> PendingOut:
                 reason=result.reason,
                 leftovers=[str(p) for p in result.leftovers],
             )
+
+
+def _pending_outcome(result: PendingOutcome) -> PendingOut:
+    match result:
+        case FiledItem() | FilingFailedItem():
+            return _filed_outcome(result)
         case Dismissed():
             deleted = str(result.deleted) if result.deleted else None
             return DismissedOut(entry_id=result.entry_id, deleted_folder=deleted)
+        case GenreOverridden():
+            return OverriddenOut(release_group_mbid=result.release_group_id, name=result.name)
+        case OverrideRemoved():
+            return OverrideRemovedOut(release_group_mbid=result.release_group_id)
+        case Retagged():
+            return RetaggedOut(
+                release=_release(result.release),
+                genres=list(result.genres),
+                library_paths=[str(p) for p in result.library_paths],
+            )
+        case StillThin():
+            thin = _thin_genre(result.thin_genre)
+            assert thin is not None
+            return StillThinOut(release=_release(result.release), thin_genre=thin)
         case _:
             return _request_item(result)
 
@@ -1013,7 +1197,18 @@ def _summarize_items(items: Sequence[PendingOut]) -> str:
     counts: dict[str, int] = {}
     for item in items:
         counts[item.status] = counts.get(item.status, 0) + 1
-    return ", ".join(f"{n} {status.replace('_', ' ')}" for status, n in counts.items()) or "nothing"
+    summary = ", ".join(f"{n} {s.replace('_', ' ')}" for s, n in counts.items()) or "nothing"
+    suggested = [
+        f"{i.download.release.artist} - {i.download.release.title} → {i.download.top_genre}"
+        for i in items
+        if isinstance(i, QueuedOut) and i.genre_suggested
+    ]
+    if suggested:
+        summary += (
+            "\nThe Top-level genre was unclear, so your suggested genre was taken: "
+            + "; ".join(suggested)
+        )
+    return summary
 
 
 # --- Tools -----------------------------------------------------------------------
@@ -1066,6 +1261,8 @@ def build_server(app: App) -> MCPServer:
                         release=i.release,
                         track=i.track,
                         query=i.query,
+                        genre=i.genre,
+                        genres=tuple(i.genres),
                     )
                     for i in items
                 ],
@@ -1087,14 +1284,21 @@ def build_server(app: App) -> MCPServer:
     )
     async def choose(
         choice_id: Annotated[str, Field(description="A choice_id from a needs_choice result")],
+        remember: Annotated[
+            bool,
+            Field(
+                description="Genre choice only: save the chosen Top-level genre as the fit of "
+                "the specific genres no Top-level genre covered, for next time"
+            ),
+        ] = True,
     ) -> Annotated[CallToolResult, ChooseResult]:
         """Continue a request with the user's choice. For a Candidate, this queues its download
-        into the Staging folder; for a Release group, the request continues and usually
-        returns a Candidate choice; for a combined table's confirm_id, every row not yet
-        decided is queued at once (status `confirmed`, a result per row)."""
+        into the Staging folder; for a Release group or a Top-level genre, the request
+        continues and usually returns a Candidate choice; for a combined table's confirm_id,
+        every row not yet decided is queued at once (status `confirmed`, a result per row)."""
 
         async def run() -> CallToolResult:
-            result = _choose_outcome(await app.flow.choose(choice_id))
+            result = _choose_outcome(await app.flow.choose(choice_id, remember))
             return _ok(ChooseResult(result=result), result.status.replace("_", " "))
 
         return await guarded(run)
@@ -1188,13 +1392,30 @@ def build_server(app: App) -> MCPServer:
             Field(
                 description="retry: Unavailables search Soulseek again; missing-release "
                 "resolves in MusicBrainz again; weak-match and filing-failed re-import the "
-                "staged folder. "
-                "dismiss: remove the entry"
+                "staged folder; thin-genre fetches the genre votes again and, once enough, "
+                "rewrites only the genre tag. "
+                "dismiss: remove the entry. "
+                "override_genre: accept a Release group's genres as they are, named by "
+                "Release group MBID or by its thin-genre Flag; any thin-genre Flag on it clears "
+                "and none is raised again. "
+                "remove_override: remove genre overrides, named by Release group MBID"
             ),
         ],
-        ids: Annotated[list[str] | None, Field(description="fl-/un- IDs from list_pending")] = None,
+        ids: Annotated[
+            list[str] | None,
+            Field(
+                description="fl-/un- IDs from list_pending; for override_genre, Release "
+                "group MBIDs or thin-genre Flag IDs; for remove_override, Release group MBIDs"
+            ),
+        ] = None,
         kind: Annotated[PendingKind | None, Field(description="Every entry of this kind")] = None,
-        all: Annotated[bool, Field(description="Every Flag and Unavailable")] = False,
+        all: Annotated[
+            bool,
+            Field(
+                description="Every Flag and Unavailable; for override_genre every thin-genre "
+                "Flag, for remove_override every genre override"
+            ),
+        ] = False,
         last_tried_before: Annotated[
             datetime | None,
             Field(description="retry: only entries not tried since this time (ISO 8601)"),
@@ -1211,9 +1432,11 @@ def build_server(app: App) -> MCPServer:
             Field(description="dismiss: also delete a blocking Flag's staged folder"),
         ] = False,
     ) -> Annotated[CallToolResult, ManagePendingResult]:
-        """Retry or dismiss Flags and Unavailables, named by ids, by kind, or all. Only when
-        the user asks; nothing is retried automatically. A retry returns the same results as
-        request_release (so it can lead into choose), or `filed` for a staged folder."""
+        """Retry or dismiss Flags and Unavailables, named by ids, by kind, or all; or save and
+        remove genre overrides. Only when the user asks; nothing is retried automatically. A
+        retry returns the same results as request_release (so it can lead into choose),
+        `filed` for a staged folder, or for a thin-genre Flag `retagged` (enough votes now)
+        or `thin_genre` (still too few)."""
 
         async def run() -> CallToolResult:
             outcomes = await app.flow.manage_pending(

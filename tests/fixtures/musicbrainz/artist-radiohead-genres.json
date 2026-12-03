@@ -1,0 +1,13 @@
+{
+  "id": "a74b1b7f-71a5-4011-9441-d0b5e4122711",
+  "name": "Radiohead",
+  "sort-name": "Radiohead",
+  "type": "Group",
+  "country": "GB",
+  "disambiguation": "",
+  "genres": [
+    {"id": "89255676-1f14-4dd8-bbad-fca839d6aff4", "name": "electronic", "count": 9, "disambiguation": ""},
+    {"id": "ceeaa283-5d7b-4202-8d1d-e25d116b2a18", "name": "alternative rock", "count": 31, "disambiguation": ""},
+    {"id": "b7ef058e-6d83-4ca4-8123-9724bff4648b", "name": "art rock", "count": 22, "disambiguation": ""}
+  ]
+}

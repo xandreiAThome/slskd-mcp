@@ -20,15 +20,22 @@ import beets.metadata_plugins
 import beets.plugins
 from beets.autotag import AlbumInfo, Recommendation, TrackInfo
 from beets.autotag.match import AlbumMatch, TrackMatch
+from beets.dbcore.query import PathQuery
 from beets.importer import Action, ImportSession, ImportTask, SingletonImportTask
 from beets.library import Album, Item, Library
+from beets.library.models import DefaultTemplateFunctions
 from beets.metadata_plugins import MetadataSourcePlugin
-from beets.util import FilesystemError, prune_dirs, samefile, unique_path
+from beets.util import FilesystemError, prune_dirs, samefile, sanitize_path, unique_path
+from beets.util.functemplate import Template
 from beetsplug.fetchart import IMAGE_EXTENSIONS
+from mediafile import (  # pyright: ignore[reportMissingTypeStubs]
+    MediaFile,
+    UnreadableFileError,
+)
 
-from slskd_mcp.domain import ArtistCredit, Release, Track
+from slskd_mcp.domain import ArtistCredit, Layout, Release, TopLevelGenre, Track
 from slskd_mcp.errors import FilingFailed
-from slskd_mcp.filing._layout import DISC_PREFIX_FIELD, TOP_GENRE_FIELD
+from slskd_mcp.filing._layout import DISC_PREFIX_FIELD, TOP_GENRE_FIELD, paths_config
 from slskd_mcp.filing._results import Filed, FiledFile, PathCollision, ToFile, WeakMatch
 
 BEETS_VERSION: str = beets.__version__
@@ -116,6 +123,32 @@ def file_release(config: Mapping[str, Any], to_file: ToFile) -> Filed | WeakMatc
             lib._close()  # pyright: ignore[reportPrivateUsage]
     left = run.empty_staging(folder)
     return run.outcome(folder, left)
+
+
+def retag_genre(config: Mapping[str, Any], paths: Sequence[Path], genres: Sequence[str]) -> None:
+    """Rewrite only the `genre` tag of filed files, and their rows in beets.db. Nothing else
+    is written and nothing moves. Blocking: run it in a worker thread.
+
+    Raises FilingFailed naming the first file that couldn't be rewritten; those before it
+    keep their new genres."""
+    with _lock:
+        beets.config.clear()
+        beets.config.read(user=False, defaults=True)
+        beets.config.set(dict(config))
+        lib = Library(str(config["library"]), str(config["directory"]))
+        try:
+            for path in paths:
+                try:
+                    tags = MediaFile(os.fsencode(path))
+                    tags.genres = list(genres)
+                    tags.save()  # pyright: ignore[reportUnknownMemberType]
+                except (OSError, UnreadableFileError) as e:
+                    raise FilingFailed(f"could not rewrite the genre tag of {path}: {e}") from e
+                for item in lib.items(PathQuery("path", os.fsencode(path))):
+                    item.genres = list(genres)
+                    item.store()
+        finally:
+            lib._close()  # pyright: ignore[reportPrivateUsage]
 
 
 # --- One import ------------------------------------------------------------------------
@@ -365,6 +398,35 @@ class _ReleaseSource(MetadataSourcePlugin):
 
     def item_candidates(self, item: Item, artist: str, title: str) -> list[TrackInfo]:
         return []
+
+
+_DATE_FIELDS = ("year", "month", "day", "original_year", "original_month", "original_day")
+
+
+def target_folder(
+    layout: Layout, release: Release, top_genre: TopLevelGenre, custom_format: str | None = None
+) -> str:
+    """The Library folder, relative to the Library, the Layout puts `release` in: what the
+    Candidate choice shows before anything is downloaded.
+
+    Rendered from the Release alone, so `%aunique{}` adds nothing, and a field only files
+    carry (such as `$format`) shows as written."""
+    path_format = paths_config(layout, custom_format)["default"]
+    folder_format = path_format.rpartition("/")[0]
+    info = _album_info(release)
+    values: dict[str, str] = {"albumartist": info.artist or ""}
+    # beets renders an unknown year (or month, day) as 0, which `%if` reads as false.
+    values.update(dict.fromkeys(_DATE_FIELDS, "0"))
+    for key, value in info.items():
+        if value is not None and not isinstance(value, list):
+            values[key] = str(value)  # pyright: ignore[reportUnknownArgumentType]
+    values[TOP_GENRE_FIELD] = top_genre
+    # Values never add folder levels: as beets does, a separator inside one is replaced.
+    values = {k: v.replace("/", "_").replace(os.sep, "_") for k, v in values.items()}
+    functions = DefaultTemplateFunctions(Album(), None).functions()
+    functions["aunique"] = lambda *_: ""
+    rendered = Template(folder_format).substitute(values, functions)
+    return sanitize_path(rendered)
 
 
 def _album_info(release: Release) -> AlbumInfo:

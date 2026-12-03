@@ -16,8 +16,10 @@ from slskd_mcp.domain import (
     Release,
     ReleaseGroupSummary,
     SearchTerms,
+    TopLevelGenre,
     Track,
     Unavailable,
+    genre_voting_url,
 )
 
 
@@ -33,6 +35,11 @@ class RequestItem:
     """Set for a single Track."""
     query: str | None = None
     """Free text the model couldn't split into fields; goes to MusicBrainz search as is."""
+    genre: str | None = None
+    """The model's suggested Top-level genre: taken under auto_download when the fit is
+    unclear."""
+    genres: tuple[str, ...] = ()
+    """The model's suggested specific genres: the last genre source."""
 
     @property
     def terms(self) -> SearchTerms:
@@ -56,6 +63,21 @@ class RequestItem:
 
 
 @dataclass(frozen=True)
+class ThinGenre:
+    """Advisory, never a choice: no MusicBrainz genre of the Release group has enough votes.
+    Saved as a thin-genre Flag (`flag_id`) once the Download is queued."""
+
+    release_group_id: str
+    suggested: tuple[str, ...]
+    """The genres to vote for, from whichever source filled the gap."""
+    flag_id: str | None = None
+
+    @property
+    def voting_url(self) -> str:
+        return genre_voting_url(self.release_group_id)
+
+
+@dataclass(frozen=True)
 class CandidateChoice:
     choice_id: str
     candidate: Candidate
@@ -67,10 +89,36 @@ class NeedsChoice:
     release: Release
     question: str
     choices: tuple[CandidateChoice, ...]
+    top_genre: TopLevelGenre
+    """The Top-level genre decided for the Release, saved on the Download when queued."""
+    target: str
+    """The Library folder the Layout files it in, relative to the Library."""
     track: Track | None = None
     """Set for a single Track: only its file is downloaded from the chosen folder."""
+    thin_genre: ThinGenre | None = None
     status: Literal["needs_choice"] = "needs_choice"
     kind: Literal["candidate"] = "candidate"
+
+
+@dataclass(frozen=True)
+class GenreChoice:
+    choice_id: str
+    top_genre: TopLevelGenre
+
+
+@dataclass(frozen=True)
+class NeedsGenreChoice:
+    """The Release's Top-level genre is unclear: nothing maps, or Top-level genres tie.
+    Choosing one continues where the flow stopped; `remember` learns the fit."""
+
+    release: Release
+    question: str
+    choices: tuple[GenreChoice, ...]
+    genres: tuple[str, ...]
+    """The specific genres found, for the `genre` tag."""
+    track: Track | None = None
+    status: Literal["needs_choice"] = "needs_choice"
+    kind: Literal["genre"] = "genre"
 
 
 @dataclass(frozen=True)
@@ -121,6 +169,10 @@ class NeedsOverrideChoice:
 @dataclass(frozen=True)
 class Queued:
     download: Download
+    genre_suggested: bool = False
+    """The fit was unclear, so under auto_download the model's suggested Top-level genre was
+    taken without asking."""
+    thin_genre: ThinGenre | None = None
     status: Literal["queued"] = "queued"
 
 
@@ -172,6 +224,7 @@ class QueueFailed:
 
 ItemResult = (
     NeedsChoice
+    | NeedsGenreChoice
     | NeedsReleaseGroupChoice
     | NeedsOverrideChoice
     | Queued
@@ -197,11 +250,6 @@ class ChoseTogether:
 
     results: tuple[tuple[str, ItemResult], ...]
     status: Literal["confirmed"] = "confirmed"
-
-
-ChooseOutcome = ItemResult | ChoiceExpired | ChoseTogether
-"""A Candidate choice queues; a Release group choice continues the request from there; a
-choice offered together (`Flow.offer_together`) makes each of its choices still open."""
 
 
 @dataclass(frozen=True)
@@ -235,7 +283,7 @@ class FilingNote:
 
 PendingKind = FlagKind | Literal["unavailable", "genre-override"]
 PENDING_KINDS: tuple[PendingKind, ...] = (*get_args(FlagKind), "unavailable", "genre-override")
-PendingAction = Literal["retry", "dismiss"]
+PendingAction = Literal["retry", "dismiss", "override_genre", "remove_override"]
 
 
 @dataclass(frozen=True)
@@ -255,6 +303,8 @@ class FiledItem:
     release: Release
     library_paths: tuple[Path, ...]
     notes: tuple[FilingNote, ...] = ()
+    thin_genre: ThinGenre | None = None
+    """The Release group has a thin-genre Flag, which now holds these paths."""
     status: Literal["filed"] = "filed"
 
 
@@ -269,6 +319,12 @@ class FilingFailedItem:
     status: Literal["filing_failed"] = "filing_failed"
 
 
+ChooseOutcome = ItemResult | FiledItem | FilingFailedItem | ChoiceExpired | ChoseTogether
+"""A Candidate choice queues; a Release group choice continues the request from there; a
+genre choice continues the request, or files a retried staged folder; a choice offered
+together (`Flow.offer_together`) makes each of its choices still open."""
+
+
 @dataclass(frozen=True)
 class Dismissed:
     entry_id: str
@@ -277,8 +333,55 @@ class Dismissed:
     status: Literal["dismissed"] = "dismissed"
 
 
-PendingOutcome = ItemResult | FiledItem | FilingFailedItem | Dismissed
-"""A retry leads into the request flow, or files a staged folder; a dismiss removes the entry."""
+@dataclass(frozen=True)
+class GenreOverridden:
+    """The Release group's current genres are accepted as enough: its thin-genre Flag is
+    cleared and not raised again. No tags or folders change."""
+
+    release_group_id: str
+    name: str
+    status: Literal["overridden"] = "overridden"
+
+
+@dataclass(frozen=True)
+class OverrideRemoved:
+    release_group_id: str
+    status: Literal["override_removed"] = "override_removed"
+
+
+@dataclass(frozen=True)
+class Retagged:
+    """A retried thin-genre Flag's Release group has enough votes now: the Flag cleared, and
+    only the `genre` tag of its filed files was rewritten. The folder never moves; a Download
+    not yet filed will be tagged with `genres`."""
+
+    release: Release
+    genres: tuple[str, ...]
+    library_paths: tuple[Path, ...]
+    status: Literal["retagged"] = "retagged"
+
+
+@dataclass(frozen=True)
+class StillThin:
+    """A retried thin-genre Flag's Release group still has too few genre votes."""
+
+    release: Release
+    thin_genre: ThinGenre
+    status: Literal["thin_genre"] = "thin_genre"
+
+
+PendingOutcome = (
+    ItemResult
+    | FiledItem
+    | FilingFailedItem
+    | Dismissed
+    | GenreOverridden
+    | OverrideRemoved
+    | Retagged
+    | StillThin
+)
+"""A retry leads into the request flow, or files a staged folder; a dismiss removes the entry;
+a genre override is saved or removed."""
 
 
 @dataclass(frozen=True)
@@ -299,3 +402,5 @@ class DownloadReport:
     """The Flag saved in state.db, listed by `list_pending`."""
     detail: str | None = None
     """Why it was flagged, or why filing failed."""
+    thin_genre: ThinGenre | None = None
+    """A `filed` Download's Release group has a thin-genre Flag."""

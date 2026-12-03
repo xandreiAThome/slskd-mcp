@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +12,7 @@ import anyio.to_thread
 
 from slskd_mcp.domain import Layout
 from slskd_mcp.errors import ConfigError
-from slskd_mcp.filing._beets import BEETS_VERSION, file_release, generated_config
+from slskd_mcp.filing._beets import BEETS_VERSION, file_release, generated_config, retag_genre
 from slskd_mcp.filing._layout import paths_config
 from slskd_mcp.filing._results import Filed, ToFile, WeakMatch
 
@@ -72,6 +72,11 @@ class Filer:
         file is never overwritten: a clash gets beets' unique suffix and is reported.
         """
         return await anyio.to_thread.run_sync(lambda: file_release(self._config, to_file))
+
+    async def retag_genre(self, paths: Sequence[Path], genres: Sequence[str]) -> None:
+        """Rewrite only the `genre` tag of filed files, in place. Raises FilingFailed when a
+        file can't be rewritten."""
+        await anyio.to_thread.run_sync(lambda: retag_genre(self._config, paths, genres))
 
 
 def _back_up_on_version_change(data_dir: Path) -> None:

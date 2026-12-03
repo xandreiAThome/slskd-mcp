@@ -16,6 +16,7 @@ from slskd_mcp.domain import (
     ArtistSummary,
     Clock,
     CreditedArtist,
+    Genre,
     RecordingSummary,
     Release,
     ReleaseGroupSummary,
@@ -32,7 +33,7 @@ RETRY_DELAYS = backoff_delays(2.0, 6)  # 2, 4, 8, 16, 32, 64 s
 PAGE_SIZE = 100
 
 _LOOKUP_INC = "artist-credits recordings media release-groups genres labels"
-_BROWSE_INC = "artist-credits labels media recordings release-groups"
+_BROWSE_INC = "artist-credits labels media recordings release-groups genres"
 SEARCH_LIMIT = 50
 DISMAX_PAGES = 4
 """dismax can't filter, so its search pages on while a page holds no official album; this
@@ -201,6 +202,14 @@ class MusicBrainz:
             offset += len(page.release_groups)
             if not page.release_groups or offset >= page.release_group_count:
                 return groups
+
+    async def artist_genres(self, artist_id: str) -> tuple[Genre, ...]:
+        """The artist's MusicBrainz genres, as listed (unsorted); none for an unknown artist."""
+        response = await self._get(f"/artist/{artist_id}", {"inc": "genres"})
+        if response.status_code in (400, 404):
+            return ()
+        _raise_for_status(response)
+        return _WireArtistGenres.model_validate(response.json()).to_domain()
 
     async def _search[P: _WireSearchPage, T](
         self,
@@ -397,7 +406,25 @@ class _WireMedium(_Wire):
     tracks: list[_WireTrack] = Field(default_factory=lambda: cast(list[_WireTrack], []))
 
 
-class _WireReleaseGroup(_Wire):
+class _WireGenre(_Wire):
+    name: str
+    count: int = 0
+
+
+def _genres(genres: list[_WireGenre]) -> tuple[Genre, ...]:
+    return tuple(Genre(g.name, g.count) for g in genres)
+
+
+class _WithGenres(_Wire):
+    genres: list[_WireGenre] = Field(default_factory=lambda: cast(list[_WireGenre], []))
+
+
+class _WireArtistGenres(_WithGenres):
+    def to_domain(self) -> tuple[Genre, ...]:
+        return _genres(self.genres)
+
+
+class _WireReleaseGroup(_WithGenres):
     id: str
     title: str | None = None
     first_release_date: str | None = Field(default=None, alias="first-release-date")
@@ -422,7 +449,7 @@ class _WireTextRepresentation(_Wire):
     language: str | None = None
 
 
-class _WireRelease(_Credited):
+class _WireRelease(_Credited, _WithGenres):
     id: str
     title: str
     date: str | None = None
@@ -477,6 +504,8 @@ class _WireRelease(_Credited):
             barcode=self.barcode or None,
             script=self.text_representation.script or None,
             language=self.text_representation.language or None,
+            genres=_genres(self.genres),
+            release_group_genres=_genres(group.genres) if group else (),
         )
 
 

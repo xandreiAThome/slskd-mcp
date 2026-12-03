@@ -7,7 +7,7 @@ import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Literal, Protocol
+from typing import Literal, NewType, Protocol
 
 # --- MusicBrainz ---------------------------------------------------------------
 
@@ -56,6 +56,20 @@ class Track:
     """The format of the Track's medium: `CD`, `12" Vinyl`, `Digital Media`…"""
 
 
+TopLevelGenre = NewType("TopLevelGenre", str)
+"""One of the configured Top-level genres (e.g. "Rock"): the folder level in a genre Layout.
+Only the genre mapping makes one, so a value of this type is always a configured name."""
+
+
+@dataclass(frozen=True)
+class Genre:
+    """A specific genre (e.g. "art rock") with the votes it has; a source without votes gives
+    each genre 1."""
+
+    name: str
+    count: int = 1
+
+
 @dataclass(frozen=True)
 class Release:
     """One edition of a Release group, with its full tracklist.
@@ -89,6 +103,10 @@ class Release:
     """ISO 15924 code of the tracklist's script: `Latn`."""
     language: str | None = None
     """ISO 639-3 code of the tracklist's language: `eng`."""
+    genres: tuple[Genre, ...] = ()
+    """The Release's own MusicBrainz genres, as listed (unsorted)."""
+    release_group_genres: tuple[Genre, ...] = ()
+    """The Release group's MusicBrainz genres, as listed (unsorted)."""
 
     @property
     def track_count(self) -> int:
@@ -395,8 +413,9 @@ class Download:
     """Relative to the Staging root."""
     enqueue_failures: tuple[EnqueueFailure, ...]
     queued_at: datetime
-    top_genre: str
-    """The Top-level genre: the first folder level when the Layout includes genre."""
+    top_genre: TopLevelGenre | None
+    """The Top-level genre: the first folder level when the Layout includes genre. None for a
+    missing-release override download, whose genre is decided once its Release resolves."""
     genres: tuple[str, ...] = ()
     """Up to three specific genres, written to the files' genre tag."""
     retries: int = 0
@@ -424,6 +443,11 @@ BLOCKING_FLAG_KINDS: frozenset[FlagKind] = frozenset(
 """Kinds that hold a Release in Staging until resolved; the rest are advisory."""
 
 
+def genre_voting_url(release_group_id: str) -> str:
+    """Where to vote for a Release group's genres on MusicBrainz."""
+    return f"https://musicbrainz.org/release-group/{release_group_id}/tags"
+
+
 @dataclass(frozen=True)
 class Flag:
     """Something that needs manual curation; one per (subject, kind). See docs/spec/state.md."""
@@ -442,17 +466,29 @@ class Flag:
     """Set when files are held in Staging for this Flag."""
     request: SearchTerms | None = None
     """For a missing Release: the original request, so a retry can resolve it again."""
-    top_genre: str | None = None
+    top_genre: TopLevelGenre | None = None
     genres: tuple[str, ...] = ()
+    """The genres it is filed with; for `thin-genre`, the suggested genres to vote for; for
+    `missing-release`, the model's suggestion, used once the Release resolves."""
     discogs_id: str | None = None
     discogs_url: str | None = None
     elsewhere_url: str | None = None
     last_tried: datetime | None = None
     attempts: int = 0
+    library_paths: tuple[str, ...] = ()
+    """`thin-genre`: the filed files of the Release group's Releases, whose `genre` tag a
+    retry rewrites."""
 
     @property
     def blocking(self) -> bool:
         return self.kind in BLOCKING_FLAG_KINDS
+
+    @property
+    def voting_url(self) -> str | None:
+        """`thin-genre`: where to vote for the Release group's genres on MusicBrainz."""
+        if self.kind != "thin-genre" or self.release is None:
+            return None
+        return genre_voting_url(self.release.release_group_id)
 
     @property
     def name(self) -> str:
@@ -471,7 +507,7 @@ class Unavailable:
 
     id: str
     release: Release
-    top_genre: str
+    top_genre: TopLevelGenre
     """The Top-level genre decided at resolve time, reused on retry."""
     near_miss: NearMiss | None
     first_seen: datetime

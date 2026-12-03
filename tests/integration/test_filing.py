@@ -18,13 +18,14 @@ import pytest
 from beets.util import FilesystemError
 
 from slskd_mcp.config import load
-from slskd_mcp.domain import ArtistCredit, CreditedArtist, Layout, Release, Track
+from slskd_mcp.domain import ArtistCredit, CreditedArtist, Layout, Release, TopLevelGenre, Track
 from slskd_mcp.errors import ConfigError, FilingFailed
-from slskd_mcp.filing import Filed, Filer, ToFile, WeakMatch
+from slskd_mcp.filing import Filed, Filer, ToFile, WeakMatch, target_folder
 from tests.fakes.audio import TRACK_LENGTH_MS, stage_release
 
 pytestmark = pytest.mark.anyio
 
+ROCK = TopLevelGenre("Rock")
 MBID = "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29"
 TITLES = ("Airbag", "Paranoid Android", "Subterranean Homesick Alien")
 RELEASE_FOLDER = "Rock/Radiohead/OK Computer (1997)"
@@ -74,7 +75,7 @@ class Folders:
 
 async def file(filer: Filer, release: Release, folder: Path) -> Filed | WeakMatch:
     return await filer.file(
-        ToFile(release=release, folder=folder, top_genre="Rock", genres=("art rock",))
+        ToFile(release=release, folder=folder, top_genre=ROCK, genres=("art rock",))
     )
 
 
@@ -119,7 +120,7 @@ async def test_a_single_track_files_into_its_release_folder(tmp_path: Path):
     track = release.tracks[1]
 
     outcome = await f.filer().file(
-        ToFile(release=release, folder=f.staged, top_genre="Rock", track=track)
+        ToFile(release=release, folder=f.staged, top_genre=ROCK, track=track)
     )
 
     assert isinstance(outcome, Filed)
@@ -140,7 +141,7 @@ async def test_a_single_track_that_does_not_match_is_held_as_a_weak_match(tmp_pa
     wanted = replace(release, tracks=(release.tracks[0], other, release.tracks[2]))
 
     outcome = await f.filer().file(
-        ToFile(release=wanted, folder=f.staged, top_genre="Rock", track=other)
+        ToFile(release=wanted, folder=f.staged, top_genre=ROCK, track=other)
     )
 
     assert isinstance(outcome, WeakMatch)
@@ -229,6 +230,28 @@ async def test_existing_art_under_another_extension_is_kept_and_reported(tmp_pat
     assert collision.existing == existing
     assert collision.filed == existing.with_name("cover.jpg")
     assert collision.filed.read_bytes() == b"the Download's cover"
+
+
+async def test_retagging_rewrites_only_the_genre_tag_in_place(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    stage_release(f.staged, release)
+    filer = f.filer()
+    outcome = await file(filer, release, f.staged)
+    assert isinstance(outcome, Filed)
+    before = f.library_files()
+    path = outcome.paths[0]
+    album = mutagen.flac.FLAC(path)["album"]
+
+    await filer.retag_genre(outcome.paths, ("alternative rock", "britpop"))
+
+    assert f.library_files() == before, "nothing moves"
+    tags = mutagen.flac.FLAC(path)
+    assert tags["genre"] == ["alternative rock", "britpop"]
+    assert tags["album"] == album
+    with contextlib.closing(sqlite3.connect(f.data / "beets.db")) as db:
+        stored = [row[0] for row in db.execute("SELECT genres FROM items")]
+    assert stored and all("britpop" in g for g in stored), "beets.db agrees with the files"
 
 
 async def test_filed_files_carry_the_releases_tags_and_our_genres(tmp_path: Path):
@@ -371,6 +394,43 @@ async def test_a_custom_layout_uses_the_raw_beets_format(tmp_path: Path):
     await file(filer, release, f.staged)
 
     assert f.library_files()[0] == "Radiohead - OK Computer/01.flac"
+
+
+@pytest.mark.parametrize(
+    ("layout", "custom_format"),
+    [
+        (Layout.GENRE_ARTIST_ALBUM_YEAR, None),
+        (Layout.GENRE_ARTIST_ALBUM, None),
+        (Layout.ARTIST_ALBUM_YEAR, None),
+        (Layout.CUSTOM, "$top_genre/$albumartist - $album/$track"),
+    ],
+)
+async def test_the_target_folder_shown_before_download_is_where_the_release_is_filed(
+    tmp_path: Path, layout: Layout, custom_format: str | None
+):
+    f = Folders(tmp_path)
+    release = replace(ok_computer(), artist="AC/DC")
+    stage_release(f.staged, release)
+    filer = Filer.create(
+        data_dir=f.data,
+        library=f.library,
+        layout=layout,
+        custom_format=custom_format,
+        passthrough=LOCAL_ART_ONLY,
+    )
+
+    await file(filer, release, f.staged)
+
+    filed_folder = f.library_files()[0].rpartition("/")[0]
+    assert target_folder(layout, release, ROCK, custom_format) == filed_folder
+
+
+def test_the_target_folder_drops_an_unknown_year_cleanly():
+    release = ok_computer(original_date=None)
+
+    folder = target_folder(Layout.GENRE_ARTIST_ALBUM_YEAR, release, ROCK)
+
+    assert folder == "Rock/Radiohead/OK Computer"
 
 
 def test_a_changed_beets_version_backs_up_beets_db_once_and_updates_the_marker(

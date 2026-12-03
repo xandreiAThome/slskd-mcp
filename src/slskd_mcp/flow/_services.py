@@ -5,12 +5,14 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
 from slskd_mcp.config import Config
 from slskd_mcp.domain import (
     ArtistSummary,
     Clock,
+    Genre,
     QueuedBatch,
     RecordingSummary,
     Release,
@@ -22,7 +24,7 @@ from slskd_mcp.domain import (
     UserResponse,
 )
 from slskd_mcp.filing import Filed, ToFile, WeakMatch
-from slskd_mcp.state import Store
+from slskd_mcp.state import LearnedGenres, Store
 
 
 class SlskdPort(Protocol):
@@ -45,10 +47,12 @@ class MusicBrainzPort(Protocol):
     ) -> list[RecordingSummary]: ...
     async def search_artists(self, name: str) -> list[ArtistSummary]: ...
     async def artist_release_groups(self, artist_id: str) -> list[ReleaseGroupSummary]: ...
+    async def artist_genres(self, artist_id: str) -> tuple[Genre, ...]: ...
 
 
 class FilerPort(Protocol):
     async def file(self, to_file: ToFile) -> Filed | WeakMatch: ...
+    async def retag_genre(self, paths: Sequence[Path], genres: Sequence[str]) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -59,3 +63,4 @@ class Services:
     filer: FilerPort
     clock: Clock
     store: Store
+    learned_genres: LearnedGenres
