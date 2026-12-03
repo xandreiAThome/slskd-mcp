@@ -3,6 +3,7 @@ docs/spec/duplicates.md."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -20,6 +21,7 @@ from slskd_mcp.flow import (
     NeedsDuplicateChoice,
     Queued,
     RequestItem,
+    UnavailableItem,
 )
 from tests.fakes.pending import a_weak_match
 from tests.fakes.releases import JP, US, ok_computer
@@ -267,5 +269,20 @@ async def test_a_retried_flag_whose_release_beets_already_filed_stays_flagged(tm
 
     assert isinstance(result, Flagged)
     assert str(existing) in result.reason
-    assert [f.id for f in w.flow.list_pending().flags] == [flag.id]
+    [listed] = w.flow.list_pending().flags
+    assert listed.id == flag.id
+    assert str(existing) in listed.reason
     assert (w.staging / flag.subject).is_dir()
+
+
+async def test_retrying_an_unavailable_checks_other_editions_in_the_library(tmp_path: Path):
+    w = world(tmp_path)
+    w.mb.add_group(ok_computer(), replace(ok_computer(), id=JP))
+    [first] = await w.flow.request([RequestItem(artist="Radiohead", release="OK Computer")])
+    assert isinstance(first, UnavailableItem)
+    w.library.add(ok_computer_in_library(JP))
+
+    [(_, result)] = await w.flow.manage_pending("retry", ids=[first.unavailable_id])
+
+    assert isinstance(result, NeedsDuplicateChoice)
+    assert [d.kind for d in result.duplicates] == ["other-edition"]

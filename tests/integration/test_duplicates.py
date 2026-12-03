@@ -202,3 +202,18 @@ async def test_duplicates_come_strongest_first(tmp_path: Path):
     found = await duplicates.check(index, s, RELEASE, GROUP)
 
     assert [d.kind for d in found] == ["same-release", "other-edition", "downloading", "held"]
+
+
+async def test_a_track_duplicate_keeps_the_servers_path_when_given(tmp_path: Path):
+    index = FakeSubsonic()
+    best_of = IndexedRelease("al-best", "The Best Of", "Radiohead", release_id="best-of-id")
+    track = replace(
+        paranoid_on("al-best", "The Best Of", PARANOID.recording_id),
+        path="Rock/Radiohead/The Best Of/02 Paranoid Android.flac",
+    )
+    index.add(best_of, [track])
+
+    [dup] = await duplicates.check(index, store(tmp_path), RELEASE, GROUP, PARANOID)
+
+    assert dup.kind == "track-elsewhere"
+    assert dup.path == "Rock/Radiohead/The Best Of/02 Paranoid Android.flac"

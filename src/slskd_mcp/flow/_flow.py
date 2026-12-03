@@ -1414,9 +1414,11 @@ class Flow:
             # Searched and ranked again through the normal Candidate choice, or queued under
             # auto_download; still unavailable counts another attempt.
             release = target.release
-            group = ReleaseGroup(
-                release.release_group_id, release.title, release.artist, (release,)
+            releases = await s.musicbrainz.release_group_releases(release.release_group_id)
+            editions = (
+                releases if any(r.id == release.id for r in releases) else (release, *releases)
             )
+            group = ReleaseGroup(release.release_group_id, release.title, release.artist, editions)
             # The saved Top-level genre is reused; the tag's genres come from the source
             # chain again.
             decision = await decide_genre(s, release)
@@ -1600,6 +1602,7 @@ class Flow:
                 # A staged folder held under a Flag files only as a new Release: the Flag stays.
                 where = ", ".join(str(p) for p in outcome.existing)
                 reason = f"{release.display_name} is already in the Library, at {where}"
+                s.store.save_flag(replace(flag, reason=reason))
                 return Flagged(flag.subject, reason, ALREADY_FILED_HINT, flag.id, flag.kind)
 
 

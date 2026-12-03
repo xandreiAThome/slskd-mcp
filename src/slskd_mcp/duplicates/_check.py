@@ -97,7 +97,9 @@ def _tracks(hits: tuple[IndexedTrack, ...], release: Release, track: Track) -> l
             kind = "possible"
         else:
             continue
-        found.append(Duplicate(kind, t.artist, t.album, album_id=t.album_id, track=t.title))
+        found.append(
+            Duplicate(kind, t.artist, t.album, album_id=t.album_id, track=t.title, path=t.path)
+        )
     return found
 
 
