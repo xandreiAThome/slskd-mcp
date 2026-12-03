@@ -299,6 +299,9 @@ class Flow:
                     reason=reason,
                     raised_at=s.clock.now(),
                     request=item.terms,
+                    # The model's suggestion, for an override download filed once it resolves.
+                    top_genre=item.genre,
+                    genres=item.genres,
                 )
             )
             [override] = self._hold(s, [_SearchForOverride(flag.id, flag.subject, item.terms)])
@@ -556,7 +559,7 @@ class Flow:
                 flag = s.store.flag(flag_id)
                 if flag is None or flag.staging_subfolder is None:
                     return ChoiceExpired(choice_id)
-                return await self._file_staged(s, flag, release, track, genre)
+                return await self._file_resolved(s, flag, release, track, genre)
 
     async def _offer_override(
         self, s: Services, search: _SearchForOverride
@@ -1076,13 +1079,21 @@ class Flow:
                 )
                 if isinstance(resolved, NotFoundItem | Flagged):
                     return resolved
-                # Nothing was decided for an override download: decide the genre now.
+                # Nothing was decided for an override download: decide the genre now, with the
+                # model's suggestion saved on the Flag.
                 release, track = resolved
-                decision = await _decide_genre(s, release, ())
+                decision = await _decide_genre(s, release, flag.genres)
                 if isinstance(decision, Unclear):
-                    then = _FileStagedWithGenre(flag.id, release, track)
-                    return self._offer_genres(s, decision, then)
-                return await self._file_staged(s, flag, release, track, decision)
+                    top = (
+                        _genre_mapping(s).top_level(flag.top_genre)
+                        if s.config.auto_download and flag.top_genre
+                        else None
+                    )
+                    if top is None:
+                        then = _FileStagedWithGenre(flag.id, release, track)
+                        return self._offer_genres(s, decision, then)
+                    decision = decision.settle(top)
+                return await self._file_resolved(s, flag, release, track, decision)
             case "missing-release":
                 item = RequestItem(mbid=mbid) if mbid is not None else _request_item(flag)
                 result = await self._request_one(s, item, s.config.auto_download)
@@ -1154,6 +1165,16 @@ class Flow:
         release = await s.musicbrainz.lookup_release(release_id)
         return release or NotFoundItem(mbid, "MusicBrainz has no Release with this ID")
 
+    async def _file_resolved(
+        self, s: Services, flag: Flag, release: Release, track: Track | None, genre: Decided
+    ) -> FiledItem | FilingFailedItem | Flagged:
+        """File an override download's staged folder, its genre decided now that its Release
+        resolved: the thin-genre Flag is raised here, as when a Download is queued."""
+        thin = _thin_genre(s, release, genre)
+        if thin is not None:
+            _raise_thin_genre(s, release, thin)
+        return await self._file_staged(s, flag, release, track, genre)
+
     async def _file_staged(
         self, s: Services, flag: Flag, release: Release, track: Track | None, genre: Decided
     ) -> FiledItem | FilingFailedItem | Flagged:
@@ -1196,8 +1217,8 @@ class Flow:
                 s.store.delete_flag(flag.id)
                 s.store.clear_blocking_flags(release.id, flag.staging_subfolder)
                 notes = _filing_notes(outcome, s.config.download.quality)
-                _attach_to_thin_genre(s, release, outcome.paths)
-                return FiledItem(release, outcome.paths, notes)
+                thin = _attach_to_thin_genre(s, release, outcome.paths)
+                return FiledItem(release, outcome.paths, notes, thin)
             case WeakMatch():
                 if flag.kind != "weak-match":
                     s.store.delete_flag(flag.id)
@@ -1375,7 +1396,12 @@ def _request_item(flag: Flag) -> RequestItem:
     """A missing-release Flag's original request, to resolve again."""
     terms = flag.request or SearchTerms()
     return RequestItem(
-        artist=terms.artist, release=terms.release, track=terms.track, query=terms.query
+        artist=terms.artist,
+        release=terms.release,
+        track=terms.track,
+        query=terms.query,
+        genre=flag.top_genre,
+        genres=flag.genres,
     )
 
 

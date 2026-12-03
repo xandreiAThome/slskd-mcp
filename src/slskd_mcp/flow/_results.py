@@ -302,6 +302,8 @@ class FiledItem:
     release: Release
     library_paths: tuple[Path, ...]
     notes: tuple[FilingNote, ...] = ()
+    thin_genre: ThinGenre | None = None
+    """The Release group has a thin-genre Flag, which now holds these paths."""
     status: Literal["filed"] = "filed"
 
 

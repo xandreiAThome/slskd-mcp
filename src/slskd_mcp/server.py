@@ -639,6 +639,9 @@ class FiledOut(BaseModel):
     release: ReleaseOut
     library_paths: list[str]
     notes: list[FilingNoteOut]
+    thin_genre: ThinGenreOut | None = Field(
+        description="The Release group's genres are thin; its Flag now holds these paths"
+    )
 
 
 class FilingFailedOut(BaseModel):
@@ -1078,6 +1081,7 @@ def _filed_outcome(result: FiledItem | FilingFailedItem) -> FiledOut | FilingFai
                 release=_release(result.release),
                 library_paths=[str(p) for p in result.library_paths],
                 notes=[_note(n) for n in result.notes],
+                thin_genre=_thin_genre(result.thin_genre),
             )
         case FilingFailedItem():
             return FilingFailedOut(

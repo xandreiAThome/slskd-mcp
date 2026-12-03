@@ -9,7 +9,7 @@ from pathlib import Path
 import anyio
 import pytest
 
-from slskd_mcp.domain import Flag
+from slskd_mcp.domain import Flag, Genre
 from slskd_mcp.errors import NotFound
 from slskd_mcp.flow import (
     Dismissed,
@@ -495,7 +495,40 @@ async def test_a_staged_missing_release_with_an_unclear_genre_asks_then_files(tm
 
     assert isinstance(result, FiledItem)
     assert w.filer.calls[-1].top_genre == "Jazz"
-    assert w.flow.list_pending().flags == ()
+    assert w.flow.list_pending(kind="missing-release").flags == ()
+
+
+async def test_a_staged_missing_release_filed_with_thin_genres_raises_the_thin_genre_flag(
+    tmp_path: Path,
+):
+    w = world(tmp_path)
+    flag = await staged_override(w, OK_COMPUTER, ALBUM_FOLDER, *TRACKS)
+    w.mb.add_group(replace(ok_computer(), release_group_genres=(Genre("art rock", 1),)))
+    [(_, asked)] = await w.flow.manage_pending("retry", ids=[flag.id])
+    assert isinstance(asked, NeedsGenreChoice)
+    rock = next(c for c in asked.choices if c.top_genre == "Rock")
+
+    filed = await w.flow.choose(rock.choice_id)
+
+    assert isinstance(filed, FiledItem)
+    assert filed.thin_genre is not None, "shown in the filing report"
+    [thin] = w.flow.list_pending(kind="thin-genre").flags
+    assert filed.thin_genre.flag_id == thin.id
+    assert thin.library_paths == tuple(str(p) for p in filed.library_paths)
+
+
+async def test_a_staged_missing_release_with_an_unclear_genre_takes_the_suggestion_under_auto(
+    tmp_path: Path,
+):
+    w = world(tmp_path, auto_download=True)
+    item = RequestItem(artist="Radiohead", release="OK Computer", genre="jazz")
+    flag = await staged_override(w, item, ALBUM_FOLDER, *TRACKS)
+    w.mb.add_group(replace(ok_computer(), release_group_genres=()))
+
+    [(_, result)] = await w.flow.manage_pending("retry", ids=[flag.id])
+
+    assert isinstance(result, FiledItem)
+    assert w.filer.calls[-1].top_genre == "Jazz"
 
 
 async def test_a_staged_missing_release_still_missing_on_retry_stays_flagged(tmp_path: Path):
