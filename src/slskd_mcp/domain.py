@@ -554,6 +554,72 @@ class Layout(StrEnum):
     CUSTOM = "custom"
 
 
+# --- Library index (the OpenSubsonic server) ------------------------------------
+
+
+@dataclass(frozen=True)
+class IndexedRelease:
+    """A Release as the Library index lists it: the server's album.
+
+    `release_id` is its MusicBrainz Release ID, when the server has one. `path` is whatever the
+    server says, if anything; a Duplicate is never identified by it.
+    """
+
+    id: str
+    """The server's own album ID."""
+    title: str
+    artist: str
+    release_id: str | None = None
+    year: int | None = None
+    path: str | None = None
+
+
+@dataclass(frozen=True)
+class IndexedTrack:
+    """A Track as the Library index lists it. `recording_id` is its MusicBrainz recording ID."""
+
+    id: str
+    title: str
+    artist: str
+    album_id: str | None
+    """The server's ID of the album it is on."""
+    album: str
+    recording_id: str | None = None
+    path: str | None = None
+
+
+@dataclass(frozen=True)
+class IndexHits:
+    """What one Library index search found."""
+
+    releases: tuple[IndexedRelease, ...] = ()
+    tracks: tuple[IndexedTrack, ...] = ()
+
+
+class IndexMode(StrEnum):
+    """How the Library index can be asked for a Release, from the capability probe."""
+
+    FAST = "fast"
+    """MusicBrainz IDs come back and `search3` matches them: query the IDs directly."""
+    PORTABLE = "portable"
+    """MusicBrainz IDs come back, but no ID lookup: text search, then compare IDs."""
+    NAME_ONLY = "name-only"
+    """No sampled album carries an ID: text search; Library hits are `possible` Duplicates."""
+
+
+@dataclass(frozen=True)
+class IndexCapabilities:
+    """The capability probe's outcome."""
+
+    mode: IndexMode
+    sampled: int
+    """Albums sampled."""
+    with_release_id: int
+    """Sampled albums carrying a MusicBrainz Release ID."""
+    recording_id_search: bool = False
+    """`search3` also finds a Track by its recording ID (fast path only)."""
+
+
 # --- Clock seam ----------------------------------------------------------------
 
 
