@@ -591,6 +591,13 @@ async def test_the_exported_beets_config_reproduces_the_layout_in_a_plain_beets_
     )
 
 
+@pytest.mark.parametrize("layout", [*Layout.presets(), Layout.CUSTOM])
+def test_the_exported_beets_config_numbers_tracks_per_disc(layout: Layout):
+    # An autotagging run (no `-A`) renumbers Tracks: without this, disc 2 starts at 11.
+    exported = beets_export(layout, "$album/$track" if layout is Layout.CUSTOM else None)
+    assert exported["per_disc_numbering"] is True
+
+
 def test_a_changed_beets_version_backs_up_beets_db_once_and_updates_the_marker(
     tmp_path: Path,
 ):

@@ -13,6 +13,10 @@ from slskd_mcp.domain import Layout
 TOP_GENRE_FIELD = "top_genre"
 DISC_PREFIX_FIELD = "disc_prefix"
 
+LAYOUT_SETTINGS: dict[str, Any] = {"per_disc_numbering": True}
+"""beets settings, beside `paths:`, that decide where a Track lands: shared by the generated
+config and the export, so a plain beets run numbers Tracks as filing does."""
+
 # The album artist as credited, not the sort name. The year is the Release group's original
 # year, dropped cleanly when unknown (beets renders an unknown year as 0, which %if treats
 # as false).
@@ -57,13 +61,15 @@ slskd-mcp registers in process."""
 
 def beets_export(layout: Layout, custom_format: str | None = None) -> dict[str, Any]:
     """The beets config a plain beets run needs to lay files out as the Layout does: the
-    `paths:` it compiles to, plus the disc prefix defined with beets' `inline` plugin.
+    `paths:` it compiles to, per-disc Track numbers, and the disc prefix defined with beets'
+    `inline` plugin.
 
     It is merged into the user's own beets config: `inline` joins their existing `plugins:`
     list. `$top_genre` is a per-Release field slskd-mcp sets from the Download record; a plain
     run sets it with `beet import --set top_genre=<genre>`, one genre for the whole run.
     """
     return {
+        **LAYOUT_SETTINGS,
         "plugins": ["inline"],
         "item_fields": {DISC_PREFIX_FIELD: DISC_PREFIX_INLINE},
         "paths": paths_config(layout, custom_format),

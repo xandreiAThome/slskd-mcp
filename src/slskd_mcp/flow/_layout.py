@@ -38,7 +38,8 @@ async def preview_layout(
     apply: bool = False,
 ) -> LayoutPreview:
     """Render every preset (and `custom`, when given) against the sample Release, suggest a
-    Layout from the Library's top two folder levels, and export the beets config for the
+    Layout from the Library's top two folder levels (and, for a genre-first Library, its
+    Release folders), and export the beets config for the
     chosen Layout (or the current one when none is chosen).
 
     With `apply`, the choice is rendered first and written to the config at `config_path`

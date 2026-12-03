@@ -989,7 +989,7 @@ class LayoutOut(BaseModel):
 
 
 class LayoutSuggestionOut(LayoutOut):
-    reason: str = Field(description="What in the Library's top two folder levels suggested it")
+    reason: str = Field(description="What in the Library's folders suggested it")
 
 
 class PreviewLayoutResult(BaseModel):
@@ -1001,9 +1001,10 @@ class PreviewLayoutResult(BaseModel):
     )
     beets_config: dict[str, Any] = Field(
         description="For a plain beets run that lays files out as the chosen Layout (or the "
-        "current one when none is chosen): its `paths:`, and the disc prefix defined through "
-        "beets' `inline` plugin. Merge it into the user's beets config: add `inline` to their "
-        "existing `plugins:` list rather than replacing the list. `beet import --set "
+        "current one when none is chosen): its `paths:`, per-disc Track numbers, and the disc "
+        "prefix defined through beets' `inline` plugin. Merge it into the user's beets config: "
+        "add `inline` to their existing `plugins:` list rather than replacing the list. "
+        "`beet import --set "
         "top_genre=<genre>` sets one Top-level genre for the whole run, so import one genre's "
         "folders per run"
     )
@@ -1801,8 +1802,9 @@ def build_server(app: App) -> MCPServer:
         ] = False,
     ) -> Annotated[CallToolResult, PreviewLayoutResult]:
         """Show how each Layout arranges the Library, suggest the closest one from the existing
-        Library's top two folder levels, and give the beets `paths:` config for a plain beets
-        run. With apply, write the chosen `preset` or `custom` format to the config."""
+        Library's top two folder levels (and, for a genre-first Library, its Release folders),
+        and give the beets config for a plain beets run. With apply, write the chosen `preset`
+        or `custom` format to the config."""
 
         async def run() -> CallToolResult:
             preview = await flow_preview_layout(

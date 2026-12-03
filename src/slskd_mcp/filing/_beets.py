@@ -41,7 +41,12 @@ from mediafile import (  # pyright: ignore[reportMissingTypeStubs]
 
 from slskd_mcp.domain import ArtistCredit, Layout, Release, TopLevelGenre, Track
 from slskd_mcp.errors import FilingFailed
-from slskd_mcp.filing._layout import DISC_PREFIX_FIELD, TOP_GENRE_FIELD, paths_config
+from slskd_mcp.filing._layout import (
+    DISC_PREFIX_FIELD,
+    LAYOUT_SETTINGS,
+    TOP_GENRE_FIELD,
+    paths_config,
+)
 from slskd_mcp.filing._results import (
     AlreadyFiled,
     Filed,
@@ -74,7 +79,7 @@ def generated_config(
         # Backups on a beets upgrade are ours: see the version marker.
         "create_backup_before_migrations": False,
         "threaded": False,
-        "per_disc_numbering": True,
+        **LAYOUT_SETTINGS,
         "plugins": list(PLUGINS),
         "import": {
             # Copy, then empty Staging once the whole Release is in: a failure midway can be

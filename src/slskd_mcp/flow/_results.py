@@ -546,7 +546,7 @@ class RenderedLayout:
 @dataclass(frozen=True)
 class SuggestedLayout(RenderedLayout):
     reason: str
-    """What in the Library's top two folder levels suggested it."""
+    """What in the Library's folders suggested it."""
 
 
 @dataclass(frozen=True)
