@@ -7,13 +7,14 @@ from pathlib import Path
 import pytest
 
 from slskd_mcp.domain import DiscogsHit, UrlLinks
-from slskd_mcp.flow import Flagged, NeedsChoice, RequestItem
+from slskd_mcp.flow import ElsewhereUrlSet, Flagged, NeedsChoice, RequestItem
+from slskd_mcp.errors import InvalidArguments
 from tests.fakes.releases import US
-
-RG = "b1392450-e666-3926-a536-22c65f834433"
 from tests.integration.test_flow import World, share_flac, world
 
 pytestmark = pytest.mark.anyio
+
+RG = "b1392450-e666-3926-a536-22c65f834433"
 
 NOTHING = RequestItem(artist="Nobody", release="Nothing")
 NOTHING_ON_DISCOGS = DiscogsHit(
@@ -122,3 +123,38 @@ async def test_a_missing_track_is_looked_for_in_discogs_tracklists(tmp_path: Pat
     result = await missing(w, RequestItem(artist="Nobody", track="Song"))
 
     assert result.discogs == NOTHING_ON_DISCOGS
+
+
+# --- set_elsewhere_url ----------------------------------------------------------------
+
+
+async def test_a_link_found_on_the_web_is_saved_on_the_missing_release_flag(tmp_path: Path):
+    w = world(tmp_path)
+    flagged = await missing(w)
+    url = "https://nobody.bandcamp.com/album/nothing"
+
+    [(entry, outcome)] = await w.flow.manage_pending(
+        "set_elsewhere_url", ids=[flagged.flag_id], url=url
+    )
+
+    assert (entry, outcome) == (flagged.flag_id, ElsewhereUrlSet(flagged.flag_id, url))
+    [flag] = w.flow.list_pending().flags
+    assert flag.elsewhere_url == url
+    again = await missing(w)
+    assert again.flag_id == flagged.flag_id
+    [flag] = w.flow.list_pending().flags
+    assert flag.elsewhere_url == url, "kept when the request is flagged again"
+
+
+async def test_set_elsewhere_url_needs_one_missing_release_flag_and_a_web_link(tmp_path: Path):
+    w = world(tmp_path)
+    flagged = await missing(w)
+
+    with pytest.raises(InvalidArguments):
+        await w.flow.manage_pending("set_elsewhere_url", ids=[flagged.flag_id], url="nope")
+    with pytest.raises(InvalidArguments):
+        await w.flow.manage_pending("set_elsewhere_url", ids=[flagged.flag_id])
+    with pytest.raises(InvalidArguments):
+        await w.flow.manage_pending(
+            "set_elsewhere_url", kind="missing-release", url="https://example.com/x"
+        )

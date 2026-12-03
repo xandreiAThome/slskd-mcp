@@ -38,7 +38,7 @@ from slskd_mcp.errors import (
     ServiceUnavailable,
 )
 from slskd_mcp.filing import Filed, ToFile, WeakMatch, target_folder
-from slskd_mcp.flow._elsewhere import check_elsewhere
+from slskd_mcp.flow._elsewhere import check_elsewhere, set_elsewhere_url
 from slskd_mcp.flow._genre import (
     GenreFit,
     attach_to_thin_genre,
@@ -935,16 +935,22 @@ class Flow:
         last_tried_before: datetime | None = None,
         mbid: str | None = None,
         delete_files: bool = False,
+        url: str | None = None,
     ) -> list[tuple[str, PendingOutcome]]:
         """Retry or dismiss the Flags and Unavailables named by `ids`, by `kind`, or `every`
         one; or accept the genres of the Release groups of thin-genre Flags with a genre
         override (`override_genre`), or remove overrides named by Release group ID
-        (`remove_override`).
+        (`remove_override`); or save a web link found for a missing-release Flag
+        (`set_elsewhere_url`, with `url`).
 
         A retry is only ever made on request. `last_tried_before` keeps entries not tried
         since; `mbid` pins a retry of one entry to a MusicBrainz Release. Returns one outcome
         per entry, by its ID."""
         s = self._services()
+        if action == "set_elsewhere_url":
+            if kind is not None or every:
+                raise InvalidArguments("set_elsewhere_url takes one Flag ID as ids")
+            return list(set_elsewhere_url(s, ids, url))
         if action == "remove_override":
             return remove_overrides(s, ids, kind, every)
         if action == "override_genre":

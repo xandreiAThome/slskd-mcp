@@ -4,7 +4,9 @@ that MusicBrainz doesn't link that Discogs release after all. See docs/spec/requ
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 
 from slskd_mcp.domain import (
     DISCOGS_ATTRIBUTION,
@@ -13,8 +15,11 @@ from slskd_mcp.domain import (
     ReleaseGroupSummary,
     SearchTerms,
 )
-from slskd_mcp.errors import AuthRejected, ServiceUnavailable
+from slskd_mcp.errors import AuthRejected, InvalidArguments, NotFound, ServiceUnavailable
+from slskd_mcp.flow._results import ElsewhereUrlSet
 from slskd_mcp.flow._services import DiscogsPort, Services
+
+_WEB_LINK = re.compile(r"^https?://[^\s/]+\.[^\s/]+\S*$")
 
 SAVE_ELSEWHERE = (
     "If it exists, save the link with manage_pending set_elsewhere_url; once it is added to "
@@ -92,3 +97,22 @@ def _summary(release: Release) -> ReleaseGroupSummary:
         first_release_date=release.original_date,
         score=100,
     )
+
+
+def set_elsewhere_url(
+    s: Services, ids: Sequence[str] | None, url: str | None
+) -> list[tuple[str, ElsewhereUrlSet]]:
+    """Save `url`, a web link the model found for a Release missing from MusicBrainz, on its
+    missing-release Flag."""
+    if ids is None or len(ids) != 1:
+        raise InvalidArguments("set_elsewhere_url takes one missing-release Flag ID as ids")
+    if url is None or not _WEB_LINK.match(url.strip()):
+        raise InvalidArguments("set_elsewhere_url needs a url: an http(s) link")
+    [flag_id] = ids
+    flag = s.store.flag(flag_id)
+    if flag is None:
+        raise NotFound(f"no Flag {flag_id}")
+    if flag.kind != "missing-release":
+        raise InvalidArguments(f"only a missing-release Flag takes an elsewhere_url, not {flag_id}")
+    s.store.save_flag(replace(flag, elsewhere_url=url.strip()))
+    return [(flag_id, ElsewhereUrlSet(flag_id, url.strip()))]

@@ -287,7 +287,9 @@ class FilingNote:
 
 PendingKind = FlagKind | Literal["unavailable", "genre-override"]
 PENDING_KINDS: tuple[PendingKind, ...] = (*get_args(FlagKind), "unavailable", "genre-override")
-PendingAction = Literal["retry", "dismiss", "override_genre", "remove_override"]
+PendingAction = Literal[
+    "retry", "dismiss", "override_genre", "remove_override", "set_elsewhere_url"
+]
 
 
 @dataclass(frozen=True)
@@ -348,6 +350,16 @@ class GenreOverridden:
 
 
 @dataclass(frozen=True)
+class ElsewhereUrlSet:
+    """A link showing a missing Release exists elsewhere (found on the web) is saved on its
+    missing-release Flag."""
+
+    flag_id: str
+    url: str
+    status: Literal["elsewhere_url_set"] = "elsewhere_url_set"
+
+
+@dataclass(frozen=True)
 class OverrideRemoved:
     release_group_id: str
     status: Literal["override_removed"] = "override_removed"
@@ -380,6 +392,7 @@ PendingOutcome = (
     | FilingFailedItem
     | Dismissed
     | GenreOverridden
+    | ElsewhereUrlSet
     | OverrideRemoved
     | Retagged
     | StillThin
