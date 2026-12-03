@@ -29,6 +29,7 @@ def write(tmp_path: Path, text: str) -> Path:
 def no_env(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv("SLSKD_API_KEY", raising=False)
     monkeypatch.delenv("SLSKD_MCP_CONFIG", raising=False)
+    monkeypatch.delenv("DISCOGS_TOKEN", raising=False)
 
 
 def test_minimal_config_gets_the_documented_defaults(tmp_path: Path):
@@ -61,6 +62,21 @@ def test_env_secret_wins_over_the_file(tmp_path: Path, monkeypatch: pytest.Monke
 
     assert isinstance(config, Config)
     assert config.slskd.api_key == "from-env"
+
+
+def test_the_discogs_token_is_optional_and_may_come_from_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    config = load(write(tmp_path, MINIMAL))
+    assert isinstance(config, Config)
+    assert config.discogs.token == ""
+
+    monkeypatch.setenv("DISCOGS_TOKEN", "from-env")
+    config = load(write(tmp_path, MINIMAL + "\n[discogs]\ntoken = 'from-file'\n"))
+
+    assert isinstance(config, Config)
+    assert config.discogs.token == "from-env"
+    assert "from-env" not in repr(config)
 
 
 def test_the_key_may_come_from_env_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

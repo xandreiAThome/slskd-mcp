@@ -36,6 +36,11 @@ class MusicBrainzConfig(_Section):
     thin_genre_votes: int = 2
 
 
+class DiscogsConfig(_Section):
+    token: str = Field(default="", repr=False)
+    """A personal access token; without one, Discogs is never called."""
+
+
 class DownloadConfig(_Section):
     quality: tuple[QualityTier, ...] = Field(default=DEFAULT_QUALITY, min_length=1)
     duration_tolerance: int = Field(default=5, ge=0)
@@ -61,10 +66,10 @@ class Config(BaseModel):
     paths: PathsConfig
     musicbrainz: MusicBrainzConfig = MusicBrainzConfig()
     download: DownloadConfig = DownloadConfig()
+    discogs: DiscogsConfig = DiscogsConfig()
     # Sections this slice doesn't read yet. Declared so a full config file loads; their keys
     # are typed when the slice that reads them lands (full validation: #26).
     opensubsonic: dict[str, object] | None = None
-    discogs: dict[str, object] | None = None
     layout_custom: LayoutCustomConfig | None = None
     genres: dict[str, list[str]] | None = None
     """Top-level genre → the MusicBrainz genres under it. Replaces the shipped table."""

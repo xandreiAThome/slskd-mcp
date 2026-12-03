@@ -13,6 +13,7 @@ from slskd_mcp.domain import (
     ReleaseGroupSummary,
     SearchMode,
     SearchTerms,
+    UrlLinks,
 )
 
 _STRICTNESS = list(SearchMode)
@@ -38,6 +39,9 @@ class FakeMusicBrainz:
         self.browsed_artists: list[str] = []
         self.artist_genres_by_id: dict[str, tuple[Genre, ...]] = {}
         self.artist_lookups: list[str] = []
+        self.links: dict[str, UrlLinks] = {}
+        """What MusicBrainz links to each URL."""
+        self.url_lookups: list[str] = []
 
     # --- Scenario setup -------------------------------------------------------------
 
@@ -136,6 +140,10 @@ class FakeMusicBrainz:
     async def artist_genres(self, artist_id: str) -> tuple[Genre, ...]:
         self.artist_lookups.append(artist_id)
         return self.artist_genres_by_id.get(artist_id, ())
+
+    async def url_lookup(self, url: str) -> UrlLinks:
+        self.url_lookups.append(url)
+        return self.links.get(url, UrlLinks())
 
     def _searchable(self, mode: SearchMode) -> list[_Group]:
         return [

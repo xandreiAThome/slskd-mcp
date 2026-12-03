@@ -38,6 +38,7 @@ from slskd_mcp.errors import (
     ServiceUnavailable,
 )
 from slskd_mcp.filing import Filed, ToFile, WeakMatch, target_folder
+from slskd_mcp.flow._elsewhere import check_elsewhere, set_elsewhere_url
 from slskd_mcp.flow._genre import (
     GenreFit,
     attach_to_thin_genre,
@@ -111,10 +112,6 @@ _RELEASE_URL = re.compile(rf"^https?://(?:[\w-]+\.)?musicbrainz\.org/release/({U
 _UNSAFE_PATH_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 
-MISSING_HINT = (
-    "No Discogs check ran. Search the web for it: if it exists, it can be added to "
-    "MusicBrainz and requested again."
-)
 STAGED_MISSING_HINT = (
     "The files stay in the Staging folder. Once the Release is in MusicBrainz, retry: the "
     "original request is resolved again, or pass its MusicBrainz Release ID (mbid). Or dismiss "
@@ -176,6 +173,7 @@ class _Search:
     track: Track | None
     auto: bool
     exact_edition: bool
+    discogs_url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -281,7 +279,19 @@ class Flow:
         found = await find(s.musicbrainz, wanted)
         groups, wanted = found.groups, found.wanted
         if not groups:
-            # The Discogs check comes later.
+            elsewhere = await check_elsewhere(s, item.terms)
+            if elsewhere.in_musicbrainz is not None:
+                # MusicBrainz links the Discogs release after all.
+                summary = elsewhere.in_musicbrainz
+                return await self._with_release_group(
+                    s,
+                    summary,
+                    wanted,
+                    auto,
+                    suggestion,
+                    discogs_url=elsewhere.hit.url if elsewhere.hit else None,
+                )
+            hit = elsewhere.hit
             reason = (
                 f"MusicBrainz has no official Release matching this, after {_listed(found.tried)}"
             )
@@ -296,10 +306,20 @@ class Flow:
                     # The model's suggestion, for an override download filed once it resolves.
                     top_genre=suggestion.top_genre,
                     genres=suggestion.genres,
+                    # Only the ID and URL are kept (Discogs' API terms).
+                    discogs_id=hit.release_id if hit else None,
+                    discogs_url=hit.url if hit else None,
                 )
             )
             [override] = self._hold(s, [_SearchForOverride(flag.id, flag.subject, item.terms)])
-            return Flagged(wanted.input, reason, MISSING_HINT, flag.id, override_choice_id=override)
+            return Flagged(
+                wanted.input,
+                reason,
+                elsewhere.hint,
+                flag.id,
+                override_choice_id=override,
+                discogs=hit,
+            )
         if len(groups) > 1 or found.close:
             question = (
                 f"MusicBrainz has nothing named exactly {wanted.input}. Did you mean one of these?"
@@ -333,6 +353,7 @@ class Flow:
         wanted: Wanted,
         auto: bool,
         suggestion: _Suggestion,
+        discogs_url: str | None = None,
     ) -> ItemResult:
         found = await soulseek_target(s.musicbrainz, summary, wanted)
         if found is None:
@@ -341,7 +362,14 @@ class Flow:
                 wanted.input,
                 f"MusicBrainz lists no Release {what}in {summary.artist} - {summary.title}",
             )
-        search = _Search(found.group, found.release, found.track, auto, exact_edition=False)
+        search = _Search(
+            found.group,
+            found.release,
+            found.track,
+            auto,
+            exact_edition=False,
+            discogs_url=discogs_url,
+        )
         return await self._with_release(s, search, suggestion)
 
     async def _with_release(
@@ -407,6 +435,7 @@ class Flow:
                     first_seen=now,
                     last_tried=now,
                     track=track,
+                    discogs_url=search.discogs_url,
                 )
             )
             return UnavailableItem(release, near_miss, tuple(searched), entry.id, track)
@@ -923,16 +952,22 @@ class Flow:
         last_tried_before: datetime | None = None,
         mbid: str | None = None,
         delete_files: bool = False,
+        url: str | None = None,
     ) -> list[tuple[str, PendingOutcome]]:
         """Retry or dismiss the Flags and Unavailables named by `ids`, by `kind`, or `every`
         one; or accept the genres of the Release groups of thin-genre Flags with a genre
         override (`override_genre`), or remove overrides named by Release group ID
-        (`remove_override`).
+        (`remove_override`); or save a web link found for a missing-release Flag
+        (`set_elsewhere_url`, with `url`).
 
         A retry is only ever made on request. `last_tried_before` keeps entries not tried
         since; `mbid` pins a retry of one entry to a MusicBrainz Release. Returns one outcome
         per entry, by its ID."""
         s = self._services()
+        if action == "set_elsewhere_url":
+            if kind is not None or every:
+                raise InvalidArguments("set_elsewhere_url takes one Flag ID as ids")
+            return list(set_elsewhere_url(s, ids, url))
         if action == "remove_override":
             return remove_overrides(s, ids, kind, every)
         if action == "override_genre":

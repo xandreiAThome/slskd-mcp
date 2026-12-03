@@ -1,0 +1,17 @@
+{
+  "id": "2d3b1d7f-0c42-4f1c-8d1e-4a4a4c4b1f10",
+  "resource": "https://www.discogs.com/release/1859740",
+  "relations": [
+    {
+      "type": "discogs",
+      "type-id": "4a78823c-1c53-4176-a5f3-58026c76f2bc",
+      "target-type": "release",
+      "direction": "backward",
+      "release": {
+        "id": "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29",
+        "title": "OK Computer",
+        "status": "Official"
+      }
+    }
+  ]
+}

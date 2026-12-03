@@ -15,7 +15,9 @@ from slskd_mcp.domain import Layout
 from slskd_mcp.errors import ConfigError
 
 CONFIG_ENV = "SLSKD_MCP_CONFIG"
-SECRET_ENV = {("slskd", "api_key"): "SLSKD_API_KEY"}
+SECRET_ENV = {("slskd", "api_key"): "SLSKD_API_KEY", ("discogs", "token"): "DISCOGS_TOKEN"}
+"""Secrets that may come from config or env; env wins."""
+REQUIRED_SECRETS = (("slskd", "api_key"),)
 SETUP_HINT = "run `slskd-mcp setup` to create one"
 
 
@@ -47,7 +49,8 @@ def load(path: Path) -> Config | ConfigError:
         key = ".".join(str(part) for part in first["loc"])
         return ConfigError(_problem(first["type"], first["msg"]), file=file, key=key)
 
-    for (section, key), env in SECRET_ENV.items():
+    for section, key in REQUIRED_SECRETS:
+        env = SECRET_ENV[(section, key)]
         if not getattr(getattr(config, section), key):
             return ConfigError(
                 f"not set; set it here or in {env}", file=file, key=f"{section}.{key}"
