@@ -13,7 +13,7 @@ from slskd_mcp.domain import Genre, TransferPhase
 from slskd_mcp.errors import ConfigError, ServiceUnavailable
 from slskd_mcp.flow import Services
 from slskd_mcp.server import App, build_server, create_app
-from slskd_mcp.state import Store
+from slskd_mcp.state import LearnedGenres, Store
 from tests.fakes.clock import FakeClock
 from tests.fakes.filer import FakeFiler
 from tests.fakes.migrations import add_revision, copy_of_migrations
@@ -44,7 +44,13 @@ class Fakes:
         return App(
             load_config=lambda: self.config,
             build_services=lambda c: Services(
-                c, self.slskd, self.mb, self.filer, self.clock, Store.open(c.state_db)
+                c,
+                self.slskd,
+                self.mb,
+                self.filer,
+                self.clock,
+                Store.open(c.state_db),
+                LearnedGenres.in_folder(c.data_folder),
             ),
             health_slskd=lambda c: self.slskd,
         )

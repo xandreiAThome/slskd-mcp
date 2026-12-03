@@ -6,7 +6,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
 
-from slskd_mcp.domain import Genre, Release
+from slskd_mcp.domain import Genre, Release, TopLevelGenre
 from slskd_mcp.genres._mapping import GenreMapping, normalise
 
 TAG_GENRES = 3
@@ -45,7 +45,7 @@ class GenreSources:
 
 @dataclass(frozen=True)
 class Decided:
-    top_genre: str
+    top_genre: TopLevelGenre
     genres: tuple[str, ...]
     """The top specific genres by votes from `source`, for the `genre` tag."""
     source: Source | None
@@ -56,7 +56,7 @@ class Decided:
 class Unclear:
     """Nothing mapped, or Top-level genres tied: the user (or the model) picks one."""
 
-    candidates: tuple[str, ...]
+    top_genres: tuple[TopLevelGenre, ...]
     """The tied Top-level genres, or every one when nothing mapped."""
     genres: tuple[str, ...]
     unmapped: tuple[str, ...]
@@ -65,10 +65,10 @@ class Unclear:
     tied: bool = False
     """Some genres mapped, and Top-level genres tied; else nothing mapped."""
 
-    def settle(self, top_genre: str) -> Decided:
+    def settle(self, top_genre: TopLevelGenre) -> Decided:
         return Decided(top_genre, self.genres, self.source)
 
-    def fits(self, top_genre: str) -> dict[str, str]:
+    def fits(self, top_genre: TopLevelGenre) -> dict[str, TopLevelGenre]:
         """The learned mappings choosing `top_genre` confirms: the unmapped genres, when
         nothing mapped and they came from a real source. Breaking a tie says nothing about
         the unmapped genres, and the model's own suggestions are never learned."""
@@ -103,7 +103,7 @@ def decide(sources: GenreSources, mapping: GenreMapping, *, thin_votes: int) -> 
     ranked = sorted(genres, key=lambda g: -g.count)
     tag = tuple(g.name for g in ranked[:TAG_GENRES])
 
-    votes: dict[str, int] = {}
+    votes: dict[TopLevelGenre, int] = {}
     for g in ranked:
         top = mapping.top_level_of(g.name)
         if top is not None:

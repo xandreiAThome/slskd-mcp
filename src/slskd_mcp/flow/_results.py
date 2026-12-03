@@ -16,6 +16,7 @@ from slskd_mcp.domain import (
     Release,
     ReleaseGroupSummary,
     SearchTerms,
+    TopLevelGenre,
     Track,
     Unavailable,
     genre_voting_url,
@@ -88,7 +89,7 @@ class NeedsChoice:
     release: Release
     question: str
     choices: tuple[CandidateChoice, ...]
-    top_genre: str
+    top_genre: TopLevelGenre
     """The Top-level genre decided for the Release, saved on the Download when queued."""
     target: str
     """The Library folder the Layout files it in, relative to the Library."""
@@ -102,7 +103,7 @@ class NeedsChoice:
 @dataclass(frozen=True)
 class GenreChoice:
     choice_id: str
-    top_genre: str
+    top_genre: TopLevelGenre
 
 
 @dataclass(frozen=True)

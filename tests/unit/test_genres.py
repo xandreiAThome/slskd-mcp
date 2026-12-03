@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from slskd_mcp.domain import Genre
+from slskd_mcp.domain import Genre, TopLevelGenre
 from slskd_mcp.genres import (
     DEFAULT_TABLE,
     Decided,
@@ -11,6 +11,7 @@ from slskd_mcp.genres import (
     is_thin,
 )
 
+ROCK, ELECTRONIC, HIP_HOP = (TopLevelGenre(t) for t in ("Rock", "Electronic", "Hip Hop"))
 TABLE = {
     "Rock": ["alternative rock", "art rock", "indie rock"],
     "Electronic": ["techno", "house", "ambient", "idm"],
@@ -30,7 +31,7 @@ def test_votes_are_summed_per_top_level_genre_and_the_highest_total_wins():
 
     decision = decide(sources, GenreMapping(TABLE), thin_votes=2)
 
-    assert decision == Decided("Rock", ("techno", "art rock", "alternative rock"), "musicbrainz")
+    assert decision == Decided(ROCK, ("techno", "art rock", "alternative rock"), "musicbrainz")
 
 
 def test_the_genre_tag_holds_the_top_three_specific_genres_by_votes():
@@ -51,7 +52,7 @@ def test_a_tie_between_top_level_genres_is_unclear():
     decision = decide(sources, GenreMapping(TABLE), thin_votes=2)
 
     assert isinstance(decision, Unclear)
-    assert set(decision.candidates) == {"Rock", "Electronic"}
+    assert set(decision.top_genres) == {"Rock", "Electronic"}
     assert decision.genres == ("techno", "art rock")
 
 
@@ -61,7 +62,7 @@ def test_nothing_mapping_is_unclear_and_offers_every_top_level_genre():
     decision = decide(sources, GenreMapping(TABLE), thin_votes=2)
 
     assert isinstance(decision, Unclear)
-    assert decision.candidates == ("Rock", "Electronic", "Hip Hop")
+    assert decision.top_genres == ("Rock", "Electronic", "Hip Hop")
     assert decision.unmapped == ("hyperpop", "bubblegum bass")
 
 
@@ -71,7 +72,7 @@ def test_choosing_a_top_level_genre_settles_an_unclear_fit():
     )
     assert isinstance(unclear, Unclear)
 
-    assert unclear.settle("Electronic") == Decided("Electronic", ("hyperpop",), "musicbrainz")
+    assert unclear.settle(ELECTRONIC) == Decided(ELECTRONIC, ("hyperpop",), "musicbrainz")
 
 
 def test_names_match_normalised_ignoring_case_hyphens_and_spaces():
@@ -120,7 +121,7 @@ def test_thin_musicbrainz_genres_give_way_to_the_artist_genres():
 
     decision = decide(sources, GenreMapping(TABLE), thin_votes=2)
 
-    assert decision == Decided("Rock", ("art rock", "indie rock"), "artist")
+    assert decision == Decided(ROCK, ("art rock", "indie rock"), "artist")
 
 
 def test_thin_musicbrainz_genres_give_way_to_the_models_suggestion():
@@ -128,7 +129,7 @@ def test_thin_musicbrainz_genres_give_way_to_the_models_suggestion():
 
     decision = decide(sources, GenreMapping(TABLE), thin_votes=2)
 
-    assert decision == Decided("Hip Hop", ("trap",), "suggestion")
+    assert decision == Decided(HIP_HOP, ("trap",), "suggestion")
 
 
 def test_thin_musicbrainz_genres_alone_are_not_used():
@@ -146,7 +147,7 @@ def test_the_models_suggested_genres_come_last():
 
     decision = decide(sources, GenreMapping(TABLE), thin_votes=2)
 
-    assert decision == Decided("Hip Hop", ("trap",), "suggestion")
+    assert decision == Decided(HIP_HOP, ("trap",), "suggestion")
 
 
 def test_no_genres_from_any_source_is_unclear_with_no_specific_genres():
@@ -154,7 +155,7 @@ def test_no_genres_from_any_source_is_unclear_with_no_specific_genres():
 
     assert isinstance(decision, Unclear)
     assert decision.genres == ()
-    assert decision.candidates == ("Rock", "Electronic", "Hip Hop")
+    assert decision.top_genres == ("Rock", "Electronic", "Hip Hop")
 
 
 def test_thin_means_no_genre_has_enough_votes():
@@ -186,7 +187,7 @@ def test_choosing_a_fit_when_nothing_mapped_learns_the_unmapped_genres():
     )
     assert isinstance(unclear, Unclear)
 
-    assert unclear.fits("Electronic") == {"hyperpop": "Electronic", "bubblegum bass": "Electronic"}
+    assert unclear.fits(ELECTRONIC) == {"hyperpop": "Electronic", "bubblegum bass": "Electronic"}
 
 
 def test_breaking_a_tie_learns_nothing_about_the_unmapped_genres():
@@ -197,11 +198,11 @@ def test_breaking_a_tie_learns_nothing_about_the_unmapped_genres():
     )
     assert isinstance(unclear, Unclear)
 
-    assert unclear.fits("Rock") == {}
+    assert unclear.fits(ROCK) == {}
 
 
 def test_the_models_own_suggested_genres_are_never_learned():
     unclear = decide(GenreSources(suggested=("hyperpop",)), GenreMapping(TABLE), thin_votes=2)
     assert isinstance(unclear, Unclear)
 
-    assert unclear.fits("Electronic") == {}
+    assert unclear.fits(ELECTRONIC) == {}

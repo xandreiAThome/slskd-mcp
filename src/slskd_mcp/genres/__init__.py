@@ -4,12 +4,11 @@ from slskd_mcp.genres._decide import (
     Decided,
     GenreDecision,
     GenreSources,
-    Source,
     Unclear,
     decide,
     is_thin,
 )
-from slskd_mcp.genres._mapping import DEFAULT_TABLE, GenreMapping, normalise
+from slskd_mcp.genres._mapping import DEFAULT_TABLE, GenreMapping
 
 __all__ = [
     "DEFAULT_TABLE",
@@ -17,9 +16,7 @@ __all__ = [
     "GenreDecision",
     "GenreMapping",
     "GenreSources",
-    "Source",
     "Unclear",
     "decide",
     "is_thin",
-    "normalise",
 ]

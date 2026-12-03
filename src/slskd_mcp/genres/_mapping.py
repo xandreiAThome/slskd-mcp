@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping, Sequence
 
+from slskd_mcp.domain import TopLevelGenre
+
 DEFAULT_TABLE: Mapping[str, Sequence[str]] = {
     "Rock": [
         "rock",
@@ -196,10 +198,10 @@ class GenreMapping:
     def __init__(
         self, table: Mapping[str, Sequence[str]], learned: Mapping[str, str] | None = None
     ) -> None:
-        self.top_levels: tuple[str, ...] = tuple(table)
+        self.top_levels = tuple(TopLevelGenre(t) for t in table)
         self._top_by_name = {normalise(t): t for t in self.top_levels}
-        self._top_of: dict[str, str] = {}
-        for top, genres in table.items():
+        self._top_of: dict[str, TopLevelGenre] = {}
+        for top, genres in zip(self.top_levels, table.values(), strict=True):
             for genre in (top, *genres):
                 self._top_of.setdefault(normalise(genre), top)
         for genre, top in (learned or {}).items():
@@ -208,10 +210,10 @@ class GenreMapping:
             if known is not None:
                 self._top_of.setdefault(normalise(genre), known)
 
-    def top_level_of(self, genre: str) -> str | None:
+    def top_level_of(self, genre: str) -> TopLevelGenre | None:
         """The Top-level genre a specific genre belongs under, if any."""
         return self._top_of.get(normalise(genre))
 
-    def top_level(self, name: str) -> str | None:
+    def top_level(self, name: str) -> TopLevelGenre | None:
         """The configured Top-level genre named `name`, matched normalised."""
         return self._top_by_name.get(normalise(name))

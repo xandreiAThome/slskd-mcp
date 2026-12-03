@@ -33,7 +33,7 @@ from mediafile import (  # pyright: ignore[reportMissingTypeStubs]
     UnreadableFileError,
 )
 
-from slskd_mcp.domain import ArtistCredit, Layout, Release, Track
+from slskd_mcp.domain import ArtistCredit, Layout, Release, TopLevelGenre, Track
 from slskd_mcp.errors import FilingFailed
 from slskd_mcp.filing._layout import DISC_PREFIX_FIELD, TOP_GENRE_FIELD, paths_config
 from slskd_mcp.filing._results import Filed, FiledFile, PathCollision, ToFile, WeakMatch
@@ -404,7 +404,7 @@ _DATE_FIELDS = ("year", "month", "day", "original_year", "original_month", "orig
 
 
 def target_folder(
-    layout: Layout, release: Release, top_genre: str, custom_format: str | None = None
+    layout: Layout, release: Release, top_genre: TopLevelGenre, custom_format: str | None = None
 ) -> str:
     """The Library folder, relative to the Library, the Layout puts `release` in: what the
     Candidate choice shows before anything is downloaded.

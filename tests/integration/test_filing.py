@@ -18,13 +18,14 @@ import pytest
 from beets.util import FilesystemError
 
 from slskd_mcp.config import load
-from slskd_mcp.domain import ArtistCredit, CreditedArtist, Layout, Release, Track
+from slskd_mcp.domain import ArtistCredit, CreditedArtist, Layout, Release, TopLevelGenre, Track
 from slskd_mcp.errors import ConfigError, FilingFailed
 from slskd_mcp.filing import Filed, Filer, ToFile, WeakMatch, target_folder
 from tests.fakes.audio import TRACK_LENGTH_MS, stage_release
 
 pytestmark = pytest.mark.anyio
 
+ROCK = TopLevelGenre("Rock")
 MBID = "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29"
 TITLES = ("Airbag", "Paranoid Android", "Subterranean Homesick Alien")
 RELEASE_FOLDER = "Rock/Radiohead/OK Computer (1997)"
@@ -74,7 +75,7 @@ class Folders:
 
 async def file(filer: Filer, release: Release, folder: Path) -> Filed | WeakMatch:
     return await filer.file(
-        ToFile(release=release, folder=folder, top_genre="Rock", genres=("art rock",))
+        ToFile(release=release, folder=folder, top_genre=ROCK, genres=("art rock",))
     )
 
 
@@ -119,7 +120,7 @@ async def test_a_single_track_files_into_its_release_folder(tmp_path: Path):
     track = release.tracks[1]
 
     outcome = await f.filer().file(
-        ToFile(release=release, folder=f.staged, top_genre="Rock", track=track)
+        ToFile(release=release, folder=f.staged, top_genre=ROCK, track=track)
     )
 
     assert isinstance(outcome, Filed)
@@ -140,7 +141,7 @@ async def test_a_single_track_that_does_not_match_is_held_as_a_weak_match(tmp_pa
     wanted = replace(release, tracks=(release.tracks[0], other, release.tracks[2]))
 
     outcome = await f.filer().file(
-        ToFile(release=wanted, folder=f.staged, top_genre="Rock", track=other)
+        ToFile(release=wanted, folder=f.staged, top_genre=ROCK, track=other)
     )
 
     assert isinstance(outcome, WeakMatch)
@@ -421,13 +422,13 @@ async def test_the_target_folder_shown_before_download_is_where_the_release_is_f
     await file(filer, release, f.staged)
 
     filed_folder = f.library_files()[0].rpartition("/")[0]
-    assert target_folder(layout, release, "Rock", custom_format) == filed_folder
+    assert target_folder(layout, release, ROCK, custom_format) == filed_folder
 
 
 def test_the_target_folder_drops_an_unknown_year_cleanly():
     release = ok_computer(original_date=None)
 
-    folder = target_folder(Layout.GENRE_ARTIST_ALBUM_YEAR, release, "Rock")
+    folder = target_folder(Layout.GENRE_ARTIST_ALBUM_YEAR, release, ROCK)
 
     assert folder == "Rock/Radiohead/OK Computer"
 

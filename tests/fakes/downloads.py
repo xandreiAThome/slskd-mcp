@@ -11,6 +11,7 @@ from slskd_mcp.domain import (
     EnqueueFailure,
     QualityTier,
     SharedFile,
+    TopLevelGenre,
     TransferPhase,
     TransferStatus,
     UploaderStatus,
@@ -44,7 +45,7 @@ def a_download(download_id: str = "dl-abc123", subfolder: str = "Radiohead - OK 
         staging_subfolder=subfolder,
         enqueue_failures=(EnqueueFailure("x.flac", "File not shared"),),
         queued_at=datetime(2026, 12, 1, 12, 0, tzinfo=UTC),
-        top_genre="Unsorted",
+        top_genre=TopLevelGenre("Unsorted"),
         genres=("Alternative Rock",),
         retries=1,
         arrived=(

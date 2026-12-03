@@ -1,0 +1,251 @@
+"""The genre steps of the flow: deciding a Release's genre from its sources, and the
+thin-genre Flag with its retry and overrides. See docs/spec/genres.md."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from contextlib import suppress
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+from slskd_mcp.domain import Flag, GenreOverride, Release, TopLevelGenre
+from slskd_mcp.errors import FilingFailed, InvalidArguments, LearnedGenresUnreadable, NotFound
+from slskd_mcp.flow._results import (
+    GenreOverridden,
+    NotFoundItem,
+    OverrideRemoved,
+    PendingKind,
+    PendingOutcome,
+    Retagged,
+    StillThin,
+    ThinGenre,
+)
+from slskd_mcp.flow._services import Services
+from slskd_mcp.flow._text import is_mbid
+from slskd_mcp.genres import (
+    DEFAULT_TABLE,
+    Decided,
+    GenreDecision,
+    GenreMapping,
+    GenreSources,
+    Unclear,
+    decide,
+)
+from slskd_mcp.ids import new_id
+
+
+@dataclass(frozen=True)
+class GenreFit:
+    """The genre a Release is queued under, decided before download."""
+
+    decided: Decided
+    suggested: bool = False
+    """The fit was unclear, so under auto_download the model's suggested Top-level genre was
+    taken without asking."""
+    thin: ThinGenre | None = None
+    """The thin-genre advisory, saved as a Flag once the Download is queued."""
+
+
+def genre_mapping(s: Services) -> GenreMapping:
+    """The config's `[genres]` table, or the shipped one, plus the learned mappings, unless
+    the learned-mappings file can't be read (check_setup reports it)."""
+    table = s.config.genres if s.config.genres is not None else DEFAULT_TABLE
+    try:
+        learned = s.learned_genres.read()
+    except LearnedGenresUnreadable:
+        learned = {}
+    return GenreMapping(table, learned)
+
+
+def suggested_top_genre(s: Services, name: str | None) -> TopLevelGenre | None:
+    """The configured Top-level genre the model suggested by `name`, if any."""
+    return genre_mapping(s).top_level(name) if name else None
+
+
+async def decide_genre(
+    s: Services, release: Release, suggested: tuple[str, ...] = ()
+) -> GenreDecision:
+    """The source chain for `release`. The artist's genres are looked up only when the
+    Release's own are thin; Discogs plugs in with the Discogs client."""
+    sources = GenreSources.of(release, suggested)
+    if is_thin(s, release) and release.credit is not None and release.credit.artist_ids:
+        artist = await s.musicbrainz.artist_genres(release.credit.artist_ids[0])
+        sources = replace(sources, artist=artist)
+    return _decide_from(s, sources)
+
+
+def fit(decision: GenreDecision, suggestion: TopLevelGenre | None) -> GenreFit | Unclear:
+    """A clear decision as is; an unclear one settled by `suggestion` (the model's, taken
+    under auto_download), or left for the user to choose."""
+    if isinstance(decision, Decided):
+        return GenreFit(decision)
+    if suggestion is None:
+        return decision
+    return GenreFit(decision.settle(suggestion), suggested=True)
+
+
+def is_thin(s: Services, release: Release) -> bool:
+    """No MusicBrainz genre of `release` or its Release group has enough votes."""
+    return GenreSources.of(release).musicbrainz_thin(s.config.musicbrainz.thin_genre_votes)
+
+
+def thin_genre(s: Services, release: Release, genre: Decided) -> ThinGenre | None:
+    """The thin-genre advisory for `release`: computed from MusicBrainz alone, whatever source
+    filled the gap, unless the user accepted its Release group's genres with an override."""
+    if not is_thin(s, release) or s.store.has_genre_override(release.release_group_id):
+        return None
+    return ThinGenre(release.release_group_id, genre.genres)
+
+
+def raise_thin_genre(s: Services, release: Release, thin: ThinGenre) -> ThinGenre:
+    """Save the thin-genre Flag on the Release group, one for all its editions."""
+    votes = s.config.musicbrainz.thin_genre_votes
+    flag = s.store.raise_flag(
+        Flag(
+            id=new_id("fl"),
+            kind="thin-genre",
+            subject=thin.release_group_id,
+            reason=f"No MusicBrainz genre of {release.display_name} has {votes} or more votes",
+            raised_at=s.clock.now(),
+            release=release,
+            genres=thin.suggested,
+        )
+    )
+    return replace(thin, flag_id=flag.id)
+
+
+async def queued_under(s: Services, release: Release, genre: GenreFit) -> ThinGenre | None:
+    """A Download of `release` is queued: its thin-genre Flag is raised, or, when MusicBrainz
+    has enough votes now, any earlier one clears."""
+    if genre.thin is not None:
+        return raise_thin_genre(s, release, genre.thin)
+    if not is_thin(s, release):
+        # A file that can't be retagged leaves the Flag; retrying it rewrites the tags.
+        with suppress(FilingFailed):
+            await _no_longer_thin(s, release.release_group_id, genre.decided.genres)
+    return None
+
+
+def attach_to_thin_genre(s: Services, release: Release, paths: Sequence[Path]) -> ThinGenre | None:
+    """A Release was filed: its Library paths join its Release group's thin-genre Flag, if
+    any, so a retry can rewrite their `genre` tag."""
+    flag = s.store.thin_genre_flag(release.release_group_id)
+    if flag is None:
+        return None
+    s.store.raise_flag(replace(flag, library_paths=tuple(str(p) for p in paths)))
+    return ThinGenre(release.release_group_id, flag.genres, flag.id)
+
+
+async def retry_thin_genre(s: Services, flag: Flag) -> Retagged | StillThin | NotFoundItem:
+    """Fetch the votes again. No longer thin: the Flag clears and only the `genre` tag is
+    rewritten, on the filed files and on any Download of the Release group still to be
+    filed. The Top-level genre, and so the folder, stays."""
+    if flag.release is None:
+        return NotFoundItem(flag.subject, "this Flag has no Release to fetch the votes of")
+    release = await s.musicbrainz.lookup_release(flag.release.id)
+    if release is None:
+        return NotFoundItem(flag.subject, "MusicBrainz no longer has this Release")
+    if is_thin(s, release):
+        return StillThin(release, ThinGenre(flag.subject, flag.genres, flag.id))
+    genres = _decide_from(s, GenreSources.of(release)).genres
+    paths = await _no_longer_thin(s, flag.subject, genres)
+    return Retagged(release, genres, paths)
+
+
+async def override_genres(
+    s: Services, ids: Sequence[str] | None, kind: PendingKind | None, every: bool
+) -> list[tuple[str, PendingOutcome]]:
+    """Accept the current genres of the Release groups named by `ids` (Release group MBIDs,
+    or thin-genre Flag IDs), or of every thin-genre Flag's, with a genre override."""
+    if sum((ids is not None, kind is not None, every)) != 1:
+        raise InvalidArguments("name the Release groups by exactly one of ids, kind or all")
+    if kind is not None and kind != "thin-genre":
+        raise InvalidArguments("override_genre takes thin-genre Flags or Release group MBIDs")
+    if ids is None:
+        flags = [f for f in s.store.flags() if f.kind == "thin-genre"]
+        named = [_Named(f.id, f.subject, f) for f in flags]
+    else:
+        named = [_named_release_group(s, i) for i in dict.fromkeys(ids)]
+    return [(n.entry, await _override_genre(s, n)) for n in named]
+
+
+def remove_overrides(
+    s: Services, ids: Sequence[str] | None, kind: PendingKind | None, every: bool
+) -> list[tuple[str, PendingOutcome]]:
+    """Remove the genre overrides of the Release groups `ids`, or all of them."""
+    if sum((ids is not None, kind is not None, every)) != 1:
+        raise InvalidArguments("name the overrides by exactly one of ids, kind or all")
+    if kind is not None and kind != "genre-override":
+        raise InvalidArguments("remove_override removes genre overrides only")
+    saved = [o.release_group_id for o in s.store.genre_overrides()]
+    if ids is not None:
+        unknown = [i for i in ids if i not in saved]
+        if unknown:
+            raise NotFound(f"no genre override for Release group {', '.join(unknown)}")
+        saved = list(dict.fromkeys(ids))
+    for release_group_id in saved:
+        s.store.delete_genre_override(release_group_id)
+    return [(i, OverrideRemoved(i)) for i in saved]
+
+
+def _decide_from(s: Services, sources: GenreSources) -> GenreDecision:
+    return decide(sources, genre_mapping(s), thin_votes=s.config.musicbrainz.thin_genre_votes)
+
+
+async def _no_longer_thin(
+    s: Services, release_group_id: str, genres: tuple[str, ...]
+) -> tuple[Path, ...]:
+    """The Release group has enough votes now: its thin-genre Flag, if any, clears, and only
+    the `genre` tag of its filed files is rewritten (a Download not yet filed is filed with
+    `genres`). Returns the files retagged."""
+    flag = s.store.thin_genre_flag(release_group_id)
+    if flag is None:
+        return ()
+    paths = tuple(Path(p) for p in flag.library_paths)
+    if paths:
+        await s.filer.retag_genre(paths, genres)
+    for d in s.store.downloads_of(release_group_id):
+        s.store.save_download(replace(d, genres=genres))
+    s.store.delete_flag(flag.id)
+    return paths
+
+
+@dataclass(frozen=True)
+class _Named:
+    """A Release group named for an override: by `entry`, an ID the user gave."""
+
+    entry: str
+    release_group_id: str
+    flag: Flag | None
+    """Its thin-genre Flag, if one is raised."""
+
+
+def _named_release_group(s: Services, entry: str) -> _Named:
+    flag = s.store.flag(entry)
+    if flag is not None:
+        if flag.kind != "thin-genre":
+            raise InvalidArguments(
+                f"only a thin-genre Flag or a Release group MBID takes a genre override, "
+                f"not {entry}"
+            )
+        return _Named(entry, flag.subject, flag)
+    if not is_mbid(entry):
+        raise NotFound(f"no thin-genre Flag or Release group MBID {entry}")
+    release_group_id = entry.lower()
+    return _Named(entry, release_group_id, s.store.thin_genre_flag(release_group_id))
+
+
+async def _override_genre(s: Services, named: _Named) -> GenreOverridden:
+    """Accept the Release group's current genres as enough: any thin-genre Flag on it clears,
+    and none is raised for its Releases again. No tags or folders change."""
+    release = named.flag.release if named.flag is not None else None
+    if release is None:
+        releases = await s.musicbrainz.release_group_releases(named.release_group_id)
+        if not releases:
+            raise NotFound(f"MusicBrainz has no Release group {named.release_group_id}")
+        release = releases[0]
+    name = f"{release.artist} - {release.title}"
+    s.store.save_genre_override(GenreOverride(named.release_group_id, name, s.clock.now()))
+    if named.flag is not None:
+        s.store.delete_flag(named.flag.id)
+    return GenreOverridden(named.release_group_id, name)

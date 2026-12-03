@@ -25,7 +25,7 @@ from slskd_mcp.flow import (
     Services,
     UnavailableItem,
 )
-from slskd_mcp.state import Store
+from slskd_mcp.state import LearnedGenres, Store
 from tests.fakes.clock import FakeClock
 from tests.fakes.filer import FakeFiler
 from tests.fakes.slskd import FakeSlskd
@@ -118,6 +118,7 @@ async def request_asking(
         filer=filer,
         clock=clock,
         store=Store.open(config.state_db),
+        learned_genres=LearnedGenres.in_folder(config.data_folder),
     )
     [result] = await Flow(lambda: services).request([item])
     await mb.aclose()

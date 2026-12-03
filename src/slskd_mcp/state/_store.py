@@ -22,6 +22,7 @@ from slskd_mcp.domain import (
     NearMiss,
     Release,
     SearchTerms,
+    TopLevelGenre,
     Track,
     TransferStatus,
     Unavailable,
@@ -291,7 +292,7 @@ def _from_row(row: DownloadRow) -> Download:
         staging_subfolder=row.staging_subfolder,
         enqueue_failures=tuple(_enqueue_failures.validate_python(row.enqueue_failures)),
         queued_at=row.queued_at,
-        top_genre=row.top_genre,
+        top_genre=_top_genre(row.top_genre),
         genres=tuple(row.genres),
         retries=row.retries,
         arrived=tuple(_transfers.validate_python(row.arrived)),
@@ -335,7 +336,7 @@ def _flag(row: FlagRow) -> Flag:
         track=_track.validate_python(row.track) if row.track is not None else None,
         staging_subfolder=row.staging_subfolder,
         request=_terms.validate_python(row.request) if row.request is not None else None,
-        top_genre=row.top_genre,
+        top_genre=_top_genre(row.top_genre),
         genres=tuple(row.genres),
         discogs_id=row.discogs_id,
         discogs_url=row.discogs_url,
@@ -367,7 +368,7 @@ def _unavailable(row: UnavailableRow) -> Unavailable:
     return Unavailable(
         id=row.id,
         release=_release.validate_python(row.release),
-        top_genre=row.top_genre,
+        top_genre=TopLevelGenre(row.top_genre),
         near_miss=_near_miss.validate_python(row.near_miss) if row.near_miss else None,
         first_seen=row.first_seen,
         last_tried=row.last_tried,
@@ -380,3 +381,7 @@ def _unavailable(row: UnavailableRow) -> Unavailable:
 def _json(value: Any) -> dict[str, Any]:
     assert isinstance(value, dict)
     return value  # pyright: ignore[reportUnknownVariableType]
+
+
+def _top_genre(name: str | None) -> TopLevelGenre | None:
+    return None if name is None else TopLevelGenre(name)

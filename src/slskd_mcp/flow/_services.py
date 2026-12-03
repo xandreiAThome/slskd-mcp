@@ -24,7 +24,7 @@ from slskd_mcp.domain import (
     UserResponse,
 )
 from slskd_mcp.filing import Filed, ToFile, WeakMatch
-from slskd_mcp.state import Store
+from slskd_mcp.state import LearnedGenres, Store
 
 
 class SlskdPort(Protocol):
@@ -63,3 +63,4 @@ class Services:
     filer: FilerPort
     clock: Clock
     store: Store
+    learned_genres: LearnedGenres

@@ -77,7 +77,7 @@ from slskd_mcp.flow import (
     ThinGenre,
     UnavailableItem,
 )
-from slskd_mcp.state import Store
+from slskd_mcp.state import LearnedGenres, Store
 
 INSTRUCTIONS = """\
 slskd-mcp finds Releases on Soulseek (through slskd), downloads them into a Staging folder, then \
@@ -240,6 +240,7 @@ def create_app(config_path: Path) -> App:
             filer=filer,
             clock=clock,
             store=store,
+            learned_genres=LearnedGenres.in_folder(config.data_folder),
         )
 
     def close() -> None:
@@ -312,7 +313,10 @@ class DownloadOut(BaseModel):
     uploader: str
     quality: str
     staging_subfolder: str
-    top_genre: str = Field(description="The Top-level genre: its first folder in the Library")
+    top_genre: str | None = Field(
+        description="The Top-level genre: its first folder in the Library. None for a "
+        "missing-release override download, decided once its Release resolves"
+    )
     genres: list[str] = Field(description="Specific genres, for the files' genre tag")
 
 

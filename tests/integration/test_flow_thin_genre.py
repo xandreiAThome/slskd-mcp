@@ -270,6 +270,4 @@ async def test_an_unknown_release_group_cannot_be_overridden(tmp_path: Path):
     w = world(tmp_path)
 
     with pytest.raises(NotFound):
-        await w.flow.manage_pending(
-            "override_genre", ids=["00000000-0000-0000-0000-000000000000"]
-        )
+        await w.flow.manage_pending("override_genre", ids=["00000000-0000-0000-0000-000000000000"])

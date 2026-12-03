@@ -7,7 +7,7 @@ import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Literal, Protocol
+from typing import Literal, NewType, Protocol
 
 # --- MusicBrainz ---------------------------------------------------------------
 
@@ -54,6 +54,11 @@ class Track:
     credit: ArtistCredit | None = None
     media: str | None = None
     """The format of the Track's medium: `CD`, `12" Vinyl`, `Digital Media`…"""
+
+
+TopLevelGenre = NewType("TopLevelGenre", str)
+"""One of the configured Top-level genres (e.g. "Rock"): the folder level in a genre Layout.
+Only the genre mapping makes one, so a value of this type is always a configured name."""
 
 
 @dataclass(frozen=True)
@@ -408,8 +413,9 @@ class Download:
     """Relative to the Staging root."""
     enqueue_failures: tuple[EnqueueFailure, ...]
     queued_at: datetime
-    top_genre: str
-    """The Top-level genre: the first folder level when the Layout includes genre."""
+    top_genre: TopLevelGenre | None
+    """The Top-level genre: the first folder level when the Layout includes genre. None for a
+    missing-release override download, whose genre is decided once its Release resolves."""
     genres: tuple[str, ...] = ()
     """Up to three specific genres, written to the files' genre tag."""
     retries: int = 0
@@ -460,9 +466,10 @@ class Flag:
     """Set when files are held in Staging for this Flag."""
     request: SearchTerms | None = None
     """For a missing Release: the original request, so a retry can resolve it again."""
-    top_genre: str | None = None
+    top_genre: TopLevelGenre | None = None
     genres: tuple[str, ...] = ()
-    """The genres it is filed with; for `thin-genre`, the suggested genres to vote for."""
+    """The genres it is filed with; for `thin-genre`, the suggested genres to vote for; for
+    `missing-release`, the model's suggestion, used once the Release resolves."""
     discogs_id: str | None = None
     discogs_url: str | None = None
     elsewhere_url: str | None = None
@@ -500,7 +507,7 @@ class Unavailable:
 
     id: str
     release: Release
-    top_genre: str
+    top_genre: TopLevelGenre
     """The Top-level genre decided at resolve time, reused on retry."""
     near_miss: NearMiss | None
     first_seen: datetime
