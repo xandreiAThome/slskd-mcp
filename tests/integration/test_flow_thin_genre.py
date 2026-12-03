@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from slskd_mcp.domain import ArtistCredit, CreditedArtist, Flag, Genre, Release
-from slskd_mcp.errors import InvalidArguments
+from slskd_mcp.errors import InvalidArguments, NotFound
 from slskd_mcp.flow import (
     Flagged,
     GenreOverridden,
@@ -239,3 +239,37 @@ async def test_a_later_queue_that_finds_enough_votes_clears_the_flag_and_retags(
     assert queued.thin_genre is None
     assert w.services.store.flags() == []
     assert w.filer.retags == [(tuple(Path(p) for p in flag.library_paths), ("art rock",))]
+
+
+async def test_a_release_group_with_no_flag_can_be_overridden_by_its_mbid(tmp_path: Path):
+    w = world(tmp_path)
+    thin(w, US)
+    share_flac(w, "u")
+
+    [(entry, outcome)] = await w.flow.manage_pending("override_genre", ids=[GROUP])
+
+    assert (entry, outcome) == (GROUP, GenreOverridden(GROUP, "Radiohead - OK Computer"))
+    queued = await queue(w, US)
+    assert queued.thin_genre is None
+    assert w.services.store.flags() == []
+
+
+async def test_overriding_a_release_group_by_mbid_clears_its_flag(tmp_path: Path):
+    w = world(tmp_path)
+    thin(w, US)
+    share_flac(w, "u")
+    await queue(w, US)
+
+    await w.flow.manage_pending("override_genre", ids=[GROUP])
+
+    assert w.services.store.flags() == []
+    assert [o.release_group_id for o in w.services.store.genre_overrides()] == [GROUP]
+
+
+async def test_an_unknown_release_group_cannot_be_overridden(tmp_path: Path):
+    w = world(tmp_path)
+
+    with pytest.raises(NotFound):
+        await w.flow.manage_pending(
+            "override_genre", ids=["00000000-0000-0000-0000-000000000000"]
+        )

@@ -126,8 +126,9 @@ A `thin_genre` on a Candidate choice, a queued Download or a filed one is adviso
 choice: MusicBrainz has too few genre votes for the Release group. Mention the `voting_url` and \
 the `suggested_genres` to vote for. It is saved as a thin-genre Flag; retrying it fetches the \
 votes again and, once there are enough, rewrites only the files' genre tag. If the user is \
-happy with the genres as they are, manage_pending `override_genre` on the Flag stops it being \
-raised again for that Release group; `remove_override` (by Release group MBID) undoes that.
+happy with the genres as they are, manage_pending `override_genre` on the Flag (or on the \
+Release group MBID, flagged or not) clears it and stops it being raised again for that Release \
+group; `remove_override` (by Release group MBID) undoes that.
 
 check_setup diagnoses the setup and works even when the config is broken.
 """
@@ -1390,16 +1391,17 @@ def build_server(app: App) -> MCPServer:
                 "staged folder; thin-genre fetches the genre votes again and, once enough, "
                 "rewrites only the genre tag. "
                 "dismiss: remove the entry. "
-                "override_genre: accept a thin-genre Flag's Release group genres as they are; "
-                "the Flag clears and is not raised again. "
+                "override_genre: accept a Release group's genres as they are, named by "
+                "Release group MBID or by its thin-genre Flag; any thin-genre Flag on it clears "
+                "and none is raised again. "
                 "remove_override: remove genre overrides, named by Release group MBID"
             ),
         ],
         ids: Annotated[
             list[str] | None,
             Field(
-                description="fl-/un- IDs from list_pending; for remove_override, Release "
-                "group MBIDs"
+                description="fl-/un- IDs from list_pending; for override_genre, Release "
+                "group MBIDs or thin-genre Flag IDs; for remove_override, Release group MBIDs"
             ),
         ] = None,
         kind: Annotated[PendingKind | None, Field(description="Every entry of this kind")] = None,

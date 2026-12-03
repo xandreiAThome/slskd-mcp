@@ -992,11 +992,9 @@ class Flow:
         s = self._services()
         if action == "remove_override":
             return _remove_overrides(s, ids, kind, every)
-        targets = _targets(s, ids, kind, every)
         if action == "override_genre":
-            if every:
-                targets = [t for t in targets if t.kind == "thin-genre"]
-            return [(f.id, _override_genre(s, f)) for f in _thin_genre_flags(targets)]
+            return await _override_genres(s, ids, kind, every)
+        targets = _targets(s, ids, kind, every)
         if last_tried_before is not None:
             targets = [t for t in targets if t.tried_at < last_tried_before]
         if mbid is not None and len(targets) != 1:
@@ -1317,25 +1315,55 @@ def _raise_thin_genre(s: Services, release: Release, thin: ThinGenre) -> ThinGen
     return replace(thin, flag_id=flag.id)
 
 
-def _thin_genre_flags(targets: Sequence[Flag | Unavailable]) -> list[Flag]:
-    """The thin-genre Flags among `targets`: only these take a genre override."""
-    other = [t.id for t in targets if t.kind != "thin-genre"]
-    if other:
-        raise InvalidArguments(
-            f"only a thin-genre Flag takes a genre override, not {', '.join(other)}"
-        )
-    return [t for t in targets if isinstance(t, Flag)]
+async def _override_genres(
+    s: Services, ids: Sequence[str] | None, kind: PendingKind | None, every: bool
+) -> list[tuple[str, PendingOutcome]]:
+    """Accept the current genres of the Release groups named by `ids` (Release group MBIDs,
+    or thin-genre Flag IDs), or of every thin-genre Flag's, with a genre override."""
+    if sum((ids is not None, kind is not None, every)) != 1:
+        raise InvalidArguments("name the Release groups by exactly one of ids, kind or all")
+    if kind is not None and kind != "thin-genre":
+        raise InvalidArguments("override_genre takes thin-genre Flags or Release group MBIDs")
+    if ids is None:
+        flags = [f for f in s.store.flags() if f.kind == "thin-genre"]
+        named: list[tuple[str, str, Flag | None]] = [(f.id, f.subject, f) for f in flags]
+    else:
+        named = [_named_release_group(s, i) for i in dict.fromkeys(ids)]
+    return [(i, await _override_genre(s, group, flag)) for i, group, flag in named]
 
 
-def _override_genre(s: Services, flag: Flag) -> GenreOverridden:
-    """Accept the Flag's Release group's current genres as enough: the Flag clears, and none
-    is raised for its Releases again. No tags or folders change."""
-    assert flag.release is not None
-    release = flag.release
+def _named_release_group(s: Services, entry: str) -> tuple[str, str, Flag | None]:
+    """`entry` as (entry, Release group MBID, its thin-genre Flag if any)."""
+    flag = s.store.flag(entry)
+    if flag is not None:
+        if flag.kind != "thin-genre":
+            raise InvalidArguments(
+                f"only a thin-genre Flag or a Release group MBID takes a genre override, "
+                f"not {entry}"
+            )
+        return entry, flag.subject, flag
+    if not _MBID.match(entry):
+        raise NotFound(f"no thin-genre Flag or Release group MBID {entry}")
+    release_group_id = entry.lower()
+    return entry, release_group_id, s.store.thin_genre_flag(release_group_id)
+
+
+async def _override_genre(
+    s: Services, release_group_id: str, flag: Flag | None
+) -> GenreOverridden:
+    """Accept the Release group's current genres as enough: any thin-genre Flag on it clears,
+    and none is raised for its Releases again. No tags or folders change."""
+    release = flag.release if flag is not None else None
+    if release is None:
+        releases = await s.musicbrainz.release_group_releases(release_group_id)
+        if not releases:
+            raise NotFound(f"MusicBrainz has no Release group {release_group_id}")
+        release = releases[0]
     name = f"{release.artist} - {release.title}"
-    s.store.save_genre_override(GenreOverride(release.release_group_id, name, s.clock.now()))
-    s.store.delete_flag(flag.id)
-    return GenreOverridden(release.release_group_id, name)
+    s.store.save_genre_override(GenreOverride(release_group_id, name, s.clock.now()))
+    if flag is not None:
+        s.store.delete_flag(flag.id)
+    return GenreOverridden(release_group_id, name)
 
 
 def _remove_overrides(
