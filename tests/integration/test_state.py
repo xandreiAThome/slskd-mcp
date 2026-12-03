@@ -96,6 +96,14 @@ def test_a_single_tracks_download_keeps_its_track(tmp_path: Path):
     assert Store.open(db).download(single.id) == single
 
 
+def test_a_downloads_filing_attempts_are_read_back_after_reopening(tmp_path: Path):
+    db = tmp_path / "state.db"
+    d = replace(a_download(), filing_attempts=2)
+    Store.open(db).save_download(d)
+
+    assert Store.open(db).download(d.id) == d
+
+
 # --- Flags ---------------------------------------------------------------------------
 
 

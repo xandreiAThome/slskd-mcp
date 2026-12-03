@@ -62,6 +62,8 @@ class DownloadRow(Base):
     """Set for a single Track: only its file was queued."""
     missing_flag_id: Mapped[str | None] = mapped_column(String, nullable=True)
     """Set for a missing-release override download: held in Staging, never filed."""
+    filing_attempts: Mapped[int] = mapped_column(Integer, server_default="0")
+    """How many times in a row filing has failed."""
 
 
 class FlagRow(Base):
