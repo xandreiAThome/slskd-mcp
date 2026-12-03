@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import difflib
 import os
 import tomllib
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, cast, get_args
 
 from platformdirs import user_config_path
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from slskd_mcp.config._models import APP_NAME, Config
+from slskd_mcp.config._retired import RETIRED, Retired
 from slskd_mcp.domain import Layout
 from slskd_mcp.errors import ConfigError
 
@@ -24,7 +27,6 @@ SECRET_ENV = {
 """Secrets that may come from config or env; env wins."""
 REQUIRED_SECRETS = (("slskd", "api_key"),)
 """Each is required on its own; OpenSubsonic needs a password or a token, checked below."""
-SETUP_HINT = "run `slskd-mcp setup` to create one"
 
 
 def default_config_path(flag: str | None) -> Path:
@@ -36,12 +38,13 @@ def default_config_path(flag: str | None) -> Path:
     return user_config_path(APP_NAME, appauthor=False, roaming=True) / "config.toml"
 
 
-def load(path: Path) -> Config | ConfigError:
+def load(path: Path, *, retired: Mapping[str, Retired] = RETIRED) -> Config | ConfigError:
+    """Read and validate the config. `retired` is the table of renamed and removed keys."""
     file = str(path)
     try:
         raw = tomllib.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        return ConfigError(f"config file not found; {SETUP_HINT}", file=file)
+        return ConfigError("config file not found", file=file)
     except OSError as e:
         return ConfigError(f"can't read the config file: {e.strerror}", file=file)
     except tomllib.TOMLDecodeError as e:
@@ -51,9 +54,7 @@ def load(path: Path) -> Config | ConfigError:
     try:
         config = Config.model_validate(raw)
     except ValidationError as e:
-        first = e.errors()[0]
-        key = ".".join(str(part) for part in first["loc"])
-        return ConfigError(_problem(first["type"], first["msg"]), file=file, key=key)
+        return _validation_error(e, file, retired)
 
     for section, key in REQUIRED_SECRETS:
         env = SECRET_ENV[(section, key)]
@@ -149,10 +150,55 @@ def _apply_env_secrets(raw: dict[str, Any]) -> None:
                 cast(dict[str, Any], table)[key] = value
 
 
+def _validation_error(e: ValidationError, file: str, retired: Mapping[str, Retired]) -> ConfigError:
+    """The first problem, but an unknown key before anything else: a typo'd required key is
+    also reported missing, and the typo is the one to fix."""
+    errors = [(tuple(str(part) for part in x["loc"]), x) for x in e.errors()]
+    unknown = [(loc, ".".join(loc)) for loc, x in errors if x["type"] == "extra_forbidden"]
+    if retired_key := next((key for _, key in unknown if key in retired), None):
+        return ConfigError(retired[retired_key].problem(retired_key), file=file, key=retired_key)
+    if unknown:
+        loc, key = unknown[0]
+        return ConfigError(_unknown_key(loc), file=file, key=key)
+    loc, first = errors[0]
+    return ConfigError(_problem(first["type"], first["msg"]), file=file, key=".".join(loc))
+
+
+def _unknown_key(loc: tuple[str, ...]) -> str:
+    *parents, name = loc
+    siblings = _known_keys(tuple(parents))
+    match = difflib.get_close_matches(name, siblings, n=1)
+    if not match:
+        return "unknown key"
+    return f"unknown key; did you mean `{'.'.join((*parents, match[0]))}`?"
+
+
+def _known_keys(parents: tuple[str, ...]) -> list[str]:
+    """The keys the config knows under a table, or none when it isn't one of ours."""
+    model: type[BaseModel] = Config
+    for part in parents:
+        field = model.model_fields.get(part)
+        if field is None:
+            return []
+        nested = _model_in(field.annotation)
+        if nested is None:
+            return []
+        model = nested
+    return list(model.model_fields)
+
+
+def _model_in(annotation: object) -> type[BaseModel] | None:
+    """The section model in a field's type, `LayoutCustomConfig | None` included."""
+    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        return annotation
+    for arg in get_args(annotation):
+        if isinstance(arg, type) and issubclass(arg, BaseModel):
+            return arg
+    return None
+
+
 def _problem(kind: str, message: str) -> str:
     # Pydantic messages never include the input value; keep it that way so secrets stay out.
-    if kind == "extra_forbidden":
-        return "unknown key"
     if kind == "missing":
         return "required key is missing"
     return message

@@ -15,6 +15,7 @@ from slskd_mcp.flow import Services
 from slskd_mcp.server import App, build_server, create_app
 from slskd_mcp.state import LearnedGenres, Store
 from tests.fakes.clock import FakeClock
+from tests.fakes.config import save_config
 from tests.fakes.discogs import FakeDiscogs
 from tests.fakes.filer import FakeFiler
 from tests.fakes.migrations import add_revision, copy_of_migrations
@@ -542,7 +543,7 @@ async def test_a_broken_config_is_the_shared_error_shape_except_for_check_setup(
     assert result.structured_content == {
         "error": {
             "kind": "config",
-            "message": "unknown key",
+            "message": "unknown key; run `slskd-mcp setup` to create or fix it",
             "file": "/c/config.toml",
             "key": "download.qualty",
             "service": None,
@@ -1056,3 +1057,88 @@ async def test_a_duplicate_download_can_be_filed_anyway(tmp_path: Path):
 
     assert filed["result"]["state"] == "filed"
     assert filed["result"]["library_paths"]
+
+
+def config_file(tmp_path: Path, extra: str = "") -> str:
+    return (
+        extra + f"data_dir = '{tmp_path / 'data'}'\n"
+        "[slskd]\nurl = 'http://slskd'\napi_key = 'sekrit-key'\n"
+        "[opensubsonic]\nurl = 'http://navidrome'\nuser = 'u'\npassword = 'sekrit-pass'\n"
+        f"[paths]\nslskd_downloads = '{tmp_path / 'downloads'}'\n"
+        f"library = '{tmp_path / 'library'}'\n"
+    )
+
+
+async def test_a_missing_config_file_points_to_setup_once(tmp_path: Path):
+    path = tmp_path / "config.toml"
+
+    async with Client(build_server(create_app(path))) as client:
+        result = await client.call_tool("list_pending", {})
+
+    assert isinstance(result.structured_content, dict)
+    error = result.structured_content["error"]
+    assert error["file"] == str(path)
+    assert error["message"] == ("config file not found; run `slskd-mcp setup` to create or fix it")
+
+
+async def test_editing_the_config_between_tool_calls_takes_effect_without_a_restart(
+    tmp_path: Path,
+):
+    path = tmp_path / "config.toml"
+    save_config(path, config_file(tmp_path))
+
+    async with Client(build_server(create_app(path))) as client:
+        before = await client.call_tool("list_pending", {})
+        save_config(path, config_file(tmp_path, "auto_downlaod = true\n"))
+        broken = await client.call_tool("list_pending", {})
+        save_config(path, config_file(tmp_path, "auto_download = true\n"))
+        fixed = await client.call_tool("list_pending", {})
+
+    assert not before.is_error
+    assert broken.is_error
+    assert isinstance(broken.structured_content, dict)
+    error = broken.structured_content["error"]
+    assert error["kind"] == "config"
+    assert error["key"] == "auto_downlaod"
+    assert "did you mean `auto_download`?" in error["message"]
+    assert "slskd-mcp setup" in error["message"]
+    assert not fixed.is_error
+    assert "sekrit" not in str(broken) + str(fixed)
+
+
+EVERY_TOOL: dict[str, dict[str, Any]] = {
+    "request_release": {"items": [{"mbid": US}]},
+    "choose": {"choice_id": "c-any"},
+    "check_downloads": {},
+    "manage_download": {"download_id": "dl-any", "action": "cancel"},
+    "check_setup": {},
+    "list_pending": {},
+    "manage_pending": {"action": "retry", "kind": "unavailable"},
+}
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        pytest.param(
+            "[discogs]\ntoken = 'sekrit-token'\ntokn = 'sekrit-token'\n", id="unknown-key"
+        ),
+        pytest.param("[discogs]\ntoken = ['sekrit-token']\n", id="secret-of-wrong-type"),
+        pytest.param("[discogs]\ntoken = 'sekrit-token\n", id="invalid-toml-on-a-secret"),
+        pytest.param("[discogs]\ntoken = 'sekrit-token'\n[beets]\ngenre = 1\n", id="owned-beets"),
+    ],
+)
+async def test_no_secret_appears_in_any_tool_output_when_the_config_is_invalid(
+    tmp_path: Path, broken: str
+):
+    path = tmp_path / "config.toml"
+    save_config(path, config_file(tmp_path) + broken)
+
+    async with Client(build_server(create_app(path))) as client:
+        tools = {tool.name for tool in (await client.list_tools()).tools}
+        results = {name: await client.call_tool(name, args) for name, args in EVERY_TOOL.items()}
+
+    assert tools == set(EVERY_TOOL)
+    for name, result in results.items():
+        assert name == "check_setup" or result.is_error, name
+        assert "sekrit" not in f"{result.content} {result.structured_content}", name
