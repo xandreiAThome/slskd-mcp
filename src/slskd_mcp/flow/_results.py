@@ -8,6 +8,7 @@ from typing import Literal, get_args
 
 from slskd_mcp.domain import (
     Candidate,
+    DiscogsHit,
     Download,
     Flag,
     FlagKind,
@@ -151,6 +152,9 @@ class Flagged:
     flag: FlagKind = "missing-release"
     override_choice_id: str | None = None
     """For a missing Release: choose it to download a folder anyway, unchecked."""
+    discogs: DiscogsHit | None = None
+    """For a missing Release: the official Discogs release that shows it exists elsewhere.
+    Shown with "Data provided by Discogs"."""
     status: Literal["flagged"] = "flagged"
 
 

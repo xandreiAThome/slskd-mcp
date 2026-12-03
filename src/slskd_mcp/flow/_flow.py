@@ -38,6 +38,7 @@ from slskd_mcp.errors import (
     ServiceUnavailable,
 )
 from slskd_mcp.filing import Filed, ToFile, WeakMatch, target_folder
+from slskd_mcp.flow._elsewhere import check_elsewhere
 from slskd_mcp.flow._genre import (
     GenreFit,
     attach_to_thin_genre,
@@ -111,10 +112,6 @@ _RELEASE_URL = re.compile(rf"^https?://(?:[\w-]+\.)?musicbrainz\.org/release/({U
 _UNSAFE_PATH_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 
-MISSING_HINT = (
-    "No Discogs check ran. Search the web for it: if it exists, it can be added to "
-    "MusicBrainz and requested again."
-)
 STAGED_MISSING_HINT = (
     "The files stay in the Staging folder. Once the Release is in MusicBrainz, retry: the "
     "original request is resolved again, or pass its MusicBrainz Release ID (mbid). Or dismiss "
@@ -281,7 +278,12 @@ class Flow:
         found = await find(s.musicbrainz, wanted)
         groups, wanted = found.groups, found.wanted
         if not groups:
-            # The Discogs check comes later.
+            elsewhere = await check_elsewhere(s, item.terms)
+            if elsewhere.in_musicbrainz is not None:
+                # MusicBrainz links the Discogs release after all.
+                summary = elsewhere.in_musicbrainz
+                return await self._with_release_group(s, summary, wanted, auto, suggestion)
+            hit = elsewhere.hit
             reason = (
                 f"MusicBrainz has no official Release matching this, after {_listed(found.tried)}"
             )
@@ -296,10 +298,20 @@ class Flow:
                     # The model's suggestion, for an override download filed once it resolves.
                     top_genre=suggestion.top_genre,
                     genres=suggestion.genres,
+                    # Only the ID and URL are kept (Discogs' API terms).
+                    discogs_id=hit.release_id if hit else None,
+                    discogs_url=hit.url if hit else None,
                 )
             )
             [override] = self._hold(s, [_SearchForOverride(flag.id, flag.subject, item.terms)])
-            return Flagged(wanted.input, reason, MISSING_HINT, flag.id, override_choice_id=override)
+            return Flagged(
+                wanted.input,
+                reason,
+                elsewhere.hint,
+                flag.id,
+                override_choice_id=override,
+                discogs=hit,
+            )
         if len(groups) > 1 or found.close:
             question = (
                 f"MusicBrainz has nothing named exactly {wanted.input}. Did you mean one of these?"

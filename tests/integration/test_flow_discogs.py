@@ -1,0 +1,124 @@
+"""Discogs: optional proof that a Release missing from MusicBrainz exists elsewhere."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from slskd_mcp.domain import DiscogsHit, UrlLinks
+from slskd_mcp.flow import Flagged, NeedsChoice, RequestItem
+from tests.fakes.releases import US
+
+RG = "b1392450-e666-3926-a536-22c65f834433"
+from tests.integration.test_flow import World, share_flac, world
+
+pytestmark = pytest.mark.anyio
+
+NOTHING = RequestItem(artist="Nobody", release="Nothing")
+NOTHING_ON_DISCOGS = DiscogsHit(
+    release_id="4950798",
+    title="Nobody - Nothing",
+    year="2014",
+    country="Philippines",
+    formats=("Vinyl", '7"', "Single"),
+    label="Tiny Records",
+    catalog_number="TINY-007",
+)
+OK_COMPUTER_ON_DISCOGS = DiscogsHit(
+    release_id="1859740", title="Radiohead - OK Computer", master_id="21491"
+)
+
+
+async def missing(w: World, item: RequestItem = NOTHING) -> Flagged:
+    [result] = await w.flow.request([item])
+    assert isinstance(result, Flagged)
+    return result
+
+
+async def test_without_a_token_no_discogs_call_is_made(tmp_path: Path):
+    w = world(tmp_path)
+    w.discogs.add("Nobody", "Nothing", NOTHING_ON_DISCOGS)
+
+    result = await missing(w)
+
+    assert w.discogs.searches == []
+    assert w.mb.url_lookups == []
+    assert result.discogs is None
+    assert "No Discogs check ran" in result.hint
+    assert "set_elsewhere_url" in result.hint
+
+
+async def test_a_release_found_on_discogs_is_flagged_with_its_link(tmp_path: Path):
+    w = world(tmp_path, discogs_token="tok")
+    w.discogs.add("Nobody", "Nothing", NOTHING_ON_DISCOGS)
+
+    result = await missing(w)
+
+    assert result.discogs == NOTHING_ON_DISCOGS
+    assert "https://www.discogs.com/release/4950798" in result.hint
+    assert "Data provided by Discogs" in result.hint
+    [flag] = w.flow.list_pending().flags
+    assert (flag.discogs_id, flag.discogs_url) == (
+        "4950798",
+        "https://www.discogs.com/release/4950798",
+    )
+    assert w.mb.url_lookups == ["https://www.discogs.com/release/4950798"]
+
+
+async def test_a_discogs_release_already_linked_in_musicbrainz_raises_no_flag(tmp_path: Path):
+    w = world(tmp_path, discogs_token="tok")
+    w.discogs.add("Radiohead", "OK Kompooter", OK_COMPUTER_ON_DISCOGS)
+    w.mb.links[OK_COMPUTER_ON_DISCOGS.url] = UrlLinks(release_ids=(US,))
+    share_flac(w, "u")
+
+    [result] = await w.flow.request([RequestItem(artist="Radiohead", release="OK Kompooter")])
+
+    assert isinstance(result, NeedsChoice)
+    assert result.release.id == US
+    assert w.flow.list_pending().flags == ()
+
+
+async def test_a_discogs_master_linked_in_musicbrainz_raises_no_flag(tmp_path: Path):
+    w = world(tmp_path, discogs_token="tok")
+    w.discogs.add("Radiohead", "OK Kompooter", OK_COMPUTER_ON_DISCOGS)
+    w.mb.links["https://www.discogs.com/master/21491"] = UrlLinks(release_group_ids=(RG,))
+    share_flac(w, "u")
+
+    [result] = await w.flow.request([RequestItem(artist="Radiohead", release="OK Kompooter")])
+
+    assert isinstance(result, NeedsChoice)
+    assert result.release.release_group_id == RG
+    assert w.flow.list_pending().flags == ()
+
+
+async def test_nothing_on_discogs_either_is_flagged_with_a_web_search_hint(tmp_path: Path):
+    w = world(tmp_path, discogs_token="tok")
+
+    result = await missing(w)
+
+    assert w.discogs.searches != []
+    assert result.discogs is None
+    assert "Discogs has no official release" in result.hint
+    assert "set_elsewhere_url" in result.hint
+    [flag] = w.flow.list_pending().flags
+    assert flag.discogs_url is None
+
+
+async def test_discogs_being_down_still_flags_the_release(tmp_path: Path):
+    w = world(tmp_path, discogs_token="tok")
+    w.discogs.down = True
+
+    result = await missing(w)
+
+    assert "Discogs couldn't be checked" in result.hint
+    assert len(w.flow.list_pending().flags) == 1
+
+
+async def test_a_missing_track_is_looked_for_in_discogs_tracklists(tmp_path: Path):
+    w = world(tmp_path, discogs_token="tok")
+    w.discogs.add("Nobody", "Nothing", NOTHING_ON_DISCOGS, tracks=("Song",))
+
+    result = await missing(w, RequestItem(artist="Nobody", track="Song"))
+
+    assert result.discogs == NOTHING_ON_DISCOGS

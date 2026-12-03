@@ -72,7 +72,13 @@ async def test_a_master_hit_points_at_its_main_release():
 
 async def test_the_token_and_a_unique_user_agent_go_with_every_request():
     clock = FakeClock()
-    server = Server(clock, {"/database/search?type=master": [(200, fixture("discogs", "search-empty"))], "/database/search?type=release": [(200, fixture("discogs", "search-empty"))]})
+    server = Server(
+        clock,
+        {
+            "/database/search?type=master": [(200, fixture("discogs", "search-empty"))],
+            "/database/search?type=release": [(200, fixture("discogs", "search-empty"))],
+        },
+    )
 
     await client(server, clock, token="s3cret").find(OK_COMPUTER)
 
