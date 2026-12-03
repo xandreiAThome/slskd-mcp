@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 from slskd_mcp.config import CONFIG_TEMPLATE
-from slskd_mcp.setup._clients import ClientRegistrar, default_register_clients
+from slskd_mcp.setup._clients import ClientRegistrar, CommandResult, default_register_clients
 from slskd_mcp.setup._io import ConsoleIO, SetupIO
 from slskd_mcp.setup._wizard import (
     QUALITY_PRESETS,
@@ -36,6 +36,7 @@ def write_template(path: Path) -> None:
 __all__ = [
     "QUALITY_PRESETS",
     "ClientRegistrar",
+    "CommandResult",
     "ConsoleIO",
     "SetupIO",
     "SlskdSetupPort",

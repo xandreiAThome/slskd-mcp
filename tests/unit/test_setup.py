@@ -49,6 +49,10 @@ class FakeSetupIO:
         self.lines.append(text)
 
 
+def _noop_registrar(*, config_path: Path, is_default_config: bool, io: object) -> None:
+    del config_path, is_default_config, io
+
+
 def test_write_template_creates_parent_and_sets_mode_0600(tmp_path: Path) -> None:
     target = tmp_path / "nested" / "config.toml"
 
@@ -207,6 +211,7 @@ async def test_live_check_retries_for_slskd_probe_overlap_and_subsonic(tmp_path:
         io=io,
         slskd_factory=slskd_factory,
         subsonic_factory=subsonic_factory,
+        register_clients=_noop_registrar,
     )
 
     assert code == 0
@@ -271,6 +276,7 @@ async def test_rerun_preserves_comments_and_untouched_keys_with_mode_0600(tmp_pa
         io=io,
         slskd_factory=lambda url, key: fake_slskd,
         subsonic_factory=lambda url, user, pw, tok: fake_subsonic,
+        register_clients=_noop_registrar,
     )
 
     assert code == 0
@@ -328,6 +334,7 @@ async def test_advanced_steps_and_secrets_via_env(tmp_path: Path) -> None:
         io=io,
         slskd_factory=lambda url, key: fake_slskd,
         subsonic_factory=lambda url, user, pw, tok: fake_subsonic,
+        register_clients=_noop_registrar,
     )
 
     assert code == 0
