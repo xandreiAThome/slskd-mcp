@@ -21,6 +21,7 @@ from tests.fakes.musicbrainz import FakeMusicBrainz
 from tests.fakes.releases import JP as KID_A
 from tests.fakes.releases import TRACKS, US, ok_computer
 from tests.fakes.slskd import FakeSlskd, folder_of
+from tests.fakes.subsonic import FakeSubsonic, ok_computer_in_library
 
 pytestmark = pytest.mark.anyio
 
@@ -31,13 +32,17 @@ class Fakes:
         self.downloads = tmp_path / "downloads"
         self.downloads.mkdir()
         self.slskd = FakeSlskd(self.downloads, self.clock)
+        self.subsonic = FakeSubsonic()
+        self.subsonic.add(ok_computer_in_library(US))
         self.mb = FakeMusicBrainz()
         self.mb.add(ok_computer())
         self.filer = FakeFiler(tmp_path / "library")
         self.config: Config | ConfigError = Config(
             data_dir=str(tmp_path / "data"),
             slskd=SlskdConfig(url="http://slskd", api_key="sekrit-key"),
-            opensubsonic=OpenSubsonicConfig(url="http://navidrome", user="u", password="p"),
+            opensubsonic=OpenSubsonicConfig(
+                url="http://navidrome", user="u", password="sekrit-pass"
+            ),
             paths=PathsConfig(slskd_downloads=str(self.downloads), library=str(self.filer.library)),
         )
 
@@ -54,6 +59,7 @@ class Fakes:
                 LearnedGenres.in_folder(c.data_folder),
             ),
             health_slskd=lambda c: self.slskd,
+            subsonic=lambda c: self.subsonic,
         )
 
 
@@ -501,6 +507,61 @@ async def test_check_setup_reports_slskd(tmp_path: Path):
 
     assert {c["name"]: c["status"] for c in setup["checks"]}["slskd.probe_file"] == "ok"
     assert "sekrit-key" not in str(setup)
+
+
+async def test_check_setup_reports_the_probe_and_warns_on_name_only(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    fakes.subsonic = FakeSubsonic()
+    fakes.subsonic.add(ok_computer_in_library(None))
+
+    async with Client(build_server(fakes.app())) as client:
+        result = await client.call_tool("check_setup", {})
+
+    assert isinstance(result.structured_content, dict)
+    statuses = {c["name"]: c["status"] for c in result.structured_content["checks"]}
+    assert statuses["opensubsonic.library_index"] == "warn"
+    assert "fail" not in statuses.values()
+    assert text_of(result).startswith("all checks passed; warnings: opensubsonic.library_index")
+
+
+async def test_check_setup_never_echoes_the_opensubsonic_password(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    fakes.subsonic.error = ServiceUnavailable("opensubsonic", "refused p=sekrit-pass")
+
+    async with Client(build_server(fakes.app())) as client:
+        result = await client.call_tool("check_setup", {})
+
+    assert "sekrit-pass" not in str(result)
+
+
+async def test_the_library_index_is_probed_when_the_server_starts(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+
+    async with Client(build_server(fakes.app())) as client:
+        await client.list_tools()
+
+    assert fakes.subsonic.probes == 1
+
+
+async def test_a_failed_probe_at_start_does_not_stop_the_server(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    fakes.subsonic.error = ServiceUnavailable("opensubsonic", "can't reach it")
+
+    async with Client(build_server(fakes.app())) as client:
+        setup = await call(client, "check_setup")
+
+    statuses = {c["name"]: c["status"] for c in setup["checks"]}
+    assert statuses["opensubsonic.reachable"] == "fail"
+
+
+async def test_a_broken_config_skips_the_probe_at_start(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    fakes.config = ConfigError("unknown key", file="/c/config.toml", key="download.qualty")
+
+    async with Client(build_server(fakes.app())) as client:
+        await client.list_tools()
+
+    assert fakes.subsonic.probes == 0
 
 
 async def test_tools_publish_output_schemas_and_annotations(tmp_path: Path):
