@@ -153,19 +153,15 @@ def _apply_env_secrets(raw: dict[str, Any]) -> None:
 def _validation_error(e: ValidationError, file: str, retired: Mapping[str, Retired]) -> ConfigError:
     """The first problem, but an unknown key before anything else: a typo'd required key is
     also reported missing, and the typo is the one to fix."""
-    errors = e.errors()
-    unknown = [x for x in errors if x["type"] == "extra_forbidden"]
-    first = next(
-        (x for x in unknown if ".".join(str(p) for p in x["loc"]) in retired),
-        unknown[0] if unknown else errors[0],
-    )
-    loc = tuple(str(part) for part in first["loc"])
-    key = ".".join(loc)
-    if first["type"] == "extra_forbidden":
-        if key in retired:
-            return ConfigError(retired[key].problem(key), file=file, key=key)
+    errors = [(tuple(str(part) for part in x["loc"]), x) for x in e.errors()]
+    unknown = [(loc, ".".join(loc)) for loc, x in errors if x["type"] == "extra_forbidden"]
+    if retired_key := next((key for _, key in unknown if key in retired), None):
+        return ConfigError(retired[retired_key].problem(retired_key), file=file, key=retired_key)
+    if unknown:
+        loc, key = unknown[0]
         return ConfigError(_unknown_key(loc), file=file, key=key)
-    return ConfigError(_problem(first["type"], first["msg"]), file=file, key=key)
+    loc, first = errors[0]
+    return ConfigError(_problem(first["type"], first["msg"]), file=file, key=".".join(loc))
 
 
 def _unknown_key(loc: tuple[str, ...]) -> str:
