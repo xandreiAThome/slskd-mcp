@@ -9,12 +9,16 @@ from typing import Literal
 from slskd_mcp.domain import (
     Candidate,
     Download,
+    Flag,
+    FlagKind,
+    GenreOverride,
     NearMiss,
     Release,
     ReleaseGroupSummary,
     SearchTerms,
     Track,
 )
+from slskd_mcp.domain import Unavailable as UnavailableEntry
 
 
 @dataclass(frozen=True)
@@ -88,15 +92,30 @@ class NeedsReleaseGroupChoice:
 
 @dataclass(frozen=True)
 class Flagged:
-    """MusicBrainz has no such Release, even after the looser searches. Nothing downloads.
-
-    Interim: reported, not saved, until Flags are kept in state.db."""
+    """A blocking Flag, saved in state.db. `missing-release`: MusicBrainz has no such Release,
+    even after the looser searches, and nothing downloads. `weak-match` (from a retry): beets
+    still couldn't match the staged folder."""
 
     input: str
     reason: str
     hint: str
-    flag: Literal["missing-release"] = "missing-release"
+    flag_id: str
+    flag: FlagKind = "missing-release"
+    override_choice_id: str | None = None
+    """For a missing Release: choose it to download a folder anyway, unchecked."""
     status: Literal["flagged"] = "flagged"
+
+
+@dataclass(frozen=True)
+class NeedsOverrideChoice:
+    """The Soulseek folders for a Release missing from MusicBrainz, unchecked: nothing to
+    check them against. The chosen one is held in Staging under the missing-release Flag."""
+
+    input: str
+    question: str
+    choices: tuple[CandidateChoice, ...]
+    status: Literal["needs_choice"] = "needs_choice"
+    kind: Literal["missing_release_override"] = "missing_release_override"
 
 
 @dataclass(frozen=True)
@@ -110,6 +129,7 @@ class Unavailable:
     release: Release
     near_miss: NearMiss | None
     searched: tuple[str, ...]
+    unavailable_id: str
     track: Track | None = None
     status: Literal["unavailable"] = "unavailable"
 
@@ -138,6 +158,7 @@ class QueueFailed:
 ItemResult = (
     NeedsChoice
     | NeedsReleaseGroupChoice
+    | NeedsOverrideChoice
     | Queued
     | QueueFailed
     | Unavailable
@@ -182,7 +203,6 @@ UNDERWAY: frozenset[DownloadState] = frozenset({"in_progress", "retrying"})
 """The states of a Download whose transfers are still running; every other state is settled."""
 
 NoteKind = Literal["quality-mismatch", "path-collision", "staging-leftover"]
-FlagKind = Literal["weak-match"]
 
 
 @dataclass(frozen=True)
@@ -192,6 +212,53 @@ class FilingNote:
     kind: NoteKind
     message: str
     paths: tuple[Path, ...]
+
+
+# --- list_pending and manage_pending ---------------------------------------------------
+
+PendingKind = Literal[
+    "missing-release", "weak-match", "thin-genre", "unavailable", "genre-override"
+]
+PENDING_KINDS: tuple[PendingKind, ...] = (
+    "missing-release",
+    "weak-match",
+    "thin-genre",
+    "unavailable",
+    "genre-override",
+)
+PendingAction = Literal["retry", "dismiss"]
+
+
+@dataclass(frozen=True)
+class Pending:
+    """What `list_pending` matched, plus counts per kind of everything waiting."""
+
+    flags: tuple[Flag, ...]
+    unavailables: tuple[UnavailableEntry, ...]
+    genre_overrides: tuple[GenreOverride, ...]
+    counts: dict[PendingKind, int]
+
+
+@dataclass(frozen=True)
+class FiledItem:
+    """A retried staged folder was filed into the Library."""
+
+    release: Release
+    library_paths: tuple[Path, ...]
+    notes: tuple[FilingNote, ...] = ()
+    status: Literal["filed"] = "filed"
+
+
+@dataclass(frozen=True)
+class Dismissed:
+    entry_id: str
+    deleted: Path | None = None
+    """The staged folder removed with `delete_files`."""
+    status: Literal["dismissed"] = "dismissed"
+
+
+PendingOutcome = ItemResult | FiledItem | Dismissed
+"""A retry leads into the request flow, or files a staged folder; a dismiss removes the entry."""
 
 
 @dataclass(frozen=True)
@@ -208,5 +275,7 @@ class DownloadReport:
     """Where a `filed` Download's files now are."""
     notes: tuple[FilingNote, ...] = ()
     flag: FlagKind | None = None
+    flag_id: str | None = None
+    """The Flag saved in state.db, listed by `list_pending`."""
     detail: str | None = None
     """Why it was flagged, or why filing failed."""

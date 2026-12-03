@@ -105,7 +105,14 @@ class Store:
                 select(FlagRow).where(FlagRow.subject == flag.subject, FlagRow.kind == flag.kind)
             ).one_or_none()
             if existing is not None:
-                flag = replace(flag, id=existing.id, raised_at=existing.raised_at)
+                flag = replace(
+                    flag,
+                    id=existing.id,
+                    raised_at=existing.raised_at,
+                    elsewhere_url=flag.elsewhere_url or existing.elsewhere_url,
+                    last_tried=flag.last_tried or existing.last_tried,
+                    attempts=max(flag.attempts, existing.attempts),
+                )
                 session.delete(existing)
                 session.flush()
             session.add(_flag_row(flag))

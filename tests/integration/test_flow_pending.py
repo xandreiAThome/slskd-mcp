@@ -1,0 +1,338 @@
+"""Flags and Unavailables: raised by the request flow and filing, listed, retried, dismissed."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from pathlib import Path
+
+import pytest
+
+from slskd_mcp.errors import NotFound
+from slskd_mcp.flow import (
+    Dismissed,
+    FiledItem,
+    Flagged,
+    NeedsChoice,
+    NeedsOverrideChoice,
+    Queued,
+    RequestItem,
+    Unavailable,
+)
+from tests.fakes.releases import JP, TRACKS, US, ok_computer
+from tests.fakes.slskd import folder_of
+from tests.integration.test_flow import World, share_flac, world
+
+pytestmark = pytest.mark.anyio
+
+NOTHING = RequestItem(artist="Nobody", release="Nothing")
+
+
+async def unavailable(w: World) -> Unavailable:
+    share_flac(w, "partial", tracks=TRACKS[:2])
+    [result] = await w.flow.request([RequestItem(mbid=US)])
+    assert isinstance(result, Unavailable)
+    return result
+
+
+async def weak_match(w: World) -> str:
+    """A Download of OK Computer that beets held as a weak match; returns the Flag's ID."""
+    share_flac(w, "u")
+    [choice] = await w.flow.request([RequestItem(mbid=US)])
+    assert isinstance(choice, NeedsChoice)
+    await w.flow.choose(choice.choices[0].choice_id)
+    w.slskd.complete(list(w.slskd.queued)[-1])
+    w.filer.weak_match("weak match (0.30): 1 Track(s) of the Release missing")
+    [report] = await w.flow.check_downloads()
+    assert report.flag_id is not None
+    return report.flag_id
+
+
+async def missing(w: World) -> Flagged:
+    w.mb.releases.clear()
+    [result] = await w.flow.request([NOTHING])
+    assert isinstance(result, Flagged)
+    return result
+
+
+# --- Unavailables ----------------------------------------------------------------------
+
+
+async def test_an_unavailable_release_is_saved_and_listed(tmp_path: Path):
+    w = world(tmp_path)
+
+    result = await unavailable(w)
+
+    pending = w.flow.list_pending()
+    [saved] = pending.unavailables
+    assert saved.id == result.unavailable_id
+    assert saved.id.startswith("un-")
+    assert saved.release.id == US
+    assert saved.near_miss == result.near_miss
+    assert pending.counts["unavailable"] == 1
+    assert w.flow.pending_counts() == (0, 1)
+
+
+async def test_queueing_a_download_clears_its_unavailable(tmp_path: Path):
+    w = world(tmp_path, auto_download=True)
+    await unavailable(w)
+    share_flac(w, "full")
+
+    [result] = await w.flow.request([RequestItem(mbid=US)])
+
+    assert isinstance(result, Queued)
+    assert w.flow.list_pending().unavailables == ()
+
+
+async def test_retrying_an_unavailable_searches_again_and_leads_to_a_choice(tmp_path: Path):
+    w = world(tmp_path)
+    entry = await unavailable(w)
+    share_flac(w, "full")
+    w.slskd.searches.clear()
+
+    [(entry_id, result)] = await w.flow.manage_pending("retry", ids=[entry.unavailable_id])
+
+    assert entry_id == entry.unavailable_id
+    assert isinstance(result, NeedsChoice)
+    assert w.slskd.searches == ["Radiohead OK Computer"]
+    queued = await w.flow.choose(result.choices[0].choice_id)
+    assert isinstance(queued, Queued)
+    assert w.flow.list_pending().unavailables == ()
+
+
+async def test_retrying_a_still_unavailable_release_counts_the_attempt(tmp_path: Path):
+    w = world(tmp_path)
+    entry = await unavailable(w)
+    w.clock.advance(3600)
+
+    [(_, result)] = await w.flow.manage_pending("retry", kind="unavailable")
+
+    assert isinstance(result, Unavailable)
+    assert result.unavailable_id == entry.unavailable_id
+    [saved] = w.flow.list_pending().unavailables
+    assert saved.attempts == 2
+    assert saved.last_tried == w.clock.now()
+
+
+async def test_retry_skips_entries_tried_since_last_tried_before(tmp_path: Path):
+    w = world(tmp_path)
+    await unavailable(w)
+
+    outcomes = await w.flow.manage_pending(
+        "retry", all=True, last_tried_before=w.clock.now() - timedelta(days=1)
+    )
+
+    assert outcomes == []
+
+
+# --- weak-match ------------------------------------------------------------------------
+
+
+async def test_a_weak_match_is_saved_as_a_flag_and_listed(tmp_path: Path):
+    w = world(tmp_path)
+
+    flag_id = await weak_match(w)
+
+    [flag] = w.flow.list_pending(kind="weak-match").flags
+    assert flag.id == flag_id
+    assert flag.subject == "Radiohead - OK Computer (1997)"
+    assert flag.staging_subfolder == "Radiohead - OK Computer (1997)"
+    assert flag.release is not None and flag.release.id == US
+    assert "missing" in flag.reason
+    assert w.flow.pending_counts() == (1, 0)
+
+
+async def test_retrying_a_weak_match_files_the_staged_folder_and_clears_the_flag(
+    tmp_path: Path,
+):
+    w = world(tmp_path)
+    flag_id = await weak_match(w)
+    w.filer.match()
+
+    [(_, result)] = await w.flow.manage_pending("retry", ids=[flag_id])
+
+    assert isinstance(result, FiledItem)
+    assert result.library_paths
+    assert w.filer.calls[-1].folder == w.staging / "Radiohead - OK Computer (1997)"
+    assert w.flow.list_pending().flags == ()
+
+
+async def test_a_weak_match_retry_can_be_pinned_to_another_release(tmp_path: Path):
+    w = world(tmp_path)
+    w.mb.add(ok_computer(JP))
+    flag_id = await weak_match(w)
+    w.filer.match()
+
+    [(_, result)] = await w.flow.manage_pending("retry", ids=[flag_id], mbid=JP)
+
+    assert isinstance(result, FiledItem)
+    assert w.filer.calls[-1].release.id == JP
+
+
+async def test_a_weak_match_still_weak_on_retry_stays_flagged(tmp_path: Path):
+    w = world(tmp_path)
+    flag_id = await weak_match(w)
+
+    [(_, result)] = await w.flow.manage_pending("retry", ids=[flag_id])
+
+    assert isinstance(result, Flagged)
+    assert (result.flag, result.flag_id) == ("weak-match", flag_id)
+    [flag] = w.flow.list_pending().flags
+    assert flag.attempts == 1
+
+
+async def test_dismissing_a_weak_match_leaves_the_staged_files(tmp_path: Path):
+    w = world(tmp_path)
+    flag_id = await weak_match(w)
+
+    [(_, result)] = await w.flow.manage_pending("dismiss", ids=[flag_id])
+
+    assert isinstance(result, Dismissed)
+    assert result.deleted is None
+    assert (w.staging / "Radiohead - OK Computer (1997)").is_dir()
+    assert w.flow.list_pending().flags == ()
+
+
+async def test_dismissing_with_delete_files_removes_the_staged_folder(tmp_path: Path):
+    w = world(tmp_path)
+    flag_id = await weak_match(w)
+
+    [(_, result)] = await w.flow.manage_pending("dismiss", ids=[flag_id], delete_files=True)
+
+    assert isinstance(result, Dismissed)
+    folder = w.staging / "Radiohead - OK Computer (1997)"
+    assert result.deleted == folder
+    assert not folder.exists()
+
+
+async def test_filing_a_release_clears_its_blocking_flags(tmp_path: Path):
+    w = world(tmp_path)
+    await weak_match(w)
+    w.filer.match()
+
+    await weak_match_free_download(w)
+
+    assert w.flow.list_pending().flags == ()
+
+
+async def weak_match_free_download(w: World) -> None:
+    [choice] = await w.flow.request([RequestItem(mbid=US)])
+    assert isinstance(choice, NeedsChoice)
+    await w.flow.choose(choice.choices[0].choice_id)
+    w.slskd.complete(list(w.slskd.queued)[-1])
+    [report] = await w.flow.check_downloads()
+    assert report.state == "filed"
+
+
+# --- missing-release -------------------------------------------------------------------
+
+
+async def test_a_missing_release_is_saved_as_a_flag_with_its_request(tmp_path: Path):
+    w = world(tmp_path)
+
+    result = await missing(w)
+
+    [flag] = w.flow.list_pending().flags
+    assert flag.id == result.flag_id
+    assert flag.kind == "missing-release"
+    assert flag.request is not None
+    assert (flag.request.artist, flag.request.release) == ("Nobody", "Nothing")
+
+
+async def test_the_same_missing_request_again_updates_its_flag(tmp_path: Path):
+    w = world(tmp_path)
+    first = await missing(w)
+
+    again = await missing(w)
+
+    assert again.flag_id == first.flag_id
+    assert len(w.flow.list_pending().flags) == 1
+
+
+async def test_a_missing_release_found_on_retry_clears_the_flag(tmp_path: Path):
+    w = world(tmp_path)
+    flagged = await missing(w)
+    w.mb.add_group(ok_computer())
+    share_flac(w, "u")
+
+    [(_, result)] = await w.flow.manage_pending(
+        "retry", ids=[flagged.flag_id], mbid=f"https://musicbrainz.org/release/{US}"
+    )
+
+    assert isinstance(result, NeedsChoice)
+    assert w.flow.list_pending().flags == ()
+
+
+async def test_the_missing_release_override_downloads_unchecked_and_holds_it(tmp_path: Path):
+    w = world(tmp_path)
+    flagged = await missing(w)
+    assert flagged.override_choice_id is not None
+    w.slskd.share("u", folder_of(("Song", 200), ("Other", 180), folder="@@u\\Nobody\\Nothing"))
+
+    offered = await w.flow.choose(flagged.override_choice_id)
+
+    assert isinstance(offered, NeedsOverrideChoice)
+    [choice] = offered.choices
+    assert choice.candidate.folder == "@@u\\Nobody\\Nothing"
+    queued = await w.flow.choose(choice.choice_id)
+    assert isinstance(queued, Queued)
+    w.slskd.complete(list(w.slskd.queued)[-1])
+
+    [report] = await w.flow.check_downloads()
+
+    assert (report.state, report.flag, report.flag_id) == (
+        "flagged",
+        "missing-release",
+        flagged.flag_id,
+    )
+    assert w.filer.calls == [], "no MusicBrainz Release to file it by"
+    [flag] = w.flow.list_pending().flags
+    assert flag.subject == flag.staging_subfolder == queued.download.staging_subfolder
+    assert (w.staging / queued.download.staging_subfolder).is_dir()
+    assert await w.flow.check_downloads() == []
+
+    w.mb.add(ok_computer())
+    [(_, filed)] = await w.flow.manage_pending("retry", ids=[flag.id], mbid=US)
+
+    assert isinstance(filed, FiledItem)
+    assert w.filer.calls[-1].folder == w.staging / queued.download.staging_subfolder
+    assert w.flow.list_pending().flags == ()
+
+
+# --- list_pending and targets --------------------------------------------------------------
+
+
+async def test_list_pending_filters_by_kind_and_text_and_counts_every_kind(tmp_path: Path):
+    w = world(tmp_path)
+    await unavailable(w)
+    await missing(w)
+
+    by_kind = w.flow.list_pending(kind="unavailable")
+    by_text = w.flow.list_pending(text="nobody")
+
+    assert (len(by_kind.flags), len(by_kind.unavailables)) == (0, 1)
+    assert (len(by_text.flags), len(by_text.unavailables)) == (1, 0)
+    assert by_kind.counts == {
+        "missing-release": 1,
+        "weak-match": 0,
+        "thin-genre": 0,
+        "unavailable": 1,
+        "genre-override": 0,
+    }
+
+
+async def test_list_pending_older_than_lists_only_older_entries(tmp_path: Path):
+    w = world(tmp_path)
+    await unavailable(w)
+    w.clock.advance(7200)
+    await missing(w)
+
+    older = w.flow.list_pending(older_than=w.clock.now() - timedelta(hours=1))
+
+    assert (len(older.flags), len(older.unavailables)) == (0, 1)
+
+
+async def test_an_unknown_pending_id_is_not_found(tmp_path: Path):
+    w = world(tmp_path)
+
+    with pytest.raises(NotFound):
+        await w.flow.manage_pending("dismiss", ids=["fl-nope"])

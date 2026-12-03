@@ -73,6 +73,24 @@ async def rank(
     return Ranking((), _near_miss(judged))
 
 
+def unchecked(
+    release: Release, responses: Sequence[UserResponse], prefs: RankingPrefs
+) -> tuple[Candidate, ...]:
+    """Folders holding audio in an accepted quality tier, best first, with no completeness
+    check: for a missing-release override, where `release` is only what was requested."""
+    judged: list[_Judged] = []
+    for folder in _folders(responses, release):
+        audio = [f for f in folder.files if is_audio(f)]
+        if not audio:
+            continue
+        tier, quality, unknown = _folder_quality(audio, prefs)
+        extras = tuple(f.basename for f in folder.files if not is_audio(f))
+        completeness = Completeness(len(audio), 0, None, extras)
+        judged.append(_Judged(folder, tier, quality, unknown, release, completeness, True))
+    qualifying = sorted((j for j in judged if j.tier), key=_order(prefs))
+    return tuple(_candidate(j, release) for j in qualifying)
+
+
 def _editions(group: ReleaseGroup, target: Release, prefs: RankingPrefs) -> list[Release]:
     if prefs.exact_edition:
         return [target]
