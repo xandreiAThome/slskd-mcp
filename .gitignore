@@ -12,3 +12,6 @@ config.dev.toml
 
 # Scratch database for `alembic revision --autogenerate`
 dev-state.db
+
+# Local dev data_dir and scratch files
+temp/
