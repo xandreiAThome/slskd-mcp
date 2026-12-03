@@ -197,7 +197,8 @@ class FileFailure:
 DownloadState = Literal["in_progress", "retrying", "filing_failed", "filed", "flagged", "failed"]
 """`retrying`: some files failed and only those were queued again from the same Candidate.
 `filing_failed`: every file is in Staging but filing failed. It is tried again on the next
-check, unless the undo left files in the Library."""
+check, up to FILING_ATTEMPTS in a row (then it is `flagged` filing-failed), unless the undo left
+files in the Library."""
 
 UNDERWAY: frozenset[DownloadState] = frozenset({"in_progress", "retrying"})
 """The states of a Download whose transfers are still running; every other state is settled."""
@@ -217,11 +218,17 @@ class FilingNote:
 # --- list_pending and manage_pending ---------------------------------------------------
 
 PendingKind = Literal[
-    "missing-release", "weak-match", "thin-genre", "unavailable", "genre-override"
+    "missing-release",
+    "weak-match",
+    "filing-failed",
+    "thin-genre",
+    "unavailable",
+    "genre-override",
 ]
 PENDING_KINDS: tuple[PendingKind, ...] = (
     "missing-release",
     "weak-match",
+    "filing-failed",
     "thin-genre",
     "unavailable",
     "genre-override",

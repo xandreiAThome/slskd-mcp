@@ -55,13 +55,13 @@ Continues the flow wherever it stopped; may return another `needs_choice`. Besid
   |---|---|
   | `in_progress` | percent, speed |
   | `filed` | paths, `quality-mismatch`, `path-collision` and `staging-leftover` notes, advisory Flags |
-  | `flagged` | `weak-match`, held in Staging, with beets' reason (Tracks missing, files matching no Track); or `missing-release` for an override download, held unchecked. Saved as a Flag (`flag_id`) for `list_pending`; the Download itself is reported once |
+  | `flagged` | `weak-match`, held in Staging, with beets' reason (Tracks missing, files matching no Track); `missing-release` for an override download, held unchecked; or `filing-failed` after filing failed 3 times in a row ([`filing.md`](filing.md)). Saved as a Flag (`flag_id`) for `list_pending`; the Download itself is reported once |
   | `retrying` | automatic retry of failed files |
   | `awaiting_fallback` | fallback shortlist as a `needs_choice` |
   | `stalled` | which threshold, how long |
   | `duplicate` | the existing copy |
   | `unavailable` | near-miss |
-  | `filing_failed` | every file is in the Staging folder, but filing failed (e.g. the Library isn't writable), with the reason. The import was undone and is tried again on the next check, with no cap. If the undo left files in the Library, they are listed and the Download is not tried again |
+  | `filing_failed` | every file is in the Staging folder, but filing failed (e.g. the Library isn't writable), with the reason. The import was undone and is tried again on the next check, up to 3 failures in a row; the third is reported `flagged` (`filing-failed`) instead, and the Download is not tried again until the Flag is retried ([`filing.md`](filing.md)). If the undo left files in the Library, they are listed and the Download is not tried again |
   | `failed` | a reason per file. Interim: only until failure handling lands (slice 6), which turns it into `retrying`, `awaiting_fallback` or `unavailable` |
 
 ### `manage_download(download_id, action)`
@@ -72,11 +72,11 @@ Continues the flow wherever it stopped; may return another `needs_choice`. Besid
 
 ### `list_pending(kind?, text?, older_than?)`
 
-Entries plus counts per kind. Kinds: `missing-release`, `weak-match`, `thin-genre`, `unavailable`, `genre-override`. `text` matches an entry's artist, title or subject, ignoring case; `older_than` is a time (ISO 8601) and keeps entries first raised or seen before it. The counts cover everything waiting, whatever the filters.
+Entries plus counts per kind. Kinds: `missing-release`, `weak-match`, `filing-failed`, `thin-genre`, `unavailable`, `genre-override`. `text` matches an entry's artist, title or subject, ignoring case; `older_than` is a time (ISO 8601) and keeps entries first raised or seen before it. The counts cover everything waiting, whatever the filters.
 
 ### `manage_pending(action, ids | kind | all, …)`
 
-- `retry`: optional `last_tried_before`, and an `mbid` for one entry. Returns the same per-item results as `request_release`, so it leads into `choose`; Unavailables retried together come back with one combined table. Re-importing a staged folder returns `filed` (Library paths and notes), or `flagged` again.
+- `retry`: optional `last_tried_before`, and an `mbid` for one entry. Returns the same per-item results as `request_release`, so it leads into `choose`; Unavailables retried together come back with one combined table. Re-importing a staged folder returns `filed` (Library paths and notes), or `flagged` again. Retrying a `filing-failed` Flag is one fresh attempt, made now; failing again leaves the Flag with the new reason.
 - `dismiss`: optional `delete_files`.
 - `override_genre` and `remove_override`.
 - `set_elsewhere_url`.

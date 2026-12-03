@@ -85,6 +85,8 @@ CHOICE_TTL = 30 * 60.0
 MAX_WAIT = 30.0
 POLL_INTERVAL = 2.0
 STAGING_RECHECKS = (0.5, 1.0, 2.0)
+FILING_ATTEMPTS = 3
+"""Failed filings in a row before a Download is held in Staging under a filing-failed Flag."""
 """slskd marks a transfer Succeeded slightly before it moves the file; look again briefly."""
 
 _UUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
@@ -102,6 +104,11 @@ MISSING_HINT = (
 RETRY_HINT = (
     "The files stay in the Staging folder. Retry with the right MusicBrainz Release ID (mbid), "
     "or dismiss it (delete_files removes the folder)."
+)
+
+FILING_RETRY_HINT = (
+    "The files stay in the Staging folder. Fix the cause (the Library is writable, the disk "
+    "has room), then retry, or dismiss it (delete_files removes the folder)."
 )
 
 
@@ -657,7 +664,7 @@ class Flow:
             )
         except FilingFailed as e:
             if not e.leftovers:
-                return _settled(d, folder, "filing_failed", detail=str(e))
+                return self._filing_failed(s, d, folder, e)
             # Filing again would collide with the leftovers, so the Download is reported once,
             # like a weak match; its files are still in Staging.
             s.store.delete_download(d.id)
@@ -700,6 +707,43 @@ class Flow:
                 s.store.clear_blocking_flags(d.release.id, d.staging_subfolder)
                 notes = _filing_notes(outcome, s.config.download.quality)
                 return _settled(d, folder, "filed", library_paths=outcome.paths, notes=notes)
+
+    def _filing_failed(
+        self, s: Services, d: Download, folder: Path, e: FilingFailed
+    ) -> DownloadReport:
+        """Count a failed filing. It is tried again on the next check, until FILING_ATTEMPTS
+        in a row have failed: then the Download is no longer followed, and its folder is held
+        in Staging under a blocking filing-failed Flag. Reported once."""
+        attempts = d.filing_attempts + 1
+        if attempts < FILING_ATTEMPTS:
+            if s.store.download(d.id) is not None:  # not cancelled meanwhile
+                s.store.save_download(replace(d, filing_attempts=attempts))
+            return _settled(d, folder, "filing_failed", detail=str(e))
+        s.store.delete_download(d.id)
+        flag = s.store.raise_flag(
+            Flag(
+                id=new_id("fl"),
+                kind="filing-failed",
+                subject=d.staging_subfolder,
+                reason=str(e),
+                raised_at=s.clock.now(),
+                release=d.release,
+                track=d.track,
+                staging_subfolder=d.staging_subfolder,
+                top_genre=d.top_genre,
+                genres=d.genres,
+            )
+        )
+        return _settled(
+            d,
+            folder,
+            "flagged",
+            flag="filing-failed",
+            flag_id=flag.id,
+            detail=f"{e}. Failed {attempts} times in a row, so it is no longer tried "
+            "automatically: the files stay in the Staging folder. Fix the cause, then retry the "
+            "Flag",
+        )
 
     async def _missing_from_staging(
         self, s: Services, folder: Path, transfers: Sequence[TransferStatus]
@@ -846,7 +890,7 @@ class Flow:
 
     async def _retry_flag(self, s: Services, flag: Flag, mbid: str | None) -> PendingOutcome:
         match flag.kind:
-            case "weak-match":
+            case "weak-match" | "filing-failed":
                 release, track = flag.release, flag.track
                 if mbid is not None:
                     pinned = await self._pinned(s, mbid)
@@ -917,7 +961,12 @@ class Flow:
                     )
                 )
             except FilingFailed as e:
-                return Flagged(flag.subject, f"filing failed: {e}", RETRY_HINT, flag.id, flag.kind)
+                if flag.kind != "filing-failed":
+                    return Flagged(
+                        flag.subject, f"filing failed: {e}", RETRY_HINT, flag.id, flag.kind
+                    )
+                s.store.save_flag(replace(flag, reason=str(e)))
+                return Flagged(flag.subject, str(e), FILING_RETRY_HINT, flag.id, flag.kind)
         match outcome:
             case Filed():
                 s.store.delete_flag(flag.id)
