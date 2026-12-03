@@ -6,15 +6,24 @@ from pathlib import Path
 
 import pytest
 
-from slskd_mcp.domain import DiscogsHit, UrlLinks
-from slskd_mcp.flow import ElsewhereUrlSet, Flagged, NeedsChoice, RequestItem
+from dataclasses import replace
+
+from slskd_mcp.domain import DiscogsHit, Genre, UrlLinks
+from slskd_mcp.flow import (
+    ElsewhereUrlSet,
+    Flagged,
+    NeedsChoice,
+    NeedsGenreChoice,
+    RequestItem,
+)
 from slskd_mcp.errors import InvalidArguments
-from tests.fakes.releases import US
+from tests.fakes.releases import US, ok_computer
 from tests.integration.test_flow import World, share_flac, world
 
 pytestmark = pytest.mark.anyio
 
 RG = "b1392450-e666-3926-a536-22c65f834433"
+TABLE = {"Rock": ["rock", "alternative rock"], "Electronic": ["electronic", "idm"]}
 
 NOTHING = RequestItem(artist="Nobody", release="Nothing")
 NOTHING_ON_DISCOGS = DiscogsHit(
@@ -158,3 +167,56 @@ async def test_set_elsewhere_url_needs_one_missing_release_flag_and_a_web_link(t
         await w.flow.manage_pending(
             "set_elsewhere_url", kind="missing-release", url="https://example.com/x"
         )
+
+
+# --- Genres: source 2 -------------------------------------------------------------------
+
+
+def thin_ok_computer(w: World) -> None:
+    """OK Computer with too few MusicBrainz genre votes, listed on Discogs with its genres."""
+    w.mb.add(replace(ok_computer(), release_group_genres=(Genre("electronic", 1),)))
+    w.discogs.add(
+        "Radiohead",
+        "OK Computer",
+        replace(OK_COMPUTER_ON_DISCOGS, genres=("Rock",), styles=("Alternative Rock",)),
+    )
+    share_flac(w, "u")
+
+
+async def test_thin_musicbrainz_genres_fall_back_to_discogs_genres_and_styles(tmp_path: Path):
+    w = world(tmp_path, genres=TABLE, discogs_token="tok")
+    thin_ok_computer(w)
+
+    [result] = await w.flow.request([RequestItem(mbid=US)])
+
+    assert isinstance(result, NeedsChoice)
+    assert result.top_genre == "Rock"
+    assert w.mb.artist_lookups == []
+
+
+async def test_without_a_token_discogs_is_no_genre_source(tmp_path: Path):
+    w = world(tmp_path, genres=TABLE)
+    thin_ok_computer(w)
+
+    await w.flow.request([RequestItem(mbid=US)])
+
+    assert w.discogs.searches == []
+
+
+async def test_discogs_is_not_asked_when_musicbrainz_has_enough_votes(tmp_path: Path):
+    w = world(tmp_path, genres=TABLE, discogs_token="tok")
+    share_flac(w, "u")
+
+    await w.flow.request([RequestItem(mbid=US)])
+
+    assert w.discogs.searches == []
+
+
+async def test_discogs_being_down_skips_it_as_a_genre_source(tmp_path: Path):
+    w = world(tmp_path, genres=TABLE, discogs_token="tok")
+    thin_ok_computer(w)
+    w.discogs.down = True
+
+    [result] = await w.flow.request([RequestItem(mbid=US)])
+
+    assert isinstance(result, NeedsGenreChoice), "the next source, not an error"
