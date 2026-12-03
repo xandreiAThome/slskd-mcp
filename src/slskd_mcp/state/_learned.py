@@ -49,7 +49,9 @@ class LearnedGenres:
         except tomllib.TOMLDecodeError as e:
             raise LearnedGenresUnreadable(f"{self.path} is not valid TOML: {e}") from e
         version = data.get("version", 1)
-        if not isinstance(version, int) or version > VERSION:
+        if isinstance(version, bool) or not isinstance(version, int):
+            raise LearnedGenresUnreadable(f"{self.path}: `version` is not a whole number")
+        if version > VERSION:
             raise LearnedGenresTooNew(version)
         mappings: object = data.get("mappings", {})
         if not isinstance(mappings, dict):

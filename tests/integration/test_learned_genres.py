@@ -61,3 +61,13 @@ def test_an_unreadable_file_is_an_error_and_is_left_alone(tmp_path: Path):
     learned.remember({"vaporwave": "Electronic"})
 
     assert learned.path.read_text(encoding="utf-8") == "this is not = = toml"
+
+
+def test_a_version_that_is_not_a_number_is_unreadable_not_newer(tmp_path: Path):
+    learned = LearnedGenres.in_folder(tmp_path)
+    learned.path.write_text('version = "one"\n\n[mappings]\n', encoding="utf-8")
+
+    with pytest.raises(LearnedGenresUnreadable) as raised:
+        learned.read()
+
+    assert not isinstance(raised.value, LearnedGenresTooNew)
