@@ -1,4 +1,4 @@
-"""Suggest a Layout from the existing Library's top two folder levels."""
+"""Suggest a Layout from the existing Library's top folder levels."""
 
 from __future__ import annotations
 
@@ -27,8 +27,9 @@ async def suggest_layout(library: Path, top_genres: Iterable[str]) -> LayoutSugg
     """The preset closest to how the Library is already laid out, or a `custom` format derived
     from it; None when the Library has no folders to go by.
 
-    Reads only the top two folder levels. A first level named after Top-level genres
-    (`top_genres`) is a genre tree; folders whose names end in `(YYYY)` carry the year.
+    Reads the top two folder levels, and for a genre tree a third: the Release folders. A
+    first level named after Top-level genres (`top_genres`) is a genre tree; Release folders
+    whose names end in `(YYYY)` carry the year.
     """
     genres = list(top_genres)
     return await anyio.to_thread.run_sync(lambda: _suggest(library, genres))
@@ -41,11 +42,28 @@ def _suggest(library: Path, top_genres: list[str]) -> LayoutSuggestion | None:
     genres = {_normalize(g) for g in top_genres}
     named_for_genres = [f for f in first if _normalize(f.name) in genres]
     if _most(named_for_genres, first):
+        genre_note = f"{len(named_for_genres)} of {len(first)} top folders are Top-level genres"
+        releases = [
+            f for genre in named_for_genres for artist in _folders(genre) for f in _folders(artist)
+        ]
+        if not releases:
+            return LayoutSuggestion(
+                Layout.GENRE_ARTIST_ALBUM,
+                None,
+                f"{genre_note}; no Release folders sit under them, so there is no year to keep",
+            )
+        dated = [f for f in releases if _YEAR_SUFFIX.search(f.name)]
+        if _most(dated, releases):
+            return LayoutSuggestion(
+                Layout.GENRE_ARTIST_ALBUM_YEAR,
+                None,
+                f"{genre_note}; {len(dated)} of {len(releases)} Release folders end in a year",
+            )
         return LayoutSuggestion(
-            Layout.GENRE_ARTIST_ALBUM_YEAR,
+            Layout.GENRE_ARTIST_ALBUM,
             None,
-            f"{len(named_for_genres)} of {len(first)} top folders are Top-level genres; the "
-            "year sits a level below the two read, so the default keeps it",
+            f"{genre_note}; {len(releases) - len(dated)} of {len(releases)} Release folders "
+            "have no year",
         )
     dashed = [f for f in first if " - " in f.name]
     if _most(dashed, first):

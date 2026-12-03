@@ -69,7 +69,7 @@ Rules for every preset:
 
 ## `preview_layout`
 
-See [`tools.md`](tools.md). It renders each preset against a real or sample Release, suggests a preset from the existing Library's top two folder levels, and exports the compiled beets `paths:` config for the README's "Adopting an existing library" guide.
+See [`tools.md`](tools.md). It renders each preset against a real or sample Release, suggests a preset from the existing Library's top folder levels (a third, the Release folders, for a genre-first Library), and exports the compiled beets `paths:` config for the README's "Adopting an existing library" guide.
 
 ## Adopting an existing library (README guide)
 

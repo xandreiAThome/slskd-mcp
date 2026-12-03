@@ -1,4 +1,4 @@
-"""Suggesting a Layout from the existing Library's top two folder levels."""
+"""Suggesting a Layout from the existing Library's top folder levels."""
 
 from __future__ import annotations
 
@@ -34,6 +34,23 @@ async def test_a_genre_artist_album_year_tree_suggests_that_preset(tmp_path: Pat
     assert suggestion is not None
     assert suggestion.layout is Layout.GENRE_ARTIST_ALBUM_YEAR
     assert suggestion.custom_format is None
+
+
+async def test_a_genre_artist_album_tree_without_years_suggests_that_preset(tmp_path: Path):
+    library = tree(
+        tmp_path / "library",
+        "Rock/Radiohead/OK Computer",
+        "Rock/Radiohead/Kid A",
+        "Electronic/Aphex Twin/Selected Ambient Works 85-92",
+        "hip-hop/Nas/Illmatic",
+    )
+
+    suggestion = await suggest_layout(library, TOP_GENRES)
+
+    assert suggestion is not None
+    assert suggestion.layout is Layout.GENRE_ARTIST_ALBUM
+    assert suggestion.custom_format is None
+    assert "Release folders" in suggestion.reason
 
 
 async def test_an_artist_album_tree_suggests_that_preset(tmp_path: Path):
