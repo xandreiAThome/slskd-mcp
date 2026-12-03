@@ -7,36 +7,13 @@ import pytest
 from slskd_mcp.config import CONFIG_TEMPLATE, Config, Retired, default_config_path, load
 from slskd_mcp.domain import Layout, QualityTier
 from slskd_mcp.errors import ConfigError
-
-MINIMAL = """
-[slskd]
-url = 'http://slskd.lan:5030'
-api_key = 'from-file'
-
-[paths]
-slskd_downloads = '/music/unsorted'
-library = '/music/library'
-
-[opensubsonic]
-url = 'http://navidrome.lan:4533'
-user = 'listener'
-password = 'subsonic-pass'
-"""
+from tests.fakes.config import MINIMAL
 
 
 def write(tmp_path: Path, text: str) -> Path:
     path = tmp_path / "config.toml"
     path.write_text(text)
     return path
-
-
-@pytest.fixture(autouse=True)
-def no_env(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.delenv("SLSKD_API_KEY", raising=False)
-    monkeypatch.delenv("SLSKD_MCP_CONFIG", raising=False)
-    monkeypatch.delenv("OPENSUBSONIC_PASSWORD", raising=False)
-    monkeypatch.delenv("OPENSUBSONIC_TOKEN", raising=False)
-    monkeypatch.delenv("DISCOGS_TOKEN", raising=False)
 
 
 def test_minimal_config_gets_the_documented_defaults(tmp_path: Path):

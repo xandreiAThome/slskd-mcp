@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -16,6 +15,7 @@ from slskd_mcp.flow import Services
 from slskd_mcp.server import App, build_server, create_app
 from slskd_mcp.state import LearnedGenres, Store
 from tests.fakes.clock import FakeClock
+from tests.fakes.config import save_config
 from tests.fakes.discogs import FakeDiscogs
 from tests.fakes.filer import FakeFiler
 from tests.fakes.migrations import add_revision, copy_of_migrations
@@ -1069,24 +1069,17 @@ def config_file(tmp_path: Path, extra: str = "") -> str:
     )
 
 
-def save(path: Path, text: str) -> None:
-    """Write the config and move its mtime on, as an editor saving it later would."""
-    before = path.stat().st_mtime_ns if path.exists() else 0
-    path.write_text(text)
-    os.utime(path, ns=(before + 1_000_000_000, before + 1_000_000_000))
-
-
 async def test_editing_the_config_between_tool_calls_takes_effect_without_a_restart(
     tmp_path: Path,
 ):
     path = tmp_path / "config.toml"
-    save(path, config_file(tmp_path))
+    save_config(path, config_file(tmp_path))
 
     async with Client(build_server(create_app(path))) as client:
         before = await client.call_tool("list_pending", {})
-        save(path, config_file(tmp_path, "auto_downlaod = true\n"))
+        save_config(path, config_file(tmp_path, "auto_downlaod = true\n"))
         broken = await client.call_tool("list_pending", {})
-        save(path, config_file(tmp_path, "auto_download = true\n"))
+        save_config(path, config_file(tmp_path, "auto_download = true\n"))
         fixed = await client.call_tool("list_pending", {})
 
     assert not before.is_error
