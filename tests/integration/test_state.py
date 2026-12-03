@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from slskd_mcp.domain import GenreOverride
+from slskd_mcp.domain import Duplicate, GenreOverride
 from slskd_mcp.errors import ConfigError
 from slskd_mcp.state import Store
 from tests.fakes.downloads import a_download
@@ -294,3 +294,19 @@ def test_a_genre_override_is_saved_once_per_release_group_and_removed(tmp_path: 
     assert store.genre_overrides() == [override]
     store.delete_genre_override("rg-1")
     assert store.genre_overrides() == []
+
+
+def test_a_download_held_as_a_duplicate_keeps_the_existing_copy(tmp_path: Path):
+    db = tmp_path / "state.db"
+    existing = Duplicate(
+        "same-release",
+        "Radiohead",
+        "OK Computer",
+        "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29",
+        "al-okc",
+        path="/music/Rock/Radiohead/OK Computer",
+    )
+    d = replace(a_download(), duplicate_of=(existing,), allow_duplicate=True)
+    Store.open(db).save_download(d)
+
+    assert Store.open(db).download(d.id) == d

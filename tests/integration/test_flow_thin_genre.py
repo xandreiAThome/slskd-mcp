@@ -40,8 +40,10 @@ def thin(w: World, rid: str = US, *genres: tuple[str, int]) -> Release:
 
 
 async def queue(w: World, mbid: str = US) -> Queued:
-    """Request and queue `mbid`, with the model suggesting "art rock" to fill a thin gap."""
-    [result] = await w.flow.request([RequestItem(mbid=mbid, genres=("art rock",))])
+    """Request and queue `mbid`, with the model suggesting "art rock" to fill a thin gap.
+    Another edition, or the same one again, is queued past the duplicate check."""
+    item = RequestItem(mbid=mbid, genres=("art rock",))
+    [result] = await w.flow.request([item], allow_duplicate=True)
     assert isinstance(result, NeedsChoice)
     queued = await w.flow.choose(result.choices[0].choice_id)
     assert isinstance(queued, Queued)

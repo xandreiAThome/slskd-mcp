@@ -30,6 +30,8 @@ from slskd_mcp.domain import (
     Candidate,
     DiscogsHit,
     Download,
+    Duplicate,
+    DuplicateKind,
     Flag,
     FlagKind,
     GenreOverride,
@@ -55,10 +57,12 @@ from slskd_mcp.flow import (
     ChoiceExpired,
     ChooseOutcome,
     ChoseTogether,
+    Discarded,
     Dismissed,
     DownloadAction,
     DownloadReport,
     DownloadState,
+    DuplicateStopped,
     ElsewhereUrlSet,
     FiledItem,
     FilingFailedItem,
@@ -71,6 +75,7 @@ from slskd_mcp.flow import (
     ManageAction,
     ManageDownloadOutcome,
     NeedsChoice,
+    NeedsDuplicateChoice,
     NeedsGenreChoice,
     NeedsOverrideChoice,
     NeedsReleaseGroupChoice,
@@ -118,6 +123,14 @@ asked. Under auto_download, pass your suggested Top-level genre as each item's `
 taken when the fit is unclear, and the result says so (`genre_suggested`). Choices expire \
 after about 30 minutes; if one has expired, run the request again. A single Track downloads \
 only its file, filed into its Release's folder.
+Before searching Soulseek, each item is checked for duplicates: the Library (through the \
+OpenSubsonic server), Downloads and the Staging folder. `duplicate_stopped`: the Release itself \
+is already in the Library, so nothing was downloaded; tell the user where (`duplicates`), and \
+request it again with allow_duplicate only if they want a second copy. kind `duplicate`: \
+another edition, the same Track on another Release, a possible match by name, a Download \
+under way, or a Release held in the Staging folder; show `duplicates`, ask, and choose \
+`download_anyway` only if the user wants it. When a `held` duplicate is the same Release, \
+suggest resolving its Flag (manage_pending) instead.
 `flagged` (missing-release): MusicBrainz has no such Release, so nothing was downloaded; \
 follow the hint. With a `discogs` release, show its link with the attribution "Data provided \
 by Discogs". Without one, the hint may say to search the web: if you find the Release \
@@ -136,7 +149,10 @@ full): it is no longer tried automatically and the files stay in the Staging fol
 folders, kind `fallback`) and choose one like a Candidate. Under auto_download the next folder \
 is queued instead, reported with `replaces`. `unavailable` means nothing else qualifies, or 3 \
 folders failed. `stalled` means no bytes are moving; nothing happens automatically: ask whether \
-to wait, cancel or switch (manage_download), and act only on the user's answer.
+to wait, cancel or switch (manage_download), and act only on the user's answer. `duplicate` \
+means the Release reached the Library meanwhile (`duplicates` shows the existing copy): the \
+files are held in the Staging folder until the user picks manage_download `discard` (delete \
+them) or `file_anyway` (file a second copy). Never pick either without asking.
 4. Flags and Unavailables are saved. list_pending lists them; manage_pending retries or \
 dismisses them, only when the user asks. A retry returns results like request_release. A \
 weak-match or a staged missing-release can be retried with the right MusicBrainz Release ID \
@@ -312,6 +328,7 @@ def create_app(config_path: Path) -> App:
             clock=clock,
             store=store,
             learned_genres=LearnedGenres.in_folder(config.data_folder),
+            library_index=subsonic_for(config),
             discogs=discogs_for(config),
         )
 
@@ -427,6 +444,56 @@ class NeedsChoiceOut(BaseModel):
     )
     thin_genre: ThinGenreOut | None
     choices: list[CandidateOut]
+
+
+class DuplicateOut(BaseModel):
+    kind: DuplicateKind = Field(
+        description="same-release: the Release itself is in the Library; other-edition: "
+        "another Release of its Release group is; track-elsewhere: the Track is on another "
+        "Release in the Library; possible: a match by name only (no MusicBrainz ID); "
+        "downloading: a Download under way or not yet filed; held: held in the Staging "
+        "folder under a Flag"
+    )
+    artist: str
+    title: str = Field(description="The Release (the server's album) the copy is on")
+    mbid: str | None = Field(description="Its MusicBrainz Release ID, when known")
+    album_id: str | None = Field(description="The OpenSubsonic server's album ID")
+    track: str | None = Field(description="The matching Track's title, for a Track request")
+    path: str | None = Field(description="Where the server or beets says it is, if it says")
+    download_id: str | None = Field(description="downloading: the Download")
+    flag_id: str | None = Field(description="held: the Flag holding it")
+    flag: FlagKind | None
+    same_release: bool = Field(
+        description="downloading or held: the very Release requested, not another edition"
+    )
+
+
+class DuplicateStoppedOut(BaseModel):
+    status: Literal["duplicate_stopped"] = "duplicate_stopped"
+    release: ReleaseOut
+    track: TrackOut | None
+    duplicates: list[DuplicateOut] = Field(description="Strongest first")
+    hint: str = (
+        "Already in the Library, so nothing was downloaded. Request it again with "
+        "allow_duplicate to get a second copy."
+    )
+
+
+class DuplicateChoiceOut(BaseModel):
+    choice_id: str
+    action: Literal["download_anyway"]
+
+
+class NeedsDuplicateChoiceOut(BaseModel):
+    status: Literal["needs_choice"] = "needs_choice"
+    kind: Literal["duplicate"] = "duplicate"
+    question: str
+    release: ReleaseOut
+    track: TrackOut | None
+    duplicates: list[DuplicateOut] = Field(description="Strongest first")
+    choices: list[DuplicateChoiceOut] = Field(
+        description="download_anyway searches Soulseek for it all the same; not choosing leaves it"
+    )
 
 
 class GenreChoiceOut(BaseModel):
@@ -592,6 +659,8 @@ class ExpiredOut(BaseModel):
 ItemOut = (
     NeedsChoiceOut
     | NeedsGenreChoiceOut
+    | NeedsDuplicateChoiceOut
+    | DuplicateStoppedOut
     | NeedsReleaseGroupChoiceOut
     | NeedsOverrideChoiceOut
     | QueuedOut
@@ -710,6 +779,7 @@ class DownloadStatusOut(BaseModel):
         description="Under auto_download, a fallback queued in place of the failed Download "
         "with this ID"
     )
+    duplicates: list[DuplicateOut] = Field(description="duplicate: the copy already in the Library")
     actions: list[DownloadAction] = Field(
         description="What manage_download can do with it now; wait means doing nothing"
     )
@@ -727,10 +797,19 @@ class CancelledOut(BaseModel):
     )
 
 
+class DiscardedOut(BaseModel):
+    status: Literal["discarded"] = "discarded"
+    download_id: str
+    deleted_folder: str | None = Field(description="The Staging folder deleted, if it was there")
+
+
 class ManageDownloadResult(BaseModel):
-    result: CancelledOut | NeedsChoiceOut | UnavailableOut = Field(
-        description="cancel: cancelled. switch: a fallback shortlist (needs_choice, kind "
-        "fallback) to choose from, or unavailable when nothing else qualifies"
+    result: CancelledOut | NeedsChoiceOut | UnavailableOut | DiscardedOut | DownloadStatusOut = (
+        Field(
+            description="cancel: cancelled. switch: a fallback shortlist (needs_choice, kind "
+            "fallback) to choose from, or unavailable when nothing else qualifies. discard: "
+            "discarded. file_anyway: the Download as check_downloads reports it, usually filed"
+        )
     )
 
 
@@ -1019,10 +1098,43 @@ def _near_miss(n: NearMiss | None) -> NearMissOut | None:
     return NearMissOut(username=n.username, folder=n.folder, reason=n.reason) if n else None
 
 
+def _duplicate(d: Duplicate) -> DuplicateOut:
+    return DuplicateOut(
+        kind=d.kind,
+        artist=d.artist,
+        title=d.title,
+        mbid=d.release_id,
+        album_id=d.album_id,
+        track=d.track,
+        path=d.path,
+        download_id=d.download_id,
+        flag_id=d.flag_id,
+        flag=d.flag,
+        same_release=d.same_release,
+    )
+
+
 def _request_item(result: ItemResult) -> ItemOut:
     match result:
         case NeedsChoice():
             return _needs_choice(result)
+        case DuplicateStopped():
+            return DuplicateStoppedOut(
+                release=_release(result.release),
+                track=_track(result.track),
+                duplicates=[_duplicate(d) for d in result.duplicates],
+            )
+        case NeedsDuplicateChoice():
+            return NeedsDuplicateChoiceOut(
+                question=result.question,
+                release=_release(result.release),
+                track=_track(result.track),
+                duplicates=[_duplicate(d) for d in result.duplicates],
+                choices=[
+                    DuplicateChoiceOut(choice_id=c.choice_id, action=c.action)
+                    for c in result.choices
+                ],
+            )
         case Queued() | QueueFailed():
             return _queue_outcome(result)
         case NeedsGenreChoice():
@@ -1106,8 +1218,13 @@ def _unavailable(result: UnavailableItem) -> UnavailableOut:
 
 def _manage_download_outcome(
     result: ManageDownloadOutcome,
-) -> CancelledOut | NeedsChoiceOut | UnavailableOut:
+) -> CancelledOut | NeedsChoiceOut | UnavailableOut | DiscardedOut | DownloadStatusOut:
     match result:
+        case Discarded():
+            deleted = str(result.deleted) if result.deleted else None
+            return DiscardedOut(download_id=result.download_id, deleted_folder=deleted)
+        case DownloadReport():
+            return _status(result)
         case Cancelled():
             deleted = str(result.deleted) if result.deleted else None
             return CancelledOut(download_id=result.download_id, deleted_folder=deleted)
@@ -1214,6 +1331,7 @@ def _status(r: DownloadReport) -> DownloadStatusOut:
         fallback=_needs_choice(r.fallback) if r.fallback else None,
         unavailable=_unavailable(r.unavailable) if r.unavailable else None,
         replaces=r.replaces,
+        duplicates=[_duplicate(d) for d in r.duplicates],
         actions=list(r.actions),
     )
 
@@ -1441,6 +1559,13 @@ def build_server(app: App) -> MCPServer:
             bool | None,
             Field(description="Queue the top Candidate without asking. Overrides the config."),
         ] = None,
+        allow_duplicate: Annotated[
+            bool,
+            Field(
+                description="Get each item even when it is already in the Library, a second "
+                "copy filed beside the first. Only when the user asks for one."
+            ),
+        ] = False,
     ) -> Annotated[CallToolResult, RequestReleaseResult]:
         """Request Releases or single Tracks by fields, MusicBrainz ID or free text. Returns a
         result per item: usually a `needs_choice` (a Release group to pick, or a Candidate
@@ -1462,6 +1587,7 @@ def build_server(app: App) -> MCPServer:
                     for i in items
                 ],
                 auto_download=auto_download,
+                allow_duplicate=allow_duplicate,
             )
             outs = [_request_item(r) for r in results]
             table = _combined_table(outs, app.flow.offer_together)
@@ -1526,7 +1652,9 @@ def build_server(app: App) -> MCPServer:
         per file, with no fallback: slskd reported a file done that never reached the Staging
         folder, slskd lost the batch, or a missing-release override download failed);
         filing_failed (in Staging, but filing failed: see detail; tried again next call unless
-        the detail says otherwise). `actions` lists what manage_download can do with each.
+        the detail says otherwise); duplicate (the Release reached the Library meanwhile:
+        `duplicates` shows the copy; held in Staging until the user picks discard or
+        file_anyway). `actions` lists what manage_download can do with each.
         """
 
         async def run() -> CallToolResult:
@@ -1551,16 +1679,21 @@ def build_server(app: App) -> MCPServer:
             Field(
                 description="cancel: cancel its transfers in slskd, delete its Staging folder "
                 "(partial files included) and stop following it. switch: cancel, then offer "
-                "a fallback shortlist of other uploaders' folders, handled with choose"
+                "a fallback shortlist of other uploaders' folders, handled with choose. "
+                "discard (a duplicate Download only): delete its Staging folder and stop "
+                "following it. file_anyway (a duplicate Download only): file it beside the "
+                "copy already in the Library"
             ),
         ],
     ) -> Annotated[CallToolResult, ManageDownloadResult]:
-        """Cancel a Download, or switch it to another uploader. Usable at any time, for
-        example on a stalled Download, but only when the user asks."""
+        """Cancel a Download, switch it to another uploader, or settle a `duplicate` one by
+        discarding it or filing it anyway. Usable at any time, for example on a stalled
+        Download, but only when the user asks."""
 
         async def run() -> CallToolResult:
             result = _manage_download_outcome(await app.flow.manage_download(download_id, action))
-            return _ok(ManageDownloadResult(result=result), result.status.replace("_", " "))
+            what = result.state if isinstance(result, DownloadStatusOut) else result.status
+            return _ok(ManageDownloadResult(result=result), what.replace("_", " "))
 
         return await guarded(run)
 

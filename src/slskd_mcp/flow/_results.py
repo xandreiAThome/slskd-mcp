@@ -10,6 +10,7 @@ from slskd_mcp.domain import (
     Candidate,
     DiscogsHit,
     Download,
+    Duplicate,
     Flag,
     FlagKind,
     GenreOverride,
@@ -173,6 +174,40 @@ class NeedsOverrideChoice:
 
 
 @dataclass(frozen=True)
+class DuplicateStopped:
+    """The Release is already in the Library (`same-release`): nothing is searched or
+    downloaded. Requesting it again with `allow_duplicate` gets it anyway."""
+
+    release: Release
+    duplicates: tuple[Duplicate, ...]
+    """Strongest first; at least one `same-release`."""
+    track: Track | None = None
+    status: Literal["duplicate_stopped"] = "duplicate_stopped"
+
+
+@dataclass(frozen=True)
+class DuplicateChoice:
+    choice_id: str
+    action: Literal["download_anyway"] = "download_anyway"
+
+
+@dataclass(frozen=True)
+class NeedsDuplicateChoice:
+    """Something like the Release is already in the Library, on its way, or held in Staging,
+    but not the Release itself in the Library. Choosing `download_anyway` searches Soulseek;
+    not choosing leaves it."""
+
+    release: Release
+    question: str
+    choices: tuple[DuplicateChoice, ...]
+    duplicates: tuple[Duplicate, ...]
+    """Strongest first."""
+    track: Track | None = None
+    status: Literal["needs_choice"] = "needs_choice"
+    kind: Literal["duplicate"] = "duplicate"
+
+
+@dataclass(frozen=True)
 class Queued:
     download: Download
     genre_suggested: bool = False
@@ -233,6 +268,8 @@ class QueueFailed:
 ItemResult = (
     NeedsChoice
     | NeedsGenreChoice
+    | NeedsDuplicateChoice
+    | DuplicateStopped
     | NeedsReleaseGroupChoice
     | NeedsOverrideChoice
     | Queued
@@ -275,6 +312,7 @@ DownloadState = Literal[
     "filing_failed",
     "filed",
     "flagged",
+    "duplicate",
     "failed",
 ]
 """`retrying`: some files failed and only those were queued again from the same Candidate.
@@ -285,16 +323,18 @@ DownloadState = Literal[
 `filing_failed`: every file is in Staging but filing failed. It is tried again on the next
 check, up to FILING_ATTEMPTS in a row (then it is `flagged` filing-failed), unless the undo left
 files in the Library. `failed`: it failed with no fallback: slskd reported a file done that
-isn't in Staging, slskd lost the batch, or a missing-release override download failed."""
+isn't in Staging, slskd lost the batch, or a missing-release override download failed.
+`duplicate`: at filing, the Release turned out to be in the Library already; it is held in
+Staging, neither filed nor deleted until the user picks `discard` or `file_anyway`."""
 
 UNDERWAY: frozenset[DownloadState] = frozenset({"in_progress", "retrying", "stalled"})
 """The states of a Download whose transfers are still running; every other state is settled."""
 
-DownloadAction = Literal["wait", "cancel", "switch"]
+DownloadAction = Literal["wait", "cancel", "switch", "discard", "file_anyway"]
 """What the user can do about a Download; `wait` is doing nothing."""
 
-ManageAction = Literal["cancel", "switch"]
-"""`manage_download`'s actions; `discard` and `file_anyway` come with duplicate checks."""
+ManageAction = Literal["cancel", "switch", "discard", "file_anyway"]
+"""`manage_download`'s actions. `discard` and `file_anyway` are for a `duplicate` Download."""
 
 
 @dataclass(frozen=True)
@@ -462,6 +502,8 @@ class DownloadReport:
     """`unavailable`: the saved Unavailable, with its near-miss."""
     replaces: str | None = None
     """Under auto_download, a fallback queued in place of the failed Download with this ID."""
+    duplicates: tuple[Duplicate, ...] = ()
+    """`duplicate`: the copies already in the Library."""
     actions: tuple[DownloadAction, ...] = ()
 
 
@@ -474,6 +516,16 @@ class Cancelled:
     status: Literal["cancelled"] = "cancelled"
 
 
-ManageDownloadOutcome = Cancelled | NeedsChoice | UnavailableItem
+@dataclass(frozen=True)
+class Discarded:
+    """A `duplicate` Download's staged folder and record were deleted."""
+
+    download_id: str
+    deleted: Path | None
+    status: Literal["discarded"] = "discarded"
+
+
+ManageDownloadOutcome = Cancelled | NeedsChoice | UnavailableItem | Discarded | DownloadReport
 """`cancel` cancels; `switch` cancels, then offers a fallback shortlist, or the Release is
-Unavailable when nothing else qualifies."""
+Unavailable when nothing else qualifies; `discard` deletes a `duplicate` Download;
+`file_anyway` files it, reported as `check_downloads` would."""

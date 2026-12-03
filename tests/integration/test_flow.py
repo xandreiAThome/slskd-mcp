@@ -34,6 +34,7 @@ from tests.fakes.filer import FakeFiler
 from tests.fakes.musicbrainz import FakeMusicBrainz
 from tests.fakes.releases import GENRES, JP, TRACKS, US, ok_computer
 from tests.fakes.slskd import ACCESS_DENIED, FakeSlskd, folder_of
+from tests.fakes.subsonic import FakeSubsonic
 
 pytestmark = pytest.mark.anyio
 
@@ -48,6 +49,7 @@ class World:
     filer: FakeFiler
     services: Services
     discogs: FakeDiscogs
+    library: FakeSubsonic
 
     @property
     def staging(self) -> Path:
@@ -95,6 +97,7 @@ def world(
         discogs=DiscogsConfig(token=discogs_token),
     )
     discogs = FakeDiscogs()
+    library = FakeSubsonic()
     services = Services(
         config=config,
         slskd=slskd,
@@ -103,9 +106,12 @@ def world(
         clock=clock,
         store=Store.open(config.state_db),
         learned_genres=LearnedGenres.in_folder(config.data_folder),
+        library_index=library,
         discogs=discogs,
     )
-    return World(Flow(lambda: services), slskd, mb, clock, downloads, filer, services, discogs)
+    return World(
+        Flow(lambda: services), slskd, mb, clock, downloads, filer, services, discogs, library
+    )
 
 
 def share_flac(
@@ -118,8 +124,8 @@ def share_flac(
     )
 
 
-async def request_choice(w: World) -> NeedsChoice:
-    [result] = await w.flow.request([RequestItem(mbid=US)])
+async def request_choice(w: World, *, allow_duplicate: bool = False) -> NeedsChoice:
+    [result] = await w.flow.request([RequestItem(mbid=US)], allow_duplicate=allow_duplicate)
     assert isinstance(result, NeedsChoice)
     return result
 
@@ -317,7 +323,7 @@ async def test_two_downloads_of_one_release_get_separate_staging_folders(tmp_pat
     share_flac(w, "u")
 
     [first] = await w.flow.request([RequestItem(mbid=US)])
-    [second] = await w.flow.request([RequestItem(mbid=US)])
+    [second] = await w.flow.request([RequestItem(mbid=US)], allow_duplicate=True)
 
     assert isinstance(first, Queued) and isinstance(second, Queued)
     assert first.download.staging_subfolder != second.download.staging_subfolder
@@ -429,7 +435,7 @@ async def test_a_restart_keeps_two_downloads_of_one_release_in_separate_folders(
     first = await w.flow.choose(choice.choices[0].choice_id)
     w.restart()
 
-    again = await request_choice(w)
+    again = await request_choice(w, allow_duplicate=True)
     second = await w.flow.choose(again.choices[0].choice_id)
 
     assert isinstance(first, Queued)
