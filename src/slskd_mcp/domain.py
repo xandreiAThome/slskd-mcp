@@ -410,12 +410,17 @@ class Download:
     missing_flag_id: str | None = None
     """Set for a missing-release override download: `release` is only what was requested, not
     a MusicBrainz Release, so the folder is held in Staging instead of filed."""
+    filing_attempts: int = 0
+    """How many times in a row filing this Download has failed; at FILING_ATTEMPTS it is held
+    in Staging under a `filing-failed` Flag."""
 
 
 # --- Flags and Unavailables ------------------------------------------------------
 
-FlagKind = Literal["missing-release", "weak-match", "thin-genre"]
-BLOCKING_FLAG_KINDS: frozenset[FlagKind] = frozenset({"missing-release", "weak-match"})
+FlagKind = Literal["missing-release", "weak-match", "filing-failed", "thin-genre"]
+BLOCKING_FLAG_KINDS: frozenset[FlagKind] = frozenset(
+    {"missing-release", "weak-match", "filing-failed"}
+)
 """Kinds that hold a Release in Staging until resolved; the rest are advisory."""
 
 

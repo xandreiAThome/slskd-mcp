@@ -100,12 +100,15 @@ folder. `unavailable`: nobody shares it completely; it is saved to retry later.
 finish. Call it again later, or in a later conversation, to follow a Download. A finished \
 Download is tagged and filed in the same call, with no second confirmation: report the Library \
 paths and any notes. `flagged` (weak-match) means beets couldn't match the files to the Release \
-confidently, so they were left in the Staging folder for the user to look at.
+confidently, so they were left in the Staging folder for the user to look at. `flagged` \
+(filing-failed) means filing failed 3 times in a row (the Library isn't writable, the disk is \
+full): it is no longer tried automatically and the files stay in the Staging folder.
 4. Flags and Unavailables are saved. list_pending lists them; manage_pending retries or \
 dismisses them, only when the user asks. A retry returns results like request_release. A \
 weak-match or a staged missing-release can be retried with the right MusicBrainz Release ID \
-(`mbid`). Dismissing keeps staged files unless delete_files is passed. Responses end with "N \
-Flags, M Unavailables waiting" while anything is.
+(`mbid`); a filing-failed Flag is retried once the user has fixed the cause. Dismissing keeps \
+staged files unless delete_files is passed. Responses end with "N Flags, M Unavailables \
+waiting" while anything is.
 
 check_setup diagnoses the setup and works even when the config is broken.
 """
@@ -329,7 +332,8 @@ class FlaggedOut(BaseModel):
     status: Literal["flagged"] = "flagged"
     flag: FlagKind = Field(
         description="missing-release: MusicBrainz has no such Release, nothing downloaded; "
-        "weak-match: beets still couldn't match the staged folder"
+        "weak-match: beets still couldn't match the staged folder; "
+        "filing-failed: filing the staged folder failed again"
     )
     flag_id: str = Field(description="The saved Flag, for list_pending and manage_pending")
     input: str
@@ -495,7 +499,8 @@ class DownloadStatusOut(BaseModel):
     notes: list[FilingNoteOut]
     flag: FlagKind | None = Field(
         description="weak-match: beets couldn't match the files to the Release; "
-        "missing-release: a missing-release override download, held unchecked. Either way "
+        "missing-release: a missing-release override download, held unchecked; "
+        "filing-failed: filing failed 3 times in a row, so it is no longer tried. Either way "
         "the files stay in the Staging folder"
     )
     flag_id: str | None = Field(description="The saved Flag, for list_pending and manage_pending")
@@ -1078,9 +1083,10 @@ def build_server(app: App) -> MCPServer:
         States: in_progress (percent, speed); retrying (some files failed and only those
         were queued again from the same uploader: failures lists them); filed (Library paths,
         plus quality-mismatch, path-collision and staging-leftover notes); flagged (weak-match,
-        or a missing-release override: held in the Staging folder and saved as the Flag
-        `flag_id`, reported once); failed (a reason per file); filing_failed (in Staging, but
-        filing failed: see detail; tried again next call unless the detail says otherwise).
+        a missing-release override, or filing-failed after 3 failed filings in a row: held in
+        the Staging folder and saved as the Flag `flag_id`, reported once); failed (a reason
+        per file); filing_failed (in Staging, but filing failed: see detail; tried again next
+        call unless the detail says otherwise).
         """
 
         async def run() -> CallToolResult:
@@ -1119,8 +1125,8 @@ def build_server(app: App) -> MCPServer:
             Field(description="Only entries first raised or seen before this time (ISO 8601)"),
         ] = None,
     ) -> Annotated[CallToolResult, ListPendingResult]:
-        """List what is waiting on the user: Flags (missing-release, weak-match, thin-genre),
-        Unavailables and genre overrides, with counts per kind. Act on them with
+        """List what is waiting on the user: Flags (missing-release, weak-match, filing-failed,
+        thin-genre), Unavailables and genre overrides, with counts per kind. Act on them with
         manage_pending."""
 
         async def run() -> CallToolResult:
@@ -1147,7 +1153,8 @@ def build_server(app: App) -> MCPServer:
             PendingAction,
             Field(
                 description="retry: Unavailables search Soulseek again; missing-release "
-                "resolves in MusicBrainz again; weak-match re-imports the staged folder. "
+                "resolves in MusicBrainz again; weak-match and filing-failed re-import the "
+                "staged folder. "
                 "dismiss: remove the entry"
             ),
         ],

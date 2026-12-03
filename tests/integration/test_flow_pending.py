@@ -20,7 +20,7 @@ from slskd_mcp.flow import (
 )
 from tests.fakes.releases import JP, TRACKS, US, ok_computer
 from tests.fakes.slskd import folder_of
-from tests.integration.test_flow import World, share_flac, world
+from tests.integration.test_flow import World, settled, share_flac, world
 
 pytestmark = pytest.mark.anyio
 
@@ -223,6 +223,70 @@ async def weak_match_free_download(w: World) -> None:
     assert report.state == "filed"
 
 
+# --- filing-failed ---------------------------------------------------------------------
+
+
+async def filing_failed(w: World) -> str:
+    """A Download of OK Computer that failed to file three times in a row; returns the Flag's
+    ID."""
+    dl = await settled(w)
+    w.filer.fail("beets could not file the Release: Library is read-only")
+    for _ in range(2):
+        [report] = await w.flow.check_downloads(download_ids=[dl])
+        assert report.state == "filing_failed"
+    [report] = await w.flow.check_downloads(download_ids=[dl])
+    assert (report.state, report.flag) == ("flagged", "filing-failed")
+    assert report.flag_id is not None
+    return report.flag_id
+
+
+async def test_a_download_that_fails_to_file_three_times_is_no_longer_retried(tmp_path: Path):
+    w = world(tmp_path)
+
+    flag_id = await filing_failed(w)
+
+    assert len(w.filer.calls) == 3
+    assert await w.flow.check_downloads() == []
+    assert len(w.filer.calls) == 3
+    [flag] = w.flow.list_pending(kind="filing-failed").flags
+    assert flag.id == flag_id
+    assert flag.blocking
+    assert flag.staging_subfolder == "Radiohead - OK Computer (1997)"
+    assert flag.release is not None and flag.release.id == US
+    assert "read-only" in flag.reason
+    assert (w.staging / "Radiohead - OK Computer (1997)").is_dir()
+
+
+async def test_retrying_a_filing_failed_flag_files_the_staged_folder(tmp_path: Path):
+    w = world(tmp_path)
+    flag_id = await filing_failed(w)
+    w.filer.fail("")
+
+    [(_, result)] = await w.flow.manage_pending("retry", ids=[flag_id])
+
+    assert isinstance(result, FiledItem)
+    assert result.library_paths
+    assert w.filer.calls[-1].folder == w.staging / "Radiohead - OK Computer (1997)"
+    assert w.filer.calls[-1].release.id == US
+    assert w.flow.list_pending().flags == ()
+
+
+async def test_a_filing_failed_retry_that_fails_again_stays_flagged(tmp_path: Path):
+    w = world(tmp_path)
+    flag_id = await filing_failed(w)
+    w.filer.fail("beets could not file the Release: disk full")
+
+    [(_, result)] = await w.flow.manage_pending("retry", ids=[flag_id])
+
+    assert isinstance(result, Flagged)
+    assert (result.flag, result.flag_id) == ("filing-failed", flag_id)
+    assert "disk full" in result.reason
+    assert len(w.filer.calls) == 4, "a retry is one attempt, made now"
+    [flag] = w.flow.list_pending().flags
+    assert "disk full" in flag.reason
+    assert flag.attempts == 1
+
+
 # --- missing-release -------------------------------------------------------------------
 
 
@@ -314,6 +378,7 @@ async def test_list_pending_filters_by_kind_and_text_and_counts_every_kind(tmp_p
     assert by_kind.counts == {
         "missing-release": 1,
         "weak-match": 0,
+        "filing-failed": 0,
         "thin-genre": 0,
         "unavailable": 1,
         "genre-override": 0,

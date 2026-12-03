@@ -53,7 +53,7 @@ A wanted Release (or Track) that is already in the Library, already being downlo
 _Avoid_: Copy, already-have
 
 **Flag**:
-A report to the user that something needs manual curation on MusicBrainz, such as a missing release or a too-thin genre. A Flag is either **blocking** (the Release is held in the Staging folder until it is resolved) or **advisory** (the Release is already filed and only needs a contribution back to MusicBrainz). The user can dismiss any Flag, or override a thin-genre Flag to accept the current genres.
+A report to the user that something needs manual curation on MusicBrainz, such as a missing release or a too-thin genre, or that a staged Release keeps failing to file and needs the cause fixed. A Flag is either **blocking** (the Release is held in the Staging folder until it is resolved) or **advisory** (the Release is already filed and only needs a contribution back to MusicBrainz). The user can dismiss any Flag, or override a thin-genre Flag to accept the current genres.
 _Avoid_: Warning, error
 
 **Unavailable**:

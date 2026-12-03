@@ -257,6 +257,7 @@ def _to_row(d: Download) -> DownloadRow:
         arrived=_transfers.dump_python(list(d.arrived), mode="json"),
         track=_json(_track.dump_python(d.track, mode="json")) if d.track else None,
         missing_flag_id=d.missing_flag_id,
+        filing_attempts=d.filing_attempts,
     )
 
 
@@ -275,6 +276,7 @@ def _from_row(row: DownloadRow) -> Download:
         arrived=tuple(_transfers.validate_python(row.arrived)),
         track=_track.validate_python(row.track) if row.track is not None else None,
         missing_flag_id=row.missing_flag_id,
+        filing_attempts=row.filing_attempts,
     )
 
 
