@@ -503,6 +503,13 @@ class Download:
     progress_at: datetime | None = None
     """When bytes were last seen moving (or the batch was re-queued): what a stall is
     measured from."""
+    allow_duplicate: bool = False
+    """File it even when the Release is already in the Library (`allow_duplicate`, or
+    `file_anyway`): the duplicate checks at filing are skipped."""
+    duplicate_of: tuple[Duplicate, ...] = ()
+    """Set when filing found the Release already in the Library: the existing copies. The
+    Download is held in Staging (the `duplicate` state) until the user discards it or files it
+    anyway."""
 
 
 # --- Flags and Unavailables ------------------------------------------------------
@@ -689,6 +696,52 @@ class IndexCapabilities:
     """Sampled albums carrying a MusicBrainz Release ID."""
     recording_id_search: bool = False
     """`search3` also finds a Track by its recording ID (fast path only)."""
+
+
+# --- Duplicates ------------------------------------------------------------------
+
+DuplicateKind = Literal[
+    "same-release", "other-edition", "track-elsewhere", "possible", "downloading", "held"
+]
+DUPLICATE_KINDS: tuple[DuplicateKind, ...] = (
+    "same-release",
+    "other-edition",
+    "track-elsewhere",
+    "possible",
+    "downloading",
+    "held",
+)
+"""Strongest first. Only `same-release` stops a request; the rest are put to the user."""
+
+
+@dataclass(frozen=True)
+class Duplicate:
+    """A copy of a wanted Release (or Track) already in the Library, being downloaded, or held
+    in Staging. See docs/spec/duplicates.md.
+
+    A Library copy is identified by artist, title, its MusicBrainz Release ID and the server's
+    album ID; `path` is only what the server says, if anything.
+    """
+
+    kind: DuplicateKind
+    artist: str
+    title: str
+    """The Release (the server's album) the copy is on."""
+    release_id: str | None = None
+    """Its MusicBrainz Release ID, when known."""
+    album_id: str | None = None
+    """The Library index's own album ID."""
+    track: str | None = None
+    """`track-elsewhere`, or a `possible` Track: the matching Track's title."""
+    path: str | None = None
+    """Where the server, or beets, says the copy is. Never what identifies it."""
+    download_id: str | None = None
+    """`downloading`: the Download."""
+    flag_id: str | None = None
+    """`held`: the blocking Flag holding it in Staging."""
+    flag: FlagKind | None = None
+    same_release: bool = False
+    """`downloading` or `held`: it is the very Release wanted, not another edition."""
 
 
 # --- Clock seam ----------------------------------------------------------------
