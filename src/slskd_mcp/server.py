@@ -32,8 +32,8 @@ from slskd_mcp.domain import (
     ReleaseGroupSummary,
     SystemClock,
     Track,
+    Unavailable,
 )
-from slskd_mcp.domain import Unavailable as UnavailableEntry
 from slskd_mcp.errors import (
     AuthRejected,
     ConfigError,
@@ -50,6 +50,7 @@ from slskd_mcp.flow import (
     DownloadReport,
     DownloadState,
     FiledItem,
+    FilingFailedItem,
     FilingNote,
     Flagged,
     Flow,
@@ -67,7 +68,7 @@ from slskd_mcp.flow import (
     QueueFailed,
     RequestItem,
     Services,
-    Unavailable,
+    UnavailableItem,
 )
 from slskd_mcp.state import Store
 
@@ -173,7 +174,7 @@ class App:
         isn't zero."""
         if self._services is None:
             return None
-        return _counts_line(*self._services.store.pending_counts())
+        return _counts_line(*self.flow.pending_counts())
 
 
 def create_app(config_path: Path) -> App:
@@ -565,13 +566,22 @@ class FiledOut(BaseModel):
     notes: list[FilingNoteOut]
 
 
+class FilingFailedOut(BaseModel):
+    status: Literal["filing_failed"] = "filing_failed"
+    input: str
+    reason: str
+    leftovers: list[str] = Field(
+        description="Files the undo left in the Library: remove them by hand, then re-request"
+    )
+
+
 class DismissedOut(BaseModel):
     status: Literal["dismissed"] = "dismissed"
     entry_id: str
     deleted_folder: str | None = Field(description="The staged folder removed with delete_files")
 
 
-PendingOut = ItemOut | FiledOut | DismissedOut
+PendingOut = ItemOut | FiledOut | FilingFailedOut | DismissedOut
 
 
 class PendingRowOut(BaseModel):
@@ -738,7 +748,7 @@ def _request_item(result: ItemResult) -> ItemOut:
                     for c in result.choices
                 ],
             )
-        case Unavailable():
+        case UnavailableItem():
             return UnavailableOut(
                 unavailable_id=result.unavailable_id,
                 release=_release(result.release),
@@ -872,7 +882,7 @@ def _flag(f: Flag, staging: Path) -> FlagOut:
     )
 
 
-def _unavailable_entry(u: UnavailableEntry) -> UnavailableEntryOut:
+def _unavailable_entry(u: Unavailable) -> UnavailableEntryOut:
     return UnavailableEntryOut(
         unavailable_id=u.id,
         release=_release(u.release),
@@ -895,6 +905,12 @@ def _pending_outcome(result: PendingOutcome) -> PendingOut:
                 release=_release(result.release),
                 library_paths=[str(p) for p in result.library_paths],
                 notes=[_note(n) for n in result.notes],
+            )
+        case FilingFailedItem():
+            return FilingFailedOut(
+                input=result.input,
+                reason=result.reason,
+                leftovers=[str(p) for p in result.leftovers],
             )
         case Dismissed():
             deleted = str(result.deleted) if result.deleted else None
@@ -1186,7 +1202,7 @@ def build_server(app: App) -> MCPServer:
                 action,
                 ids=ids,
                 kind=kind,
-                all=all,
+                every=all,
                 last_tried_before=last_tried_before,
                 mbid=mbid,
                 delete_files=delete_files,

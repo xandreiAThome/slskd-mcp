@@ -55,8 +55,8 @@ Only when the user asks (`manage_pending` `retry`); never automatic. Targets one
 
 Automatic on success:
 
-- An Unavailable clears when a Download for it is **queued**.
-- A blocking Flag clears when its Release is **filed**.
+- An Unavailable clears when a Download for it is **queued**: a Download of any edition in the same Release group (the same Track, for a single Track) clears it, since ranking may switch editions anyway.
+- A blocking Flag clears when its Release is **filed**: the Flag on the staged folder that was filed, and any Flag on that Release that holds no staged folder. A Flag on another staged copy of the same Release stays, since its files are still in Staging.
 - A `thin-genre` Flag clears when it is no longer thin.
 
 **Dismiss** removes any entry. Dismissing a blocking Flag leaves the staged files unless `delete_files` is passed.

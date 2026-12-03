@@ -23,7 +23,7 @@ from slskd_mcp.flow import (
     NeedsReleaseGroupChoice,
     RequestItem,
     Services,
-    Unavailable,
+    UnavailableItem,
 )
 from slskd_mcp.state import Store
 from tests.fakes.clock import FakeClock
@@ -83,7 +83,7 @@ def _label(request: httpx.Request) -> str:
 
 async def request(tmp_path: Path, item: RequestItem, answers: dict[str, Any]) -> ItemResult:
     """`item` resolved through MusicBrainz as recorded; nobody shares anything on Soulseek,
-    so a resolved request ends Unavailable, naming the Release (and Track) it settled on."""
+    so a resolved request ends UnavailableItem, naming the Release (and Track) it settled on."""
     result, _ = await request_asking(tmp_path, item, answers)
     return result
 
@@ -134,7 +134,7 @@ async def test_karma_police_resolves_to_ok_computer_not_a_compilation(tmp_path: 
         },
     )
 
-    assert isinstance(result, Unavailable)
+    assert isinstance(result, UnavailableItem)
     assert result.release.release_group_id == OK_COMPUTER
     assert result.track is not None and result.track.title == "Karma Police"
 
@@ -151,7 +151,7 @@ async def test_smells_like_teen_spirit_resolves_to_nevermind_not_a_live_album(tm
         },
     )
 
-    assert isinstance(result, Unavailable)
+    assert isinstance(result, UnavailableItem)
     assert result.release.release_group_id == NEVERMIND
     assert result.track is not None and result.track.title == "Smells Like Teen Spirit"
 
@@ -166,7 +166,7 @@ async def test_bohemian_rhapsody_resolves_to_a_night_at_the_opera(tmp_path: Path
         },
     )
 
-    assert isinstance(result, Unavailable)
+    assert isinstance(result, UnavailableItem)
     assert result.release.release_group_id == A_NIGHT_AT_THE_OPERA
 
 
@@ -225,7 +225,7 @@ async def test_a_free_text_query_with_stray_syntax_finds_the_release_it_names(tm
         },
     )
 
-    assert isinstance(result, Unavailable)
+    assert isinstance(result, UnavailableItem)
     assert result.release.release_group_id == BACK_IN_BLACK
 
 

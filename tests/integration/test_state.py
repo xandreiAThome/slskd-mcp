@@ -157,19 +157,27 @@ def test_a_flag_saved_by_id_can_change_its_subject(tmp_path: Path):
     assert (saved.id, saved.subject) == (flag.id, "Nobody - Nothing")
 
 
-def test_filing_a_release_clears_its_blocking_flags_only(tmp_path: Path):
+def test_filing_a_staged_folder_clears_its_blocking_flags_only(tmp_path: Path):
     store = Store.open(tmp_path / "state.db")
-    weak = store.raise_flag(a_weak_match())
+    filed = store.raise_flag(a_weak_match("fl-filed", subject="Filed folder"))
+    assert filed.release is not None
+    unstaged = store.raise_flag(
+        replace(a_weak_match("fl-unstaged", subject="Unstaged"), staging_subfolder=None)
+    )
+    same_release_elsewhere = store.raise_flag(a_weak_match("fl-elsewhere", subject="Elsewhere"))
     other = a_weak_match("fl-other", subject="Other folder")
     assert other.release is not None
-    other = store.raise_flag(replace(other, release=replace(other.release, id="other-release")))
-    staged = a_missing_release("fl-staged", subject="Override folder")
-    store.raise_flag(replace(staged, staging_subfolder="Override folder"))
-    assert weak.release is not None
+    other = store.raise_flag(
+        replace(other, staging_subfolder=None, release=replace(other.release, id="other-release"))
+    )
 
-    store.clear_blocking_flags(weak.release.id, "Override folder")
+    store.clear_blocking_flags(filed.release.id, "Filed folder")
 
-    assert [f.id for f in store.flags()] == [other.id]
+    remaining = {f.id for f in store.flags()}
+    assert filed.id not in remaining
+    assert unstaged.id not in remaining, "no staged folder of its own, and the same Release"
+    assert same_release_elsewhere.id in remaining, "another staged copy of the Release"
+    assert other.id in remaining
 
 
 def test_a_dismissed_flag_is_gone(tmp_path: Path):
@@ -211,8 +219,7 @@ def test_a_single_track_is_unavailable_apart_from_its_release(tmp_path: Path):
 
     single = store.save_unavailable(replace(an_unavailable("un-single"), track=track))
 
-    assert {u.id for u in store.unavailables()} == {whole.id, single.id}
-    assert store.unavailable(single.id) == single
+    assert set(store.unavailables()) == {whole, single}
 
 
 def test_queueing_clears_the_unavailables_of_its_release_group_and_track(tmp_path: Path):

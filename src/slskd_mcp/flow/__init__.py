@@ -12,6 +12,7 @@ from slskd_mcp.flow._results import (
     DownloadState,
     FiledItem,
     FileFailure,
+    FilingFailedItem,
     FilingNote,
     Flagged,
     ItemError,
@@ -29,7 +30,7 @@ from slskd_mcp.flow._results import (
     QueueFailed,
     ReleaseGroupChoice,
     RequestItem,
-    Unavailable,
+    UnavailableItem,
 )
 from slskd_mcp.flow._services import FilerPort, MusicBrainzPort, Services, SlskdPort
 
@@ -45,6 +46,7 @@ __all__ = [
     "FileFailure",
     "FiledItem",
     "FilerPort",
+    "FilingFailedItem",
     "FilingNote",
     "Flagged",
     "Flow",
@@ -66,5 +68,5 @@ __all__ = [
     "RequestItem",
     "Services",
     "SlskdPort",
-    "Unavailable",
+    "UnavailableItem",
 ]

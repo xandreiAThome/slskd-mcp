@@ -19,7 +19,7 @@ from slskd_mcp.flow import (
     QueueFailed,
     RequestItem,
     Services,
-    Unavailable,
+    UnavailableItem,
 )
 from slskd_mcp.state import Store
 from tests.fakes.clock import FakeClock
@@ -168,7 +168,7 @@ async def test_nothing_qualifying_retries_with_title_and_year_then_is_unavailabl
 
     [result] = await w.flow.request([RequestItem(mbid=US)])
 
-    assert isinstance(result, Unavailable)
+    assert isinstance(result, UnavailableItem)
     assert result.near_miss is not None
     assert result.near_miss.reason == "2/3 tracks"
     assert w.slskd.searches == ["Radiohead OK Computer", "OK Computer 1997"]
@@ -290,7 +290,7 @@ async def test_a_request_by_mbid_never_switches_to_another_edition(
 
     [result] = await w.flow.request([RequestItem(mbid=US)])
 
-    assert isinstance(result, Unavailable)
+    assert isinstance(result, UnavailableItem)
     assert w.slskd.queued == {}
 
 
@@ -925,7 +925,7 @@ async def test_a_near_miss_from_the_first_search_survives_an_empty_retry(tmp_pat
 
     [result] = await w.flow.request([RequestItem(mbid=US)])
 
-    assert isinstance(result, Unavailable)
+    assert isinstance(result, UnavailableItem)
     assert result.near_miss is not None
     assert result.near_miss.username == "partial"
 
