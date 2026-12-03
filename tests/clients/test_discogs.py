@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from itertools import pairwise
 from typing import Any
 
 import httpx
@@ -171,4 +172,4 @@ async def test_requests_are_kept_to_one_a_second():
     await discogs.find(NOTHING)
 
     times = [t for t, _ in server.requests]
-    assert [b - a for a, b in zip(times, times[1:], strict=False)] == [1.0, 1.0, 1.0]
+    assert [b - a for a, b in pairwise(times)] == [1.0, 1.0, 1.0]

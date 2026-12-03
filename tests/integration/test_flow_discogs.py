@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from dataclasses import replace
-
 from slskd_mcp.domain import DiscogsHit, Genre, UrlLinks
+from slskd_mcp.errors import InvalidArguments
 from slskd_mcp.flow import (
     ElsewhereUrlSet,
     Flagged,
@@ -16,7 +16,6 @@ from slskd_mcp.flow import (
     NeedsGenreChoice,
     RequestItem,
 )
-from slskd_mcp.errors import InvalidArguments
 from tests.fakes.releases import US, ok_computer
 from tests.integration.test_flow import World, share_flac, world
 

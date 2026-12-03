@@ -18,11 +18,14 @@ from pydantic import BaseModel, Field
 
 from slskd_mcp import config as config_module
 from slskd_mcp import health
+from slskd_mcp.clients.discogs import Discogs
 from slskd_mcp.clients.musicbrainz import MusicBrainz
 from slskd_mcp.clients.slskd import Slskd
 from slskd_mcp.config import Config
 from slskd_mcp.domain import (
+    DISCOGS_ATTRIBUTION,
     Candidate,
+    DiscogsHit,
     Download,
     Flag,
     FlagKind,
@@ -49,6 +52,7 @@ from slskd_mcp.flow import (
     Dismissed,
     DownloadReport,
     DownloadState,
+    ElsewhereUrlSet,
     FiledItem,
     FilingFailedItem,
     FilingNote,
@@ -106,7 +110,10 @@ taken when the fit is unclear, and the result says so (`genre_suggested`). Choic
 after about 30 minutes; if one has expired, run the request again. A single Track downloads \
 only its file, filed into its Release's folder.
 `flagged` (missing-release): MusicBrainz has no such Release, so nothing was downloaded; \
-follow the hint. If the user wants it anyway, offer the missing-release override: choose its \
+follow the hint. With a `discogs` release, show its link with the attribution "Data provided \
+by Discogs". Without one, the hint may say to search the web: if you find the Release \
+elsewhere, save the link with manage_pending `set_elsewhere_url` (ids: the Flag, url). If the \
+user wants it anyway, offer the missing-release override: choose its \
 `override_choice_id` to pick a Soulseek folder, downloaded unchecked and held in the Staging \
 folder. `unavailable`: nobody shares it completely; it is saved to retry later.
 3. check_downloads reports progress. Pass wait_seconds (up to 30) to wait for something to \
@@ -202,6 +209,7 @@ def create_app(config_path: Path) -> App:
     # MusicBrainz queue stays process-wide.
     slskd_clients: dict[tuple[str, str], Slskd] = {}
     musicbrainz_clients: dict[str, MusicBrainz] = {}
+    discogs_clients: dict[str, Discogs] = {}
     stores: dict[Path, Store] = {}
 
     def slskd_for(config: Config) -> Slskd:
@@ -215,6 +223,14 @@ def create_app(config_path: Path) -> App:
         if contact not in musicbrainz_clients:
             musicbrainz_clients[contact] = MusicBrainz.create(contact=contact, clock=clock)
         return musicbrainz_clients[contact]
+
+    def discogs_for(config: Config) -> Discogs | None:
+        token = config.discogs.token
+        if not token:
+            return None
+        if token not in discogs_clients:
+            discogs_clients[token] = Discogs.create(token=token, clock=clock)
+        return discogs_clients[token]
 
     def store_for(config: Config) -> Store:
         if config.state_db not in stores:
@@ -241,6 +257,7 @@ def create_app(config_path: Path) -> App:
             clock=clock,
             store=store,
             learned_genres=LearnedGenres.in_folder(config.data_folder),
+            discogs=discogs_for(config),
         )
 
     def close() -> None:
@@ -390,6 +407,33 @@ class NeedsReleaseGroupChoiceOut(BaseModel):
     choices: list[ReleaseGroupChoiceOut]
 
 
+class DiscogsOut(BaseModel):
+    """An official Discogs release: show it with its attribution and link (Discogs' terms)."""
+
+    attribution: str = DISCOGS_ATTRIBUTION
+    url: str = Field(description="The Discogs release; MusicBrainz import tools take it")
+    title: str
+    year: str | None
+    country: str | None
+    formats: list[str]
+    label: str | None
+    catalog_number: str | None
+
+
+def _discogs(hit: DiscogsHit | None) -> DiscogsOut | None:
+    if hit is None:
+        return None
+    return DiscogsOut(
+        url=hit.url,
+        title=hit.title,
+        year=hit.year,
+        country=hit.country,
+        formats=list(hit.formats),
+        label=hit.label,
+        catalog_number=hit.catalog_number,
+    )
+
+
 class FlaggedOut(BaseModel):
     status: Literal["flagged"] = "flagged"
     flag: FlagKind = Field(
@@ -405,6 +449,10 @@ class FlaggedOut(BaseModel):
         default=None,
         description="missing-release only: choose it to download a Soulseek folder anyway, "
         "unchecked; it is held in the Staging folder, not filed",
+    )
+    discogs: DiscogsOut | None = Field(
+        default=None,
+        description="missing-release only: the Discogs release showing it exists elsewhere",
     )
 
 
@@ -680,6 +728,12 @@ class OverriddenOut(BaseModel):
     name: str
 
 
+class ElsewhereUrlSetOut(BaseModel):
+    status: Literal["elsewhere_url_set"] = "elsewhere_url_set"
+    flag_id: str
+    url: str
+
+
 class OverrideRemovedOut(BaseModel):
     status: Literal["override_removed"] = "override_removed"
     release_group_mbid: str
@@ -713,6 +767,7 @@ PendingOut = (
     | DismissedOut
     | OverriddenOut
     | OverrideRemovedOut
+    | ElsewhereUrlSetOut
     | RetaggedOut
     | StillThinOut
 )
@@ -931,6 +986,7 @@ def _request_item(result: ItemResult) -> ItemOut:
                 reason=result.reason,
                 hint=result.hint,
                 override_choice_id=result.override_choice_id,
+                discogs=_discogs(result.discogs),
             )
         case OverrideUnavailableItem():
             return OverrideUnavailableOut(
@@ -1107,6 +1163,8 @@ def _pending_outcome(result: PendingOutcome) -> PendingOut:
             return OverriddenOut(release_group_mbid=result.release_group_id, name=result.name)
         case OverrideRemoved():
             return OverrideRemovedOut(release_group_mbid=result.release_group_id)
+        case ElsewhereUrlSet():
+            return ElsewhereUrlSetOut(flag_id=result.flag_id, url=result.url)
         case Retagged():
             return RetaggedOut(
                 release=_release(result.release),
@@ -1221,7 +1279,7 @@ def build_server(app: App) -> MCPServer:
         secrets: list[str] = []
         try:
             config = app.refresh()
-            secrets = [config.slskd.api_key]
+            secrets = [config.slskd.api_key, config.discogs.token]
             result = await run()
         except SlskdMcpError as e:
             result = _error(e)
@@ -1346,7 +1404,7 @@ def build_server(app: App) -> MCPServer:
         outs = [CheckOut(name=c.name, status=c.status, reason=c.reason, fix=c.fix) for c in checks]
         failed = [c.name for c in checks if c.status == "fail"]
         summary = f"failed: {', '.join(failed)}" if failed else "all checks passed"
-        secrets = [loaded.slskd.api_key] if isinstance(loaded, Config) else []
+        secrets = [loaded.slskd.api_key, loaded.discogs.token] if isinstance(loaded, Config) else []
         result = _with_line(_ok(CheckSetupResult(checks=outs), summary), app.counts_line())
         return _scrub(result, secrets)
 
@@ -1398,7 +1456,9 @@ def build_server(app: App) -> MCPServer:
                 "override_genre: accept a Release group's genres as they are, named by "
                 "Release group MBID or by its thin-genre Flag; any thin-genre Flag on it clears "
                 "and none is raised again. "
-                "remove_override: remove genre overrides, named by Release group MBID"
+                "remove_override: remove genre overrides, named by Release group MBID. "
+                "set_elsewhere_url: save a web link (url) showing a missing-release Flag's "
+                "Release exists elsewhere, named by its Flag ID"
             ),
         ],
         ids: Annotated[
@@ -1431,6 +1491,10 @@ def build_server(app: App) -> MCPServer:
             bool,
             Field(description="dismiss: also delete a blocking Flag's staged folder"),
         ] = False,
+        url: Annotated[
+            str | None,
+            Field(description="set_elsewhere_url: the http(s) link found on the web"),
+        ] = None,
     ) -> Annotated[CallToolResult, ManagePendingResult]:
         """Retry or dismiss Flags and Unavailables, named by ids, by kind, or all; or save and
         remove genre overrides. Only when the user asks; nothing is retried automatically. A
@@ -1447,6 +1511,7 @@ def build_server(app: App) -> MCPServer:
                 last_tried_before=last_tried_before,
                 mbid=mbid,
                 delete_files=delete_files,
+                url=url,
             )
             rows = [PendingRowOut(entry_id=i, result=_pending_outcome(o)) for i, o in outcomes]
             results = [r.result for r in rows]

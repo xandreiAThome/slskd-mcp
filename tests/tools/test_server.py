@@ -8,13 +8,14 @@ import pytest
 from mcp import Client
 
 from slskd_mcp.__main__ import main
-from slskd_mcp.config import Config, PathsConfig, SlskdConfig
-from slskd_mcp.domain import Genre, TransferPhase
+from slskd_mcp.config import Config, DiscogsConfig, PathsConfig, SlskdConfig
+from slskd_mcp.domain import DiscogsHit, Genre, TransferPhase
 from slskd_mcp.errors import ConfigError, ServiceUnavailable
 from slskd_mcp.flow import Services
 from slskd_mcp.server import App, build_server, create_app
 from slskd_mcp.state import LearnedGenres, Store
 from tests.fakes.clock import FakeClock
+from tests.fakes.discogs import FakeDiscogs
 from tests.fakes.filer import FakeFiler
 from tests.fakes.migrations import add_revision, copy_of_migrations
 from tests.fakes.musicbrainz import FakeMusicBrainz
@@ -34,6 +35,7 @@ class Fakes:
         self.mb = FakeMusicBrainz()
         self.mb.add(ok_computer())
         self.filer = FakeFiler(tmp_path / "library")
+        self.discogs = FakeDiscogs()
         self.config: Config | ConfigError = Config(
             data_dir=str(tmp_path / "data"),
             slskd=SlskdConfig(url="http://slskd", api_key="sekrit-key"),
@@ -51,6 +53,7 @@ class Fakes:
                 self.clock,
                 Store.open(c.state_db),
                 LearnedGenres.in_folder(c.data_folder),
+                self.discogs,
             ),
             health_slskd=lambda c: self.slskd,
         )
@@ -427,6 +430,54 @@ async def test_a_release_missing_from_musicbrainz_is_flagged(tmp_path: Path):
     assert item["status"] == "flagged"
     assert item["flag"] == "missing-release"
     assert "web" in item["hint"]
+
+
+async def test_a_release_found_on_discogs_shows_the_link_with_attribution(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    assert isinstance(fakes.config, Config)
+    fakes.config = fakes.config.model_copy(
+        update={"discogs": DiscogsConfig(token="discogs-sekrit")}
+    )
+    fakes.discogs.add(
+        "Nobody",
+        "Nothing",
+        DiscogsHit("4950798", "Nobody - Nothing", year="2014", formats=("Vinyl",)),
+    )
+
+    async with Client(build_server(fakes.app())) as client:
+        requested = await call(
+            client, "request_release", {"items": [{"artist": "Nobody", "release": "Nothing"}]}
+        )
+        [item] = requested["results"]
+        listed = await call(client, "list_pending", {})
+
+    assert item["discogs"]["url"] == "https://www.discogs.com/release/4950798"
+    assert item["discogs"]["attribution"] == "Data provided by Discogs"
+    assert item["discogs"]["year"] == "2014"
+    [flag] = listed["flags"]
+    assert flag["discogs_url"] == "https://www.discogs.com/release/4950798"
+
+
+async def test_set_elsewhere_url_saves_a_web_link_on_the_flag(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    url = "https://nobody.bandcamp.com/album/nothing"
+
+    async with Client(build_server(fakes.app())) as client:
+        requested = await call(
+            client, "request_release", {"items": [{"artist": "Nobody", "release": "Nothing"}]}
+        )
+        [item] = requested["results"]
+        managed = await call(
+            client,
+            "manage_pending",
+            {"action": "set_elsewhere_url", "ids": [item["flag_id"]], "url": url},
+        )
+        listed = await call(client, "list_pending", {})
+
+    [row] = managed["results"]
+    assert row["result"] == {"status": "elsewhere_url_set", "flag_id": item["flag_id"], "url": url}
+    [flag] = listed["flags"]
+    assert flag["elsewhere_url"] == url
 
 
 async def test_an_expired_choice_says_to_rerun_the_request(tmp_path: Path):
