@@ -27,7 +27,7 @@ From [Tagging and filing engine: beets vs. direct API vs. Picard](https://github
 
 ## Filing a succeeded Download
 
-1. Re-run the duplicate check ([`duplicates.md`](duplicates.md)). A same-Release hit ends the Download as `duplicate`, held in Staging.
+1. Re-run the duplicate check ([`duplicates.md`](duplicates.md)), unless the Download allows a duplicate. A same-Release hit, from the OpenSubsonic server or from beets' own duplicate detection (keyed on `mb_albumid`), ends the Download as `duplicate`, held in Staging.
 2. Import the staging subfolder pinned to the Download's Release (`search_id = <MBID>`), with `genre` set to the top 3 specific genres (multi-valued) and `top_genre` set to the Top-level genre, both from the Download record.
    - **A single Track** is imported as a beets singleton pinned to its Track, carrying the Release's fields too, so it lands in the Release's folder under the same Layout. Anything below a strong match is held as a weak match, like a Release.
    - Both are decided before download ([`genres.md`](genres.md)). A missing-release override download has no Release to decide them by, so its genre is decided when its Flag is retried and the Release resolves, as at resolve time: an unclear fit asks with a genre choice before filing, or under `auto_download` takes the model's suggestion from the original request; a thin genre raises the thin-genre Flag then.

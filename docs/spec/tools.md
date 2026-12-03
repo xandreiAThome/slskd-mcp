@@ -16,7 +16,7 @@ Workflow-step tools: the server enforces the order of steps (MusicBrainz → gen
   - `queued` (under `auto_download`);
   - `unavailable` (with near-miss and its saved `unavailable_id`);
   - `flagged` (`missing-release`, with its saved `flag_id`, a Discogs link or a "search the web" hint, and an `override_choice_id` for the missing-release override);
-  - `duplicate_stopped` (`same-release`);
+  - `duplicate_stopped` (`same-release`: the existing copies under `duplicates`, nothing searched or queued);
   - `not_found` (the input isn't a MusicBrainz Release ID or URL, or MusicBrainz has no such Release; not a Flag);
   - `queue_failed` (a single Track's file isn't on the edition the chosen folder fits). An uploader gone offline before the batch is queued is not reported: under `auto_download` the next Candidate is queued, and `unavailable` is returned when none is left ([downloads.md](downloads.md));
   - `error` (a service failed for this item only, with the service name; the other items still return).
@@ -31,7 +31,7 @@ Continues the flow wherever it stopped; may return another `needs_choice`. Besid
 | Kind | Raised by |
 |---|---|
 | Release group | Ambiguous request by fields or free text, or only close matches ([`request-flow.md`](request-flow.md)); each choice shows title, artist and `disambiguation`, and `first_release_date` only when known |
-| Duplicate | `other-edition`, `track-elsewhere`, `possible`, `downloading`, `held` ([`duplicates.md`](duplicates.md)) |
+| Duplicate | `other-edition`, `track-elsewhere`, `possible`, `downloading`, `held` ([`duplicates.md`](duplicates.md)); `duplicates` lists them strongest first, and the one choice, `download_anyway`, goes on to the Soulseek search |
 | Candidate | The top-N shortlist with quality detail |
 | Near-miss | Nothing qualified; accept the best near-miss once |
 | Missing-release override | Download a Release missing from MusicBrainz, unchecked. If nobody shares a folder for it, choosing the `override_choice_id` returns `unavailable` with the missing-release `flag_id` and no `unavailable_id`: nothing new is saved, and retrying that Flag offers the override again |
@@ -59,14 +59,14 @@ Continues the flow wherever it stopped; may return another `needs_choice`. Besid
   | `retrying` | automatic retry of failed files |
   | `awaiting_fallback` | fallback shortlist as a `needs_choice` |
   | `stalled` | which threshold, how long |
-  | `duplicate` | the existing copy |
+  | `duplicate` | the existing copy (`duplicates`), with the actions `discard` and `file_anyway`. Reported until the user picks one |
   | `unavailable` | near-miss |
   | `filing_failed` | every file is in the Staging folder, but filing failed (e.g. the Library isn't writable), with the reason. The import was undone and is tried again on the next check, up to 3 failures in a row; the third is reported `flagged` (`filing-failed`) instead, and the Download is not tried again until the Flag is retried ([`filing.md`](filing.md)). If the undo left files in the Library, they are listed and the Download is not tried again |
   | `failed` | a reason per file, with no fallback: a Succeeded file slskd never moved into Staging, a batch slskd no longer knows, or a failed missing-release override download (no MusicBrainz Release to rank another Candidate by). The record stays until cancelled. Every other failure is `retrying`, `awaiting_fallback` or `unavailable` |
 
 ### `manage_download(download_id, action)`
 
-`action` is `cancel | switch | discard | file_anyway`. Usable at any time ("cancel the Björk one"). `switch` returns a fallback shortlist, handled with `choose`. `discard` and `file_anyway` apply to `duplicate` Downloads.
+`action` is `cancel | switch | discard | file_anyway`. Usable at any time ("cancel the Björk one"). `switch` returns a fallback shortlist, handled with `choose`. `discard` and `file_anyway` apply only to `duplicate` Downloads (anything else is an error), and a `duplicate` Download can't be switched: `discard` returns `discarded` (the Staging folder deleted), `file_anyway` the Download as `check_downloads` reports it once filed.
 
 ## Flags and Unavailables
 
