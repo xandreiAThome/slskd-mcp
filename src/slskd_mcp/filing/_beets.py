@@ -41,7 +41,12 @@ from mediafile import (  # pyright: ignore[reportMissingTypeStubs]
 
 from slskd_mcp.domain import ArtistCredit, Layout, Release, TopLevelGenre, Track
 from slskd_mcp.errors import FilingFailed
-from slskd_mcp.filing._layout import DISC_PREFIX_FIELD, TOP_GENRE_FIELD, paths_config
+from slskd_mcp.filing._layout import (
+    DISC_PREFIX_FIELD,
+    LAYOUT_SETTINGS,
+    TOP_GENRE_FIELD,
+    paths_config,
+)
 from slskd_mcp.filing._results import (
     AlreadyFiled,
     Filed,
@@ -74,7 +79,7 @@ def generated_config(
         # Backups on a beets upgrade are ours: see the version marker.
         "create_backup_before_migrations": False,
         "threaded": False,
-        "per_disc_numbering": True,
+        **LAYOUT_SETTINGS,
         "plugins": list(PLUGINS),
         "import": {
             # Copy, then empty Staging once the whole Release is in: a failure midway can be
@@ -446,7 +451,39 @@ def target_folder(
     Rendered from the Release alone, so `%aunique{}` adds nothing, and a field only files
     carry (such as `$format`) shows as written."""
     path_format = paths_config(layout, custom_format)["default"]
-    folder_format = path_format.rpartition("/")[0]
+    return _render(path_format.rpartition("/")[0], release, top_genre, None)
+
+
+def example_paths(
+    layout: Layout,
+    release: Release,
+    top_genre: TopLevelGenre,
+    custom_format: str | None = None,
+    extension: str = "flac",
+) -> tuple[str, ...]:
+    """Where the Layout files the first Track of each disc of `release`, relative to the
+    Library: what `preview_layout` shows. Rendered as `target_folder` is.
+
+    Raises ValueError when a `custom` format is blank or a template function in it fails
+    (wrong arguments), where beets would write the error into the path instead."""
+    path_format = paths_config(layout, custom_format)["default"]
+    firsts: dict[int, Track] = {}
+    for t in release.tracks:
+        firsts.setdefault(t.medium, t)
+    return tuple(
+        f"{_render(path_format, release, top_genre, t, strict=True)}.{extension}"
+        for t in firsts.values()
+    )
+
+
+def _render(
+    path_format: str,
+    release: Release,
+    top_genre: TopLevelGenre,
+    track: Track | None,
+    *,
+    strict: bool = False,
+) -> str:
     info = _album_info(release)
     values: dict[str, str] = {"albumartist": info.artist or ""}
     # beets renders an unknown year (or month, day) as 0, which `%if` reads as false.
@@ -455,12 +492,44 @@ def target_folder(
         if value is not None and not isinstance(value, list):
             values[key] = str(value)  # pyright: ignore[reportUnknownArgumentType]
     values[TOP_GENRE_FIELD] = top_genre
+    if track is not None:
+        # beets pads the track and disc numbers to two digits; the disc prefix is unpadded.
+        discs = release.medium_count or len({t.medium for t in release.tracks})
+        credit = track.credit or release.credit
+        values.update(
+            title=track.title,
+            artist=credit.name if credit else release.artist,
+            track=f"{track.position:02d}",
+            disc=f"{track.medium:02d}",
+            disctotal=f"{discs:02d}",
+        )
+        values[DISC_PREFIX_FIELD] = f"{track.medium}-" if discs > 1 else ""
     # Values never add folder levels: as beets does, a separator inside one is replaced.
     values = {k: v.replace("/", "_").replace(os.sep, "_") for k, v in values.items()}
     functions = DefaultTemplateFunctions(Album(), None).functions()
     functions["aunique"] = lambda *_: ""
-    rendered = Template(folder_format).substitute(values, functions)
+    failures: list[str] = []
+    if strict:
+        functions = {name: _noting(name, f, failures) for name, f in functions.items()}
+    rendered = Template(path_format).substitute(values, functions)
+    if failures:
+        raise ValueError(f"the format doesn't render: {failures[0]}")
     return sanitize_path(rendered)
+
+
+def _noting(
+    name: str, function: Callable[..., object], failures: list[str]
+) -> Callable[..., object]:
+    """`function`, noting in `failures` an error that beets would render into the path."""
+
+    def call(*args: str) -> object:
+        try:
+            return function(*args)
+        except Exception as e:
+            failures.append(f"%{name}{{}}: {e}")
+            raise
+
+    return call
 
 
 def _album_info(release: Release) -> AlbumInfo:

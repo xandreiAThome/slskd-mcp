@@ -11,7 +11,7 @@ import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated, Literal, Protocol
+from typing import Annotated, Any, Literal, Protocol, get_args
 
 import anyio
 from mcp.server.mcpserver import MCPServer
@@ -37,6 +37,7 @@ from slskd_mcp.domain import (
     GenreOverride,
     IndexCapabilities,
     IndexMode,
+    Layout,
     NearMiss,
     Release,
     ReleaseGroupSummary,
@@ -88,6 +89,7 @@ from slskd_mcp.flow import (
     PendingOutcome,
     Queued,
     QueueFailed,
+    RenderedLayout,
     RequestItem,
     Retagged,
     Services,
@@ -95,6 +97,7 @@ from slskd_mcp.flow import (
     ThinGenre,
     UnavailableItem,
 )
+from slskd_mcp.flow import preview_layout as flow_preview_layout
 from slskd_mcp.state import LearnedGenres, Store
 
 INSTRUCTIONS = """\
@@ -168,6 +171,10 @@ Release group MBID, flagged or not) clears it and stops it being raised again fo
 group; `remove_override` (by Release group MBID) undoes that.
 
 check_setup diagnoses the setup and works even when the config is broken.
+preview_layout shows how each Layout would arrange the Library, suggests one from the existing \
+Library's folders, and gives the beets `paths:` config for laying out existing music with the \
+user's own beets. Pass apply only after the user agrees in chat to change the Layout; it \
+applies to Releases filed afterwards, never moving filed ones.
 """
 
 
@@ -196,8 +203,11 @@ class App:
         health_slskd: Callable[[Config], health.SlskdHealthPort],
         subsonic: Callable[[Config], LibraryIndexPort],
         close: Callable[[], None] = lambda: None,
+        config_path: Path | None = None,
     ) -> None:
         self._load_config = load_config
+        self.config_path = config_path
+        """The config file preview_layout writes; None when the config isn't a file."""
         self._close = close
         self._build_services = build_services
         self.health_slskd = health_slskd
@@ -339,7 +349,14 @@ def create_app(config_path: Path) -> App:
         stores.clear()
 
     watcher = config_module.ConfigWatcher(config_path)
-    return App(watcher.current, build_services, slskd_for, subsonic_for, close)
+    return App(
+        watcher.current,
+        build_services,
+        slskd_for,
+        subsonic_for,
+        close,
+        config_path=config_path,
+    )
 
 
 # --- Output models ---------------------------------------------------------------
@@ -965,6 +982,37 @@ class ManagePendingResult(BaseModel):
     )
 
 
+class LayoutOut(BaseModel):
+    layout: Layout
+    custom_format: str | None = Field(description="The beets path format, for `custom` only")
+    example_paths: list[str] = Field(
+        description="Where the sample Release's first Track would land, relative to the Library"
+    )
+
+
+class LayoutSuggestionOut(LayoutOut):
+    reason: str = Field(description="What in the Library's folders suggested it")
+
+
+class PreviewLayoutResult(BaseModel):
+    presets: list[LayoutOut]
+    custom: LayoutOut | None = Field(description="The `custom` format passed in, rendered")
+    current: LayoutOut = Field(description="The Layout in the config (after apply, the new one)")
+    suggestion: LayoutSuggestionOut | None = Field(
+        description="The closest fit to the existing Library; none when it has no folders"
+    )
+    beets_config: dict[str, Any] = Field(
+        description="For a plain beets run that lays files out as the chosen Layout (or the "
+        "current one when none is chosen): its `paths:`, per-disc Track numbers, and the disc "
+        "prefix defined through beets' `inline` plugin. Merge it into the user's beets config: "
+        "add `inline` to their existing `plugins:` list rather than replacing the list. "
+        "`beet import --set "
+        "top_genre=<genre>` sets one Top-level genre for the whole run, so import one genre's "
+        "folders per run"
+    )
+    applied: bool
+
+
 class CheckOut(BaseModel):
     name: str
     status: health.Status
@@ -1454,6 +1502,21 @@ def _ok(model: BaseModel, summary: str) -> CallToolResult:
     )
 
 
+PresetName = Literal[
+    "genre-artist-album-year", "genre-artist-album", "artist-album-year", "artist-album"
+]
+"""The `preset` argument's values: the schema needs them spelled out."""
+assert set(get_args(PresetName)) == {p.value for p in Layout.presets()}
+
+
+def _layout_out(rendered: RenderedLayout) -> LayoutOut:
+    return LayoutOut(
+        layout=rendered.layout,
+        custom_format=rendered.custom_format,
+        example_paths=list(rendered.example_paths),
+    )
+
+
 def _secrets(config: Config) -> list[str]:
     subsonic = config.opensubsonic
     return [config.slskd.api_key, config.discogs.token, subsonic.password, subsonic.token]
@@ -1720,6 +1783,65 @@ def build_server(app: App) -> MCPServer:
         secrets = _secrets(loaded) if isinstance(loaded, Config) else []
         result = _with_line(_ok(CheckSetupResult(checks=outs), summary), app.counts_line())
         return _scrub(result, secrets)
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            read_only_hint=False,
+            destructive_hint=False,
+            idempotent_hint=True,
+            open_world_hint=False,
+        ),
+    )
+    async def preview_layout(
+        preset: Annotated[
+            PresetName | None, Field(description="A preset to preview, or to apply")
+        ] = None,
+        custom: Annotated[
+            str | None,
+            Field(description="A raw beets path format to preview, or to apply as `custom`"),
+        ] = None,
+        apply: Annotated[
+            bool,
+            Field(
+                description="Write the chosen preset or custom format to the config. Only after "
+                "the user agrees in chat"
+            ),
+        ] = False,
+    ) -> Annotated[CallToolResult, PreviewLayoutResult]:
+        """Show how each Layout arranges the Library, suggest the closest one from the existing
+        Library's top two folder levels (and, for a genre-first Library, its Release folders),
+        and give the beets config for a plain beets run. With apply, write the chosen `preset`
+        or `custom` format to the config."""
+
+        async def run() -> CallToolResult:
+            preview = await flow_preview_layout(
+                app.refresh,
+                app.config_path,
+                preset=Layout(preset) if preset else None,
+                custom=custom,
+                apply=apply,
+            )
+            suggested = preview.suggestion
+            result = PreviewLayoutResult(
+                presets=[_layout_out(p) for p in preview.presets],
+                custom=_layout_out(preview.custom) if preview.custom else None,
+                current=_layout_out(preview.current),
+                suggestion=LayoutSuggestionOut(
+                    **_layout_out(suggested).model_dump(), reason=suggested.reason
+                )
+                if suggested
+                else None,
+                beets_config=preview.beets_config,
+                applied=preview.applied,
+            )
+            summary = f"current: {preview.current.layout}"
+            if suggested is not None:
+                summary += f"; suggested: {suggested.layout}"
+            if preview.applied:
+                summary += " (applied)"
+            return _ok(result, summary)
+
+        return await guarded(run)
 
     @server.tool(annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
     async def list_pending(

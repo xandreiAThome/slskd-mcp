@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, get_args
+from typing import Any, Literal, get_args
 
 from slskd_mcp.domain import (
     Candidate,
@@ -14,6 +14,7 @@ from slskd_mcp.domain import (
     Flag,
     FlagKind,
     GenreOverride,
+    Layout,
     NearMiss,
     Release,
     ReleaseGroupSummary,
@@ -529,3 +530,34 @@ ManageDownloadOutcome = Cancelled | NeedsChoice | UnavailableItem | Discarded | 
 """`cancel` cancels; `switch` cancels, then offers a fallback shortlist, or the Release is
 Unavailable when nothing else qualifies; `discard` deletes a `duplicate` Download;
 `file_anyway` files it, reported as `check_downloads` would."""
+
+
+@dataclass(frozen=True)
+class RenderedLayout:
+    """A Layout rendered against the sample Release."""
+
+    layout: Layout
+    custom_format: str | None
+    """The raw beets format; set for `custom` only."""
+    example_paths: tuple[str, ...]
+    """Where the first Track of each disc lands, relative to the Library."""
+
+
+@dataclass(frozen=True)
+class SuggestedLayout(RenderedLayout):
+    reason: str
+    """What in the Library's folders suggested it."""
+
+
+@dataclass(frozen=True)
+class LayoutPreview:
+    presets: tuple[RenderedLayout, ...]
+    custom: RenderedLayout | None
+    """The `custom` format passed in."""
+    current: RenderedLayout
+    """The Layout in the config; after apply, the new one."""
+    suggestion: SuggestedLayout | None
+    """None when the Library has no folders to go by."""
+    beets_config: dict[str, Any]
+    """For a plain beets run: the chosen Layout's, or the current one's when none is chosen."""
+    applied: bool

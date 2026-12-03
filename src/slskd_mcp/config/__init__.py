@@ -14,6 +14,7 @@ from slskd_mcp.config._models import (
 from slskd_mcp.config._retired import RETIRED, Retired
 from slskd_mcp.config._template import CONFIG_TEMPLATE
 from slskd_mcp.config._watch import ConfigWatcher
+from slskd_mcp.config._write import write_layout
 
 __all__ = [
     "CONFIG_TEMPLATE",
@@ -30,4 +31,5 @@ __all__ = [
     "SlskdConfig",
     "default_config_path",
     "load",
+    "write_layout",
 ]

@@ -92,7 +92,7 @@ The health check ([`health-check.md`](health-check.md)). Works with a broken con
 
 ### `preview_layout(preset? | custom?, apply?)`
 
-- Reads the top two folder levels of the existing Library and suggests the closest preset, or a `custom` template derived from the tree, each with example paths.
+- Reads the top two folder levels of the existing Library (and, for a genre-first Library, a third: the Release folder names) and suggests the closest preset, or a `custom` template derived from the tree, each with example paths.
 - Returns the **beets `paths:` config** the Layout compiles to, so an external beets run produces the same tree.
 - With `apply: true`, validates the choice and writes `layout` to config via `tomlkit`, keeping comments; the config hot-reloads. The model applies a change only after the user agrees in chat.
 

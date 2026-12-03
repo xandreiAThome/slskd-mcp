@@ -631,6 +631,11 @@ class Layout(StrEnum):
     ARTIST_ALBUM = "artist-album"
     CUSTOM = "custom"
 
+    @classmethod
+    def presets(cls) -> tuple[Layout, ...]:
+        """The named Layouts: every one but `custom`, the user's own beets format."""
+        return tuple(layout for layout in cls if layout is not cls.CUSTOM)
+
 
 # --- Library index (the OpenSubsonic server) ------------------------------------
 
