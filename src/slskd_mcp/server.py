@@ -7,11 +7,13 @@ from __future__ import annotations
 
 import contextlib
 import json
-from collections.abc import Awaitable, Callable, Sequence
+import logging
+from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Protocol
 
+import anyio
 from mcp.server.mcpserver import MCPServer
 from mcp_types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import BaseModel, Field
@@ -21,6 +23,7 @@ from slskd_mcp import health
 from slskd_mcp.clients.discogs import Discogs
 from slskd_mcp.clients.musicbrainz import MusicBrainz
 from slskd_mcp.clients.slskd import Slskd
+from slskd_mcp.clients.subsonic import Subsonic
 from slskd_mcp.config import Config
 from slskd_mcp.domain import (
     DISCOGS_ATTRIBUTION,
@@ -30,6 +33,8 @@ from slskd_mcp.domain import (
     Flag,
     FlagKind,
     GenreOverride,
+    IndexCapabilities,
+    IndexMode,
     NearMiss,
     Release,
     ReleaseGroupSummary,
@@ -143,6 +148,14 @@ check_setup diagnoses the setup and works even when the config is broken.
 
 # --- Wiring ----------------------------------------------------------------------
 
+_log = logging.getLogger(__name__)
+
+
+class LibraryIndexPort(health.SubsonicHealthPort, Protocol):
+    """The OpenSubsonic client as check_setup and the probe at start use it."""
+
+    async def capabilities(self) -> IndexCapabilities: ...
+
 
 class App:
     """Loads config on each call and rebuilds Services only when it changed.
@@ -155,12 +168,14 @@ class App:
         load_config: Callable[[], Config | ConfigError],
         build_services: Callable[[Config], Services],
         health_slskd: Callable[[Config], health.SlskdHealthPort],
+        subsonic: Callable[[Config], LibraryIndexPort],
         close: Callable[[], None] = lambda: None,
     ) -> None:
         self._load_config = load_config
         self._close = close
         self._build_services = build_services
         self.health_slskd = health_slskd
+        self.subsonic = subsonic
         self._services: Services | None = None
         self.flow = Flow(self.services)
 
@@ -184,6 +199,26 @@ class App:
         """
         with contextlib.suppress(ConfigError):
             self.refresh()
+
+    async def probe_library_index(self) -> None:
+        """Run the capability probe once the server is up, so the first request needn't.
+
+        Nothing here stops the server: a broken config, an unreachable server or a name-only
+        Library index is logged, and check_setup reports it.
+        """
+        loaded = self._load_config()
+        if isinstance(loaded, ConfigError):
+            return
+        try:
+            probed = await self.subsonic(loaded).capabilities()
+        except SlskdMcpError as e:
+            _log.warning("OpenSubsonic capability probe failed: %s", e)
+            return
+        if probed.mode is IndexMode.NAME_ONLY:
+            _log.warning(
+                "Library index can only match by name; existing albums will show as "
+                "`possible` duplicates. Run check_setup for details."
+            )
 
     def close(self) -> None:
         """Release what start and the tool calls opened (the Stores), at shutdown."""
@@ -210,6 +245,7 @@ def create_app(config_path: Path) -> App:
     slskd_clients: dict[tuple[str, str], Slskd] = {}
     musicbrainz_clients: dict[str, MusicBrainz] = {}
     discogs_clients: dict[str, Discogs] = {}
+    subsonic_clients: dict[tuple[str, str, str, str], Subsonic] = {}
     stores: dict[Path, Store] = {}
 
     def slskd_for(config: Config) -> Slskd:
@@ -223,6 +259,16 @@ def create_app(config_path: Path) -> App:
         if contact not in musicbrainz_clients:
             musicbrainz_clients[contact] = MusicBrainz.create(contact=contact, clock=clock)
         return musicbrainz_clients[contact]
+
+    def subsonic_for(config: Config) -> Subsonic:
+        # The client keeps the capability probe's outcome, so it lives as long as its settings.
+        s = config.opensubsonic
+        key = (s.url, s.user, s.password, s.token)
+        if key not in subsonic_clients:
+            subsonic_clients[key] = Subsonic.create(
+                url=s.url, user=s.user, password=s.password, token=s.token
+            )
+        return subsonic_clients[key]
 
     def discogs_for(config: Config) -> Discogs | None:
         token = config.discogs.token
@@ -265,7 +311,9 @@ def create_app(config_path: Path) -> App:
             store.close()
         stores.clear()
 
-    return App(lambda: config_module.load(config_path), build_services, slskd_for, close)
+    return App(
+        lambda: config_module.load(config_path), build_services, slskd_for, subsonic_for, close
+    )
 
 
 # --- Output models ---------------------------------------------------------------
@@ -1212,6 +1260,11 @@ def _ok(model: BaseModel, summary: str) -> CallToolResult:
     )
 
 
+def _secrets(config: Config) -> list[str]:
+    subsonic = config.opensubsonic
+    return [config.slskd.api_key, config.discogs.token, subsonic.password, subsonic.token]
+
+
 def _scrub(result: CallToolResult, secrets: list[str]) -> CallToolResult:
     """Remove secrets from everything a tool returns: the one place this happens."""
     secrets = [x for x in secrets if x]
@@ -1275,13 +1328,21 @@ def _summarize_items(items: Sequence[PendingOut]) -> str:
 
 
 def build_server(app: App) -> MCPServer:
-    server = MCPServer("slskd-mcp", instructions=INSTRUCTIONS)
+    @contextlib.asynccontextmanager
+    async def lifespan(_: MCPServer) -> AsyncGenerator[None]:
+        # In the background: a slow or unreachable server mustn't hold up the handshake.
+        async with anyio.create_task_group() as tasks:
+            tasks.start_soon(app.probe_library_index)
+            yield
+            tasks.cancel_scope.cancel()
+
+    server = MCPServer("slskd-mcp", instructions=INSTRUCTIONS, lifespan=lifespan)
 
     async def guarded(run: Callable[[], Awaitable[CallToolResult]]) -> CallToolResult:
         secrets: list[str] = []
         try:
             config = app.refresh()
-            secrets = [config.slskd.api_key, config.discogs.token]
+            secrets = _secrets(config)
             result = await run()
         except SlskdMcpError as e:
             result = _error(e)
@@ -1399,14 +1460,18 @@ def build_server(app: App) -> MCPServer:
 
     @server.tool(annotations=ToolAnnotations(read_only_hint=True, open_world_hint=True))
     async def check_setup() -> Annotated[CallToolResult, CheckSetupResult]:
-        """Check the config and slskd (reachable, key role, Staging folder probe). Works even
-        when the config is broken."""
+        """Check the config, slskd (reachable, key role, Staging folder probe) and the
+        OpenSubsonic server (reachable, credentials, the Library index's capability probe).
+        Works even when the config is broken."""
         loaded = app.config()
-        checks = await health.check_setup(loaded, app.health_slskd)
+        checks = await health.check_setup(loaded, app.health_slskd, app.subsonic)
         outs = [CheckOut(name=c.name, status=c.status, reason=c.reason, fix=c.fix) for c in checks]
         failed = [c.name for c in checks if c.status == "fail"]
+        warned = [c.name for c in checks if c.status == "warn"]
         summary = f"failed: {', '.join(failed)}" if failed else "all checks passed"
-        secrets = [loaded.slskd.api_key, loaded.discogs.token] if isinstance(loaded, Config) else []
+        if warned:
+            summary += f"; warnings: {', '.join(warned)}"
+        secrets = _secrets(loaded) if isinstance(loaded, Config) else []
         result = _with_line(_ok(CheckSetupResult(checks=outs), summary), app.counts_line())
         return _scrub(result, secrets)
 

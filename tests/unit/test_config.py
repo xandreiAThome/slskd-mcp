@@ -16,6 +16,11 @@ api_key = 'from-file'
 [paths]
 slskd_downloads = '/music/unsorted'
 library = '/music/library'
+
+[opensubsonic]
+url = 'http://navidrome.lan:4533'
+user = 'listener'
+password = 'subsonic-pass'
 """
 
 
@@ -29,6 +34,8 @@ def write(tmp_path: Path, text: str) -> Path:
 def no_env(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv("SLSKD_API_KEY", raising=False)
     monkeypatch.delenv("SLSKD_MCP_CONFIG", raising=False)
+    monkeypatch.delenv("OPENSUBSONIC_PASSWORD", raising=False)
+    monkeypatch.delenv("OPENSUBSONIC_TOKEN", raising=False)
     monkeypatch.delenv("DISCOGS_TOKEN", raising=False)
 
 
@@ -127,9 +134,6 @@ def test_an_unknown_top_level_key_names_the_key(tmp_path: Path):
 
 def test_sections_later_slices_read_still_load(tmp_path: Path):
     later = """
-[opensubsonic]
-url = 'http://navidrome.lan:4533'
-
 [discogs]
 token = ''
 
@@ -142,6 +146,65 @@ asciify_paths = true
     config = load(write(tmp_path, MINIMAL + later))
 
     assert isinstance(config, Config)
+
+
+def test_the_opensubsonic_section_is_required(tmp_path: Path):
+    text = MINIMAL[: MINIMAL.index("[opensubsonic]")]
+
+    error = load(write(tmp_path, text))
+
+    assert isinstance(error, ConfigError)
+    assert error.key == "opensubsonic"
+
+
+def test_the_opensubsonic_password_may_come_from_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setenv("OPENSUBSONIC_PASSWORD", "from-env")
+
+    config = load(write(tmp_path, MINIMAL))
+
+    assert isinstance(config, Config)
+    assert config.opensubsonic.password == "from-env"
+    assert config.opensubsonic.user == "listener"
+
+
+def test_an_opensubsonic_token_from_env_stands_in_for_the_password(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setenv("OPENSUBSONIC_TOKEN", "api-key")
+    text = MINIMAL.replace("user = 'listener'\npassword = 'subsonic-pass'\n", "")
+
+    config = load(write(tmp_path, text))
+
+    assert isinstance(config, Config)
+    assert config.opensubsonic.token == "api-key"
+    assert config.opensubsonic.password == ""
+
+
+def test_opensubsonic_needs_a_password_or_a_token(tmp_path: Path):
+    error = load(write(tmp_path, MINIMAL.replace("password = 'subsonic-pass'\n", "")))
+
+    assert isinstance(error, ConfigError)
+    assert error.key == "opensubsonic.password"
+    assert "OPENSUBSONIC_PASSWORD" in error.problem
+    assert "OPENSUBSONIC_TOKEN" in error.problem
+
+
+def test_an_opensubsonic_password_needs_a_user(tmp_path: Path):
+    error = load(write(tmp_path, MINIMAL.replace("user = 'listener'\n", "")))
+
+    assert isinstance(error, ConfigError)
+    assert error.key == "opensubsonic.user"
+
+
+def test_the_opensubsonic_password_never_appears_in_an_error(tmp_path: Path):
+    text = MINIMAL.replace("url = 'http://navidrome.lan:4533'", "url = 5")
+
+    error = load(write(tmp_path, text))
+
+    assert isinstance(error, ConfigError)
+    assert "subsonic-pass" not in error.problem
 
 
 def test_an_unknown_quality_tier_is_an_error(tmp_path: Path):

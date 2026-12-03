@@ -7,6 +7,7 @@ from slskd_mcp.config._models import (
     DownloadConfig,
     LayoutCustomConfig,
     MusicBrainzConfig,
+    OpenSubsonicConfig,
     PathsConfig,
     SlskdConfig,
 )
@@ -17,6 +18,7 @@ __all__ = [
     "DownloadConfig",
     "LayoutCustomConfig",
     "MusicBrainzConfig",
+    "OpenSubsonicConfig",
     "PathsConfig",
     "SlskdConfig",
     "default_config_path",

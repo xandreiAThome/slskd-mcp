@@ -1,0 +1,23 @@
+{
+  "subsonic-response": {
+    "status": "ok",
+    "version": "1.16.1",
+    "type": "navidrome",
+    "serverVersion": "0.57.0 (4c2f1a3)",
+    "openSubsonic": true,
+    "searchResult3": {
+      "song": [
+        {
+          "id": "tr-paranoid",
+          "title": "Paranoid Android",
+          "album": "OK Computer",
+          "albumId": "al-okc",
+          "artist": "Radiohead",
+          "track": 2,
+          "musicBrainzId": "c3a9d3a4-9b1f-4d76-b2a0-4f4d4d7f2b11",
+          "path": "Radiohead/OK Computer/02 - Paranoid Android.flac"
+        }
+      ]
+    }
+  }
+}

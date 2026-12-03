@@ -1,0 +1,9 @@
+{
+  "subsonic-response": {
+    "status": "ok",
+    "version": "1.16.1",
+    "type": "navidrome",
+    "serverVersion": "0.57.0 (4c2f1a3)",
+    "openSubsonic": true
+  }
+}
