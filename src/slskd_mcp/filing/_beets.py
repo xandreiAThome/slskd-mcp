@@ -21,7 +21,13 @@ import beets.plugins
 from beets.autotag import AlbumInfo, Recommendation, TrackInfo
 from beets.autotag.match import AlbumMatch, TrackMatch
 from beets.dbcore.query import PathQuery
-from beets.importer import Action, ImportSession, ImportTask, SingletonImportTask
+from beets.importer import (
+    Action,
+    DuplicateAction,
+    ImportSession,
+    ImportTask,
+    SingletonImportTask,
+)
 from beets.library import Album, Item, Library
 from beets.library.models import DefaultTemplateFunctions
 from beets.metadata_plugins import MetadataSourcePlugin
@@ -36,7 +42,14 @@ from mediafile import (  # pyright: ignore[reportMissingTypeStubs]
 from slskd_mcp.domain import ArtistCredit, Layout, Release, TopLevelGenre, Track
 from slskd_mcp.errors import FilingFailed
 from slskd_mcp.filing._layout import DISC_PREFIX_FIELD, TOP_GENRE_FIELD, paths_config
-from slskd_mcp.filing._results import Filed, FiledFile, PathCollision, ToFile, WeakMatch
+from slskd_mcp.filing._results import (
+    AlreadyFiled,
+    Filed,
+    FiledFile,
+    PathCollision,
+    ToFile,
+    WeakMatch,
+)
 
 BEETS_VERSION: str = beets.__version__
 PLUGINS = ("fetchart", "embedart")
@@ -73,9 +86,12 @@ def generated_config(
             "quiet_fallback": "skip",
             "resume": False,
             "incremental": False,
-            # Another edition of the same album is kept beside it (`%aunique{}`); the
-            # duplicate check before filing decides what may be filed at all.
-            "duplicate_action": "keep",
+            # beets' own duplicate detection, keyed on the Release ID: the same Release (or
+            # the same Track of it) already in beets.db is skipped and reported, unless
+            # `allow_duplicate`; then `%aunique{}` keeps the copies apart. Another edition is
+            # another Release ID, so it is never a duplicate here.
+            "duplicate_action": "skip",
+            "duplicate_keys": {"album": ["mb_albumid"], "item": ["mb_albumid", "mb_trackid"]},
             "log": None,
         },
         "fetchart": {
@@ -99,7 +115,7 @@ def _merged(base: Mapping[str, Any], over: Mapping[str, Any]) -> dict[str, Any]:
     return merged
 
 
-def file_release(config: Mapping[str, Any], to_file: ToFile) -> Filed | WeakMatch:
+def file_release(config: Mapping[str, Any], to_file: ToFile) -> Filed | WeakMatch | AlreadyFiled:
     """Import the staged folder pinned to its Release. Blocking: run it in a worker thread.
 
     Any failure undoes the import (copied files and beets.db rows) before `FilingFailed`. Once
@@ -162,6 +178,8 @@ class _Run:
     files: list[FiledFile] = field(default_factory=lambda: list[FiledFile]())
     collisions: list[PathCollision] = field(default_factory=lambda: list[PathCollision]())
     weak_reason: str | None = None
+    already_filed: tuple[Path, ...] | None = None
+    """The folders of the copies beets.db already has, when it found the Release there."""
     copied: list[tuple[Path, Path]] = field(default_factory=lambda: list[tuple[Path, Path]]())
     """(Staging source, Library destination) of every file copied so far."""
     written: set[Path] = field(default_factory=lambda: set[Path]())
@@ -171,7 +189,11 @@ class _Run:
     task: ImportTask | None = None
     source: _ReleaseSource | None = None
 
-    def outcome(self, folder: Path, left_in_staging: tuple[Path, ...]) -> Filed | WeakMatch:
+    def outcome(
+        self, folder: Path, left_in_staging: tuple[Path, ...]
+    ) -> Filed | WeakMatch | AlreadyFiled:
+        if self.already_filed is not None:
+            return AlreadyFiled(folder, self.already_filed)
         if self.weak_reason is not None or not self.files:
             return WeakMatch(folder, self.weak_reason or "beets imported nothing from the folder")
         return Filed(tuple(self.files), tuple(self.collisions), left_in_staging)
@@ -307,6 +329,18 @@ class _Session(ImportSession):
         self._run.weak_reason = _weak_reason(candidates)
         return Action.SKIP
 
+    def get_duplicate_action(
+        self, task: ImportTask, found_duplicates: list[Album | Item]
+    ) -> DuplicateAction:
+        if self._run.to_file.allow_duplicate:
+            return DuplicateAction.KEEP
+        folders = [
+            _path(d.item_dir() if isinstance(d, Album) else os.path.dirname(d.path))
+            for d in found_duplicates
+        ]
+        self._run.already_filed = tuple(dict.fromkeys(folders))
+        return DuplicateAction.SKIP
+
     def choose_item(self, task: SingletonImportTask) -> TrackMatch | Action:
         candidates: Sequence[TrackMatch] = task.candidates  # type: ignore[assignment]
         if task.rec == Recommendation.strong and candidates:
@@ -437,6 +471,10 @@ def _album_info(release: Release) -> AlbumInfo:
         TrackInfo(
             title=t.title,
             track_id=t.recording_id or None,
+            # Under their library names too, for beets' duplicate check of a single Track,
+            # which builds an Item from the match's raw fields (see `mb_albumid` below).
+            mb_trackid=t.recording_id or None,
+            mb_albumid=release.id,
             length=t.length_ms / 1000 if t.length_ms else None,
             index=i + 1,
             medium=t.medium,
@@ -455,6 +493,9 @@ def _album_info(release: Release) -> AlbumInfo:
         tracks,
         album=release.title,
         album_id=release.id,
+        # Under its library name too: beets' duplicate check builds an Album from the match's
+        # raw fields, where `album_id` alone would leave `mb_albumid` (the duplicate key) empty.
+        mb_albumid=release.id,
         releasegroup_id=release.release_group_id or None,
         country=release.country,
         mediums=release.medium_count,

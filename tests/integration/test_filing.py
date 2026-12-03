@@ -20,7 +20,7 @@ from beets.util import FilesystemError
 from slskd_mcp.config import load
 from slskd_mcp.domain import ArtistCredit, CreditedArtist, Layout, Release, TopLevelGenre, Track
 from slskd_mcp.errors import ConfigError, FilingFailed
-from slskd_mcp.filing import Filed, Filer, ToFile, WeakMatch, target_folder
+from slskd_mcp.filing import AlreadyFiled, Filed, Filer, ToFile, WeakMatch, target_folder
 from tests.fakes.audio import TRACK_LENGTH_MS, stage_release
 
 pytestmark = pytest.mark.anyio
@@ -73,7 +73,7 @@ class Folders:
         )
 
 
-async def file(filer: Filer, release: Release, folder: Path) -> Filed | WeakMatch:
+async def file(filer: Filer, release: Release, folder: Path) -> Filed | WeakMatch | AlreadyFiled:
     return await filer.file(
         ToFile(release=release, folder=folder, top_genre=ROCK, genres=("art rock",))
     )
@@ -157,6 +157,73 @@ async def test_an_unknown_original_year_is_dropped_cleanly(tmp_path: Path):
     await file(f.filer(), release, f.staged)
 
     assert f.library_files()[0] == "Rock/Radiohead/OK Computer/01 Airbag.flac"
+
+
+# --- beets' duplicate detection (verify.md #3) ---------------------------------------
+
+
+async def test_a_release_beets_already_filed_is_held_in_staging_as_already_filed(
+    tmp_path: Path,
+):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    stage_release(f.staged, release)
+    await file(f.filer(), release, f.staged)
+    first = f.library_files()
+    again = stage_release(f.staged, release)
+
+    # Retitled in the tags, so only the Release ID (pinned by search_id) says it's the same.
+    outcome = await file(f.filer(), replace(release, title="OK Computer (Remaster)"), f.staged)
+
+    assert isinstance(outcome, AlreadyFiled)
+    assert outcome.folder == f.staged
+    assert outcome.existing == (f.library / RELEASE_FOLDER,)
+    assert all(p.exists() for p in again), "the files stay in Staging"
+    assert f.library_files() == first
+
+
+async def test_another_release_with_the_same_name_is_not_already_filed(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    stage_release(f.staged, release)
+    await file(f.filer(), release, f.staged)
+    other = replace(release, id="1834eae1-741b-3c03-9ca5-0df3decb43ea", country="JP")
+    stage_release(f.staged, other)
+
+    outcome = await file(f.filer(), other, f.staged)
+
+    assert isinstance(outcome, Filed)
+
+
+async def test_allow_duplicate_files_a_second_copy_beside_the_first(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    stage_release(f.staged, release)
+    await file(f.filer(), release, f.staged)
+    stage_release(f.staged, release)
+
+    outcome = await f.filer().file(
+        ToFile(release=release, folder=f.staged, top_genre=ROCK, allow_duplicate=True)
+    )
+
+    assert isinstance(outcome, Filed)
+    assert len(f.library_files()) == 2 * len(TITLES)
+    assert not list(f.staged.glob("*.flac"))
+
+
+async def test_a_single_track_beets_already_filed_is_already_filed(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    track = release.tracks[1]
+    to_file = ToFile(release=release, folder=f.staged, top_genre=ROCK, track=track)
+    stage_release(f.staged, release, skip=[0, 2])
+    await f.filer().file(to_file)
+    stage_release(f.staged, release, skip=[0, 2])
+
+    outcome = await f.filer().file(to_file)
+
+    assert isinstance(outcome, AlreadyFiled)
+    assert outcome.existing == (f.library / RELEASE_FOLDER,)
 
 
 async def test_a_multi_disc_release_numbers_tracks_per_disc_with_a_disc_prefix(tmp_path: Path):

@@ -22,6 +22,9 @@ class ToFile:
     track: Track | None = None
     """Set for a single Track: the folder holds only its file, filed into the Release's
     folder like the rest of the Release would be."""
+    allow_duplicate: bool = False
+    """File it even when beets.db already has the Release; `%aunique{}` keeps the copies
+    apart."""
 
 
 @dataclass(frozen=True)
@@ -57,6 +60,16 @@ class Filed:
     @property
     def paths(self) -> tuple[Path, ...]:
         return tuple(f.path for f in self.files)
+
+
+@dataclass(frozen=True)
+class AlreadyFiled:
+    """beets.db already has this Release (or Track of it), so beets skipped the import: the
+    files stay in Staging."""
+
+    folder: Path
+    existing: tuple[Path, ...]
+    """The folders of the copies already filed."""
 
 
 @dataclass(frozen=True)
