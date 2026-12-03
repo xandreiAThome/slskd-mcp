@@ -475,6 +475,30 @@ async def test_a_release_found_on_discogs_shows_the_link_with_attribution(tmp_pa
     assert flag["discogs_url"] == "https://www.discogs.com/release/4950798"
 
 
+async def test_list_pending_exposes_discogs_url_on_unavailables(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    assert isinstance(fakes.config, Config)
+    fakes.config = fakes.config.model_copy(
+        update={"discogs": DiscogsConfig(token="discogs-sekrit")}
+    )
+    hit = DiscogsHit("1859740", "Radiohead - OK Computer")
+    fakes.discogs.add("Radiohead", "OK Kompooter", hit)
+    from slskd_mcp.domain import UrlLinks
+
+    fakes.mb.links[hit.url] = UrlLinks(release_ids=(US,))
+
+    async with Client(build_server(fakes.app())) as client:
+        await call(
+            client,
+            "request_release",
+            {"items": [{"artist": "Radiohead", "release": "OK Kompooter"}]},
+        )
+        listed = await call(client, "list_pending", {})
+
+    [unavailable] = listed["unavailables"]
+    assert unavailable["discogs_url"] == hit.url
+
+
 async def test_set_elsewhere_url_saves_a_web_link_on_the_flag(tmp_path: Path):
     fakes = Fakes(tmp_path)
     url = "https://nobody.bandcamp.com/album/nothing"

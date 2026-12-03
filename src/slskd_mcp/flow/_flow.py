@@ -209,6 +209,7 @@ class _Search:
     tried: _Tried = _Tried()
     allow_duplicate: bool = False
     """Skip the duplicate checks, at request and at filing."""
+    discogs_url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -345,7 +346,13 @@ class Flow:
                 # MusicBrainz links the Discogs release after all.
                 summary = elsewhere.in_musicbrainz
                 return await self._with_release_group(
-                    s, summary, wanted, auto, suggestion, allow_duplicate
+                    s,
+                    summary,
+                    wanted,
+                    auto,
+                    suggestion,
+                    allow_duplicate,
+                    discogs_url=elsewhere.hit.url if elsewhere.hit else None,
                 )
             hit = elsewhere.hit
             reason = (
@@ -418,6 +425,7 @@ class Flow:
         auto: bool,
         suggestion: _Suggestion,
         allow_duplicate: bool = False,
+        discogs_url: str | None = None,
     ) -> ItemResult:
         found = await soulseek_target(s.musicbrainz, summary, wanted)
         if found is None:
@@ -433,6 +441,7 @@ class Flow:
             auto,
             exact_edition=False,
             allow_duplicate=allow_duplicate,
+            discogs_url=discogs_url,
         )
         return await self._with_release(s, search, suggestion)
 
@@ -590,6 +599,7 @@ class Flow:
                 last_tried=now,
                 attempts=max(tried.failed, 1),
                 track=track,
+                discogs_url=search.discogs_url,
             )
         )
         if tried.replaces is not None:
