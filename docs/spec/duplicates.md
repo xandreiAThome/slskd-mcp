@@ -5,7 +5,7 @@ From [Detecting duplicates in the Library and staging](https://github.com/xandre
 ## The Library index
 
 - **An OpenSubsonic server is required** (`[opensubsonic]`) and is the Library index. slskd-mcp keeps no index of the Library: no beets-DB adoption, no scan, no `startScan`.
-- **Staging and Downloads** are checked against slskd-mcp's own Download records and Flags in `state.db`. These also cover the lag before the server indexes something just filed.
+- **Staging, Ready folder and Downloads** are checked against slskd-mcp's own Download records and Flags in `state.db` plus Releases currently sitting in the Ready folder. These also cover the lag before the OpenSubsonic server indexes something the user moved into the Library.
 - Facts relied on: `AlbumID3.musicBrainzId` is the Release ID; `Child.musicBrainzId` is the **recording** ID on every researched server. There is no Release group ID field.
 - **`path` is never relied on.** A duplicate is identified by artist, album, edition and the server's album ID, with `path` only when the server returns one.
 
@@ -50,13 +50,13 @@ Kinds, strongest first:
 ## When it runs
 
 1. **After MusicBrainz resolves, before the Soulseek search:** the main check, once the genre is decided (also when an Unavailable is retried). The duplicate choice has one choice, `download_anyway`, which goes on to the Soulseek search; not choosing leaves the item. A fallback after a failed Download is not checked again.
-2. **At filing:** a repeat of the OpenSubsonic check (the Release itself only: `same-release`), then beets' duplicate detection, keyed on the Release ID (`duplicate_keys`: `mb_albumid` for a Release, `mb_albumid mb_trackid` for a single Track; it only knows what slskd-mcp filed). A `same-release` hit holds the files in Staging and ends the Download in the **`duplicate`** state, which is neither a Flag nor an Unavailable. The Download record keeps the existing copies, so `check_downloads` reports the same copy every time, after a restart too, without checking again. The user picks, with `manage_download`:
+2. **Before moving to the Ready folder:** a repeat of the OpenSubsonic check (the Release itself only: `same-release`) plus a Ready-folder check. A `same-release` hit holds the files in Staging and ends the Download in the **`duplicate`** state, which is neither a Flag nor an Unavailable. The Download record keeps the existing copies, so `check_downloads` reports the same copy every time, after a restart too, without checking again. The user picks, with `manage_download`:
    - `discard`: delete the staging folder and the record;
-   - `file_anyway`: file with `allow_duplicate`; `%aunique{}` keeps the copies apart. It returns the Download as `check_downloads` would report it.
+   - `file_anyway`: tag and move into the Ready folder with `allow_duplicate`. It returns the Download as `check_downloads` would report it.
 
-   A `duplicate` Download is never filed or deleted without the user's say-so (`cancel` deletes it too, being explicit). It can't be switched. A Download requested with `allow_duplicate` skips both checks at filing. If the OpenSubsonic server can't be reached at filing, the filing counts as failed (`filing_failed`), like any other filing failure.
+   A `duplicate` Download is never moved or deleted without the user's say-so (`cancel` deletes it too, being explicit). It can't be switched. A Download requested with `allow_duplicate` skips the repeat check. If the OpenSubsonic server can't be reached at tagging time, it counts as failed (`filing_failed`).
 3. **Retrying a staged Flag** (`weak-match`, `filing-failed`, a staged `missing-release`): when beets finds the Release already filed, the Flag stays, with the existing copy in its reason; the user dismisses it or retries it pinned to another Release.
 
 ## Folder rule
 
-`paths.library` and `paths.slskd_downloads` must not overlap ([`config.md`](config.md)), so Staging is never indexed by the music server.
+`paths.ready` and the Staging folder (`slskd_downloads/staging_subdir`) must not overlap ([`config.md`](config.md)), and neither should be inside the OpenSubsonic server's music folder.

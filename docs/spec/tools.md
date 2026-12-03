@@ -2,7 +2,7 @@
 
 From [MCP tool surface](https://github.com/xandreiAThome/slskd-mcp/issues/12).
 
-Workflow-step tools: the server enforces the order of steps (MusicBrainz → genre → duplicate check → search → rank) and hands control back only at decision points. Tagging and filing are never tools of their own; they happen inside `check_downloads`. **8 tools.**
+Workflow-step tools: the server enforces the order of steps (MusicBrainz → genre → duplicate check → search → rank) and hands control back only at decision points. Tagging and moving into the Ready folder are never tools of their own; they happen inside `check_downloads`. **7 tools.**
 
 ## Request flow
 
@@ -35,7 +35,6 @@ Continues the flow wherever it stopped; may return another `needs_choice`. Besid
 | Candidate | The top-N shortlist with quality detail |
 | Near-miss | Nothing qualified; accept the best near-miss once |
 | Missing-release override | Download a Release missing from MusicBrainz, unchecked. If nobody shares a folder for it, choosing the `override_choice_id` returns `unavailable` with the missing-release `flag_id` and no `unavailable_id`: nothing new is saved, and retrying that Flag offers the override again |
-| Genre | Unclear Top-level genre; `remember` (default true) saves a learned mapping |
 | Fallback shortlist | After a failed or switched Download ([`downloads.md`](downloads.md)) |
 
 ### Choice protocol
@@ -90,13 +89,7 @@ Entries plus counts per kind. Kinds: `missing-release`, `weak-match`, `filing-fa
 
 The health check ([`health-check.md`](health-check.md)). Works with a broken config.
 
-### `preview_layout(preset? | custom?, apply?)`
-
-- Reads the top two folder levels of the existing Library (and, for a genre-first Library, a third: the Release folder names) and suggests the closest preset, or a `custom` template derived from the tree, each with example paths.
-- Returns the **beets `paths:` config** the Layout compiles to, so an external beets run produces the same tree.
-- With `apply: true`, validates the choice and writes `layout` to config via `tomlkit`, keeping comments; the config hot-reloads. The model applies a change only after the user agrees in chat.
-
-No reload tool and no genre-mapping tool.
+No reload tool, no layout tool, and no genre-mapping tool.
 
 ## Rules for every tool
 

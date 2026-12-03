@@ -29,7 +29,5 @@ How new versions of slskd-mcp are published, and how a user's config and data fo
 |---|---|---|
 | Config | A renamed or removed key is an error naming its replacement | Keys the older version doesn't know are errors, as usual |
 | `state.db` | Migrated automatically, after a backup | Server refuses to start; restore the backup |
-| Learned genre mappings | Read as before; format changes bump `version` | A newer `version` is an error; the file is left alone |
-| `beets.db` | beets migrates it when the pin moves, after a backup | Restore the backup |
 
 The server never rewrites the config file to migrate it.
