@@ -1,0 +1,28 @@
+{
+  "subsonic-response": {
+    "status": "ok",
+    "version": "1.16.1",
+    "type": "navidrome",
+    "serverVersion": "0.57.0 (4c2f1a3)",
+    "openSubsonic": true,
+    "albumList2": {
+      "album": [
+        {
+          "id": "al-okc",
+          "name": "OK Computer",
+          "artist": "Radiohead",
+          "songCount": 3,
+          "year": 1997,
+          "musicBrainzId": ""
+        },
+        {
+          "id": "al-kida",
+          "name": "Kid A",
+          "artist": "Radiohead",
+          "songCount": 10,
+          "year": 2000
+        }
+      ]
+    }
+  }
+}

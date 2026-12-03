@@ -6,7 +6,14 @@ from pathlib import Path
 import anyio
 import pytest
 
-from slskd_mcp.config import Config, DownloadConfig, PathsConfig, SlskdConfig
+from slskd_mcp.config import (
+    Config,
+    DiscogsConfig,
+    DownloadConfig,
+    OpenSubsonicConfig,
+    PathsConfig,
+    SlskdConfig,
+)
 from slskd_mcp.domain import QualityTier, Release, SharedFile, Track, TransferPhase
 from slskd_mcp.errors import NotFound
 from slskd_mcp.flow import (
@@ -22,6 +29,7 @@ from slskd_mcp.flow import (
 )
 from slskd_mcp.state import LearnedGenres, Store
 from tests.fakes.clock import FakeClock
+from tests.fakes.discogs import FakeDiscogs
 from tests.fakes.filer import FakeFiler
 from tests.fakes.musicbrainz import FakeMusicBrainz
 from tests.fakes.releases import GENRES, JP, TRACKS, US, ok_computer
@@ -39,6 +47,7 @@ class World:
     downloads: Path
     filer: FakeFiler
     services: Services
+    discogs: FakeDiscogs
 
     @property
     def staging(self) -> Path:
@@ -61,6 +70,7 @@ def world(
     max_fallbacks: int = 3,
     quality: tuple[QualityTier, ...] = (QualityTier.FLAC, QualityTier.MP3_320),
     genres: dict[str, list[str]] | None = None,
+    discogs_token: str = "",
 ) -> World:
     clock = FakeClock()
     downloads = tmp_path / "downloads"
@@ -72,6 +82,7 @@ def world(
     config = Config(
         auto_download=auto_download,
         slskd=SlskdConfig(url="http://slskd", api_key="k"),
+        opensubsonic=OpenSubsonicConfig(url="http://navidrome", user="u", password="p"),
         data_dir=str(tmp_path / "data"),
         paths=PathsConfig(slskd_downloads=str(downloads), library=str(filer.library)),
         download=DownloadConfig(
@@ -81,7 +92,9 @@ def world(
             max_fallbacks=max_fallbacks,
         ),
         genres=genres,
+        discogs=DiscogsConfig(token=discogs_token),
     )
+    discogs = FakeDiscogs()
     services = Services(
         config=config,
         slskd=slskd,
@@ -90,8 +103,9 @@ def world(
         clock=clock,
         store=Store.open(config.state_db),
         learned_genres=LearnedGenres.in_folder(config.data_folder),
+        discogs=discogs,
     )
-    return World(Flow(lambda: services), slskd, mb, clock, downloads, filer, services)
+    return World(Flow(lambda: services), slskd, mb, clock, downloads, filer, services, discogs)
 
 
 def share_flac(

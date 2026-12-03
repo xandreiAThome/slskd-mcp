@@ -12,6 +12,7 @@ from slskd_mcp.config import Config
 from slskd_mcp.domain import (
     ArtistSummary,
     Clock,
+    DiscogsHit,
     Genre,
     QueuedBatch,
     RecordingSummary,
@@ -21,6 +22,7 @@ from slskd_mcp.domain import (
     SearchTerms,
     SharedFile,
     TransferStatus,
+    UrlLinks,
     UserResponse,
 )
 from slskd_mcp.filing import Filed, ToFile, WeakMatch
@@ -49,6 +51,11 @@ class MusicBrainzPort(Protocol):
     async def search_artists(self, name: str) -> list[ArtistSummary]: ...
     async def artist_release_groups(self, artist_id: str) -> list[ReleaseGroupSummary]: ...
     async def artist_genres(self, artist_id: str) -> tuple[Genre, ...]: ...
+    async def url_lookup(self, url: str) -> UrlLinks: ...
+
+
+class DiscogsPort(Protocol):
+    async def find(self, terms: SearchTerms) -> DiscogsHit | None: ...
 
 
 class FilerPort(Protocol):
@@ -65,3 +72,6 @@ class Services:
     clock: Clock
     store: Store
     learned_genres: LearnedGenres
+    discogs: DiscogsPort | None = None
+    """Used only while `config.discogs.token` is set: without a token, Discogs is never
+    called."""

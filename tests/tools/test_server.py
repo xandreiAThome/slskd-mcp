@@ -8,19 +8,21 @@ import pytest
 from mcp import Client
 
 from slskd_mcp.__main__ import main
-from slskd_mcp.config import Config, PathsConfig, SlskdConfig
-from slskd_mcp.domain import Genre, TransferPhase
+from slskd_mcp.config import Config, DiscogsConfig, OpenSubsonicConfig, PathsConfig, SlskdConfig
+from slskd_mcp.domain import DiscogsHit, Genre, TransferPhase
 from slskd_mcp.errors import ConfigError, ServiceUnavailable
 from slskd_mcp.flow import Services
 from slskd_mcp.server import App, build_server, create_app
 from slskd_mcp.state import LearnedGenres, Store
 from tests.fakes.clock import FakeClock
+from tests.fakes.discogs import FakeDiscogs
 from tests.fakes.filer import FakeFiler
 from tests.fakes.migrations import add_revision, copy_of_migrations
 from tests.fakes.musicbrainz import FakeMusicBrainz
 from tests.fakes.releases import JP as KID_A
 from tests.fakes.releases import TRACKS, US, ok_computer
 from tests.fakes.slskd import FakeSlskd, folder_of
+from tests.fakes.subsonic import FakeSubsonic, ok_computer_in_library
 
 pytestmark = pytest.mark.anyio
 
@@ -31,12 +33,18 @@ class Fakes:
         self.downloads = tmp_path / "downloads"
         self.downloads.mkdir()
         self.slskd = FakeSlskd(self.downloads, self.clock)
+        self.subsonic = FakeSubsonic()
+        self.subsonic.add(ok_computer_in_library(US))
         self.mb = FakeMusicBrainz()
         self.mb.add(ok_computer())
         self.filer = FakeFiler(tmp_path / "library")
+        self.discogs = FakeDiscogs()
         self.config: Config | ConfigError = Config(
             data_dir=str(tmp_path / "data"),
             slskd=SlskdConfig(url="http://slskd", api_key="sekrit-key"),
+            opensubsonic=OpenSubsonicConfig(
+                url="http://navidrome", user="u", password="sekrit-pass"
+            ),
             paths=PathsConfig(slskd_downloads=str(self.downloads), library=str(self.filer.library)),
         )
 
@@ -51,8 +59,10 @@ class Fakes:
                 self.clock,
                 Store.open(c.state_db),
                 LearnedGenres.in_folder(c.data_folder),
+                self.discogs,
             ),
             health_slskd=lambda c: self.slskd,
+            subsonic=lambda c: self.subsonic,
         )
 
 
@@ -429,6 +439,54 @@ async def test_a_release_missing_from_musicbrainz_is_flagged(tmp_path: Path):
     assert "web" in item["hint"]
 
 
+async def test_a_release_found_on_discogs_shows_the_link_with_attribution(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    assert isinstance(fakes.config, Config)
+    fakes.config = fakes.config.model_copy(
+        update={"discogs": DiscogsConfig(token="discogs-sekrit")}
+    )
+    fakes.discogs.add(
+        "Nobody",
+        "Nothing",
+        DiscogsHit("4950798", "Nobody - Nothing", year="2014", formats=("Vinyl",)),
+    )
+
+    async with Client(build_server(fakes.app())) as client:
+        requested = await call(
+            client, "request_release", {"items": [{"artist": "Nobody", "release": "Nothing"}]}
+        )
+        [item] = requested["results"]
+        listed = await call(client, "list_pending", {})
+
+    assert item["discogs"]["url"] == "https://www.discogs.com/release/4950798"
+    assert item["discogs"]["attribution"] == "Data provided by Discogs"
+    assert item["discogs"]["year"] == "2014"
+    [flag] = listed["flags"]
+    assert flag["discogs_url"] == "https://www.discogs.com/release/4950798"
+
+
+async def test_set_elsewhere_url_saves_a_web_link_on_the_flag(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    url = "https://nobody.bandcamp.com/album/nothing"
+
+    async with Client(build_server(fakes.app())) as client:
+        requested = await call(
+            client, "request_release", {"items": [{"artist": "Nobody", "release": "Nothing"}]}
+        )
+        [item] = requested["results"]
+        managed = await call(
+            client,
+            "manage_pending",
+            {"action": "set_elsewhere_url", "ids": [item["flag_id"]], "url": url},
+        )
+        listed = await call(client, "list_pending", {})
+
+    [row] = managed["results"]
+    assert row["result"] == {"status": "elsewhere_url_set", "flag_id": item["flag_id"], "url": url}
+    [flag] = listed["flags"]
+    assert flag["elsewhere_url"] == url
+
+
 async def test_an_expired_choice_says_to_rerun_the_request(tmp_path: Path):
     fakes = Fakes(tmp_path)
 
@@ -466,6 +524,7 @@ async def test_a_data_folder_that_cannot_be_written_is_the_shared_error_shape(tm
     config.write_text(
         f"data_dir = '{tmp_path / 'data'}'\n"
         "[slskd]\nurl = 'http://slskd'\napi_key = 'k'\n"
+        "[opensubsonic]\nurl = 'http://navidrome'\nuser = 'u'\npassword = 'p'\n"
         f"[paths]\nslskd_downloads = '{tmp_path / 'downloads'}'\n"
         f"library = '{tmp_path / 'library'}'\n"
     )
@@ -499,6 +558,61 @@ async def test_check_setup_reports_slskd(tmp_path: Path):
 
     assert {c["name"]: c["status"] for c in setup["checks"]}["slskd.probe_file"] == "ok"
     assert "sekrit-key" not in str(setup)
+
+
+async def test_check_setup_reports_the_probe_and_warns_on_name_only(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    fakes.subsonic = FakeSubsonic()
+    fakes.subsonic.add(ok_computer_in_library(None))
+
+    async with Client(build_server(fakes.app())) as client:
+        result = await client.call_tool("check_setup", {})
+
+    assert isinstance(result.structured_content, dict)
+    statuses = {c["name"]: c["status"] for c in result.structured_content["checks"]}
+    assert statuses["opensubsonic.library_index"] == "warn"
+    assert "fail" not in statuses.values()
+    assert text_of(result).startswith("all checks passed; warnings: opensubsonic.library_index")
+
+
+async def test_check_setup_never_echoes_the_opensubsonic_password(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    fakes.subsonic.error = ServiceUnavailable("opensubsonic", "refused p=sekrit-pass")
+
+    async with Client(build_server(fakes.app())) as client:
+        result = await client.call_tool("check_setup", {})
+
+    assert "sekrit-pass" not in str(result)
+
+
+async def test_the_library_index_is_probed_when_the_server_starts(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+
+    async with Client(build_server(fakes.app())) as client:
+        await client.list_tools()
+
+    assert fakes.subsonic.probes == 1
+
+
+async def test_a_failed_probe_at_start_does_not_stop_the_server(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    fakes.subsonic.error = ServiceUnavailable("opensubsonic", "can't reach it")
+
+    async with Client(build_server(fakes.app())) as client:
+        setup = await call(client, "check_setup")
+
+    statuses = {c["name"]: c["status"] for c in setup["checks"]}
+    assert statuses["opensubsonic.reachable"] == "fail"
+
+
+async def test_a_broken_config_skips_the_probe_at_start(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    fakes.config = ConfigError("unknown key", file="/c/config.toml", key="download.qualty")
+
+    async with Client(build_server(fakes.app())) as client:
+        await client.list_tools()
+
+    assert fakes.subsonic.probes == 0
 
 
 async def test_tools_publish_output_schemas_and_annotations(tmp_path: Path):
@@ -565,6 +679,7 @@ def write_config(tmp_path: Path) -> Path:
     config.write_text(
         f"data_dir = '{tmp_path / 'data'}'\n"
         "[slskd]\nurl = 'http://slskd'\napi_key = 'k'\n"
+        "[opensubsonic]\nurl = 'http://navidrome'\nuser = 'u'\npassword = 'p'\n"
         f"[paths]\nslskd_downloads = '{tmp_path / 'downloads'}'\n"
         f"library = '{tmp_path / 'library'}'\n"
     )

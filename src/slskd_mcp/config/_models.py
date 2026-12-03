@@ -25,6 +25,17 @@ class SlskdConfig(_Section):
     api_key: str = Field(default="", repr=False)
 
 
+class OpenSubsonicConfig(_Section):
+    """The OpenSubsonic server that is the Library index. Read-only."""
+
+    url: str
+    user: str = ""
+    password: str = Field(default="", repr=False)
+    """Sent as a salted token, or hex-encoded when the server refuses tokens."""
+    token: str = Field(default="", repr=False)
+    """An OpenSubsonic API key (`apiKeyAuthentication`), sent instead of user and password."""
+
+
 class PathsConfig(_Section):
     slskd_downloads: str
     """slskd's downloads directory, as seen from the MCP host."""
@@ -35,6 +46,11 @@ class PathsConfig(_Section):
 class MusicBrainzConfig(_Section):
     contact: str = ""
     thin_genre_votes: int = 2
+
+
+class DiscogsConfig(_Section):
+    token: str = Field(default="", repr=False)
+    """A personal access token; without one, Discogs is never called."""
 
 
 _DURATION = re.compile(r"^\s*(\d+)\s*([smhd])\s*$")
@@ -92,11 +108,9 @@ class Config(BaseModel):
     slskd: SlskdConfig
     paths: PathsConfig
     musicbrainz: MusicBrainzConfig = MusicBrainzConfig()
+    opensubsonic: OpenSubsonicConfig
     download: DownloadConfig = DownloadConfig()
-    # Sections this slice doesn't read yet. Declared so a full config file loads; their keys
-    # are typed when the slice that reads them lands (full validation: #26).
-    opensubsonic: dict[str, object] | None = None
-    discogs: dict[str, object] | None = None
+    discogs: DiscogsConfig = DiscogsConfig()
     layout_custom: LayoutCustomConfig | None = None
     genres: dict[str, list[str]] | None = None
     """Top-level genre → the MusicBrainz genres under it. Replaces the shipped table."""

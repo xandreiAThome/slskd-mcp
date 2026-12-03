@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from slskd_mcp.clients.musicbrainz import SEARCH_LIMIT, MusicBrainz
-from slskd_mcp.domain import Genre, SearchMode, SearchTerms
+from slskd_mcp.domain import Genre, SearchMode, SearchTerms, UrlLinks
 from slskd_mcp.errors import ServiceUnavailable
 from tests.fakes.clock import FakeClock
 from tests.fixtures.load import fixture
@@ -672,3 +672,38 @@ async def test_an_unknown_artist_has_no_genres():
     server = Server(clock, {f"/ws/2/artist/{RADIOHEAD}": [(404, {"error": "Not Found"})]})
 
     assert await client(server, clock).artist_genres(RADIOHEAD) == ()
+
+
+async def test_a_url_lookup_lists_the_releases_linked_to_a_discogs_release():
+    clock = FakeClock()
+    server = Server(
+        clock, {"/ws/2/url": [(200, fixture("musicbrainz", "url-discogs-release-ok-computer"))]}
+    )
+
+    links = await client(server, clock).url_lookup("https://www.discogs.com/release/1859740")
+
+    assert links.release_ids == (US,)
+    assert links.release_group_ids == ()
+    [(_, request)] = server.requests
+    assert request.url.params["resource"] == "https://www.discogs.com/release/1859740"
+    assert set(request.url.params["inc"].split(" ")) == {"release-rels", "release-group-rels"}
+
+
+async def test_a_url_lookup_lists_the_release_groups_linked_to_a_discogs_master():
+    clock = FakeClock()
+    server = Server(
+        clock, {"/ws/2/url": [(200, fixture("musicbrainz", "url-discogs-master-ok-computer"))]}
+    )
+
+    links = await client(server, clock).url_lookup("https://www.discogs.com/master/21491")
+
+    assert links.release_group_ids == (RG,)
+
+
+async def test_a_url_musicbrainz_does_not_know_links_nothing():
+    clock = FakeClock()
+    server = Server(clock, {"/ws/2/url": [(404, fixture("musicbrainz", "release-not-found"))]})
+
+    links = await client(server, clock).url_lookup("https://www.discogs.com/release/4950798")
+
+    assert links == UrlLinks()

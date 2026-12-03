@@ -66,6 +66,7 @@ Electronic = ['techno', 'house', 'ambient', 'idm']
 - Durations are strings like `'30m'` and `'6h'`.
 - If `[genres]` is present it **replaces** the shipped default table; it does not merge.
 - The OpenSubsonic secret's env var name follows the same pattern as the others (`OPENSUBSONIC_PASSWORD` / `OPENSUBSONIC_TOKEN`).
+- `[opensubsonic]` needs a `password` (with its `user`) or a `token`. The password is sent as a salted token, or hex-encoded when the server refuses tokens (Subsonic error 41). `token` is an OpenSubsonic API key (the `apiKeyAuthentication` extension), sent without `user`; a Subsonic `t` token can't be stored, because it changes with each salt.
 
 ## Secrets
 

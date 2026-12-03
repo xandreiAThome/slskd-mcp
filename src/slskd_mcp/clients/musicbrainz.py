@@ -23,6 +23,7 @@ from slskd_mcp.domain import (
     SearchMode,
     SearchTerms,
     Track,
+    UrlLinks,
 )
 from slskd_mcp.errors import ServiceUnavailable
 
@@ -210,6 +211,17 @@ class MusicBrainz:
             return ()
         _raise_for_status(response)
         return _WireArtistGenres.model_validate(response.json()).to_domain()
+
+    async def url_lookup(self, url: str) -> UrlLinks:
+        """The Releases and Release groups MusicBrainz links to `url` (a Discogs release or
+        master); none when no MusicBrainz entity has it."""
+        response = await self._get(
+            "/url", {"resource": url, "inc": "release-rels release-group-rels"}
+        )
+        if response.status_code in (400, 404):
+            return UrlLinks()
+        _raise_for_status(response)
+        return _WireUrl.model_validate(response.json()).to_domain()
 
     async def _search[P: _WireSearchPage, T](
         self,
@@ -422,6 +434,29 @@ class _WithGenres(_Wire):
 class _WireArtistGenres(_WithGenres):
     def to_domain(self) -> tuple[Genre, ...]:
         return _genres(self.genres)
+
+
+class _WireLinked(_Wire):
+    id: str
+
+
+class _WireUrlRelation(_Wire):
+    release: _WireLinked | None = None
+    release_group: _WireLinked | None = Field(default=None, alias="release_group")
+
+
+class _WireUrl(_Wire):
+    relations: list[_WireUrlRelation] = Field(
+        default_factory=lambda: cast(list[_WireUrlRelation], [])
+    )
+
+    def to_domain(self) -> UrlLinks:
+        return UrlLinks(
+            release_ids=tuple(dict.fromkeys(r.release.id for r in self.relations if r.release)),
+            release_group_ids=tuple(
+                dict.fromkeys(r.release_group.id for r in self.relations if r.release_group)
+            ),
+        )
 
 
 class _WireReleaseGroup(_WithGenres):

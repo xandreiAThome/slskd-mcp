@@ -1,4 +1,5 @@
-"""`check_setup`: checks that work even with a broken config. The data folder and slskd, for now.
+"""`check_setup`: checks that work even with a broken config: the data folder, slskd and the
+OpenSubsonic server.
 
 They change nothing but the data folder, created if missing, and probe files they delete."""
 
@@ -10,7 +11,9 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from slskd_mcp.clients.slskd import Access
+from slskd_mcp.clients.subsonic import ServerInfo
 from slskd_mcp.config import Config
+from slskd_mcp.domain import IndexCapabilities, IndexMode
 from slskd_mcp.errors import (
     AuthRejected,
     ConfigError,
@@ -37,8 +40,15 @@ class SlskdHealthPort(Protocol):
     async def probe_file_visible(self, subdirectory: str, filename: str) -> bool: ...
 
 
+class SubsonicHealthPort(Protocol):
+    async def server_info(self) -> ServerInfo: ...
+    async def probe(self) -> IndexCapabilities: ...
+
+
 async def check_setup(
-    config: Config | ConfigError, slskd: Callable[[Config], SlskdHealthPort]
+    config: Config | ConfigError,
+    slskd: Callable[[Config], SlskdHealthPort],
+    subsonic: Callable[[Config], SubsonicHealthPort],
 ) -> list[Check]:
     if isinstance(config, ConfigError):
         where = " ".join(p for p in (config.file, config.key) if p)
@@ -58,6 +68,7 @@ async def check_setup(
     ]
     checks.append(Check("slskd.api_key", "ok", "set"))
     checks.extend(await _check_slskd(config, slskd(config)))
+    checks.extend(await _check_subsonic(config, subsonic(config)))
     return checks
 
 
@@ -174,4 +185,90 @@ async def _probe(config: Config, slskd: SlskdHealthPort) -> Check:
         "fail",
         f"wrote a file to {config.staging}, but slskd doesn't see it in its downloads",
         fix,
+    )
+
+
+async def _check_subsonic(config: Config, subsonic: SubsonicHealthPort) -> list[Check]:
+    """Reachable, credentials accepted, OpenSubsonic supported, and the capability probe."""
+    settings = config.opensubsonic
+    secret = "API key (token) set" if settings.token else "password set"
+    checks = [Check("opensubsonic.secret", "ok", secret)]
+    try:
+        info = await subsonic.server_info()
+    except ServiceUnavailable as e:
+        checks.append(
+            Check(
+                "opensubsonic.reachable",
+                "fail",
+                e.detail,
+                f"check opensubsonic.url ({settings.url})",
+            )
+        )
+        return checks
+    except AuthRejected as e:
+        checks.append(Check("opensubsonic.reachable", "ok", settings.url))
+        checks.append(
+            Check(
+                "opensubsonic.credentials",
+                "fail",
+                e.detail,
+                "check opensubsonic.user and opensubsonic.password (or OPENSUBSONIC_PASSWORD), "
+                "or the API key in opensubsonic.token (or OPENSUBSONIC_TOKEN)",
+            )
+        )
+        return checks
+    checks.append(Check("opensubsonic.reachable", "ok", settings.url))
+    checks.append(Check("opensubsonic.credentials", "ok", "accepted"))
+    checks.append(_supported(info))
+    checks.append(await _library_index(subsonic))
+    return checks
+
+
+def _supported(info: ServerInfo) -> Check:
+    server = " ".join(p for p in (info.server_type, info.server_version) if p) or "the server"
+    if not info.open_subsonic:
+        return Check(
+            "opensubsonic.supported",
+            "warn",
+            f"{server} doesn't say it supports OpenSubsonic; the probe below decides what the "
+            "Library index can do",
+            "use an OpenSubsonic server such as Navidrome, gonic or LMS",
+        )
+    return Check(
+        "opensubsonic.supported",
+        "ok",
+        f"{server}, with {len(info.extensions)} OpenSubsonic extension(s)",
+    )
+
+
+async def _library_index(subsonic: SubsonicHealthPort) -> Check:
+    name = "opensubsonic.library_index"
+    try:
+        probed = await subsonic.probe()
+    except (ServiceUnavailable, AuthRejected) as e:
+        return Check(name, "fail", f"the capability probe failed: {e.detail}")
+    tagged = f"{probed.with_release_id} of {probed.sampled} sampled albums carry a Release ID"
+    if probed.mode is IndexMode.FAST:
+        tracks = "; Tracks by recording ID too" if probed.recording_id_search else ""
+        return Check(name, "ok", f"fast path: search3 finds Releases by ID{tracks} ({tagged})")
+    if probed.mode is IndexMode.PORTABLE:
+        return Check(
+            name,
+            "ok",
+            f"portable path: search3 doesn't match IDs, so Duplicates are found by title, "
+            f"then compared by ID ({tagged})",
+        )
+    if not probed.sampled:
+        return Check(
+            name,
+            "warn",
+            "the Library index lists no albums yet, so there was nothing to probe; run "
+            "check_setup again once the server has indexed the Library",
+        )
+    return Check(
+        name,
+        "warn",
+        "Library index can only match by name; existing albums will show as `possible` "
+        f"duplicates ({tagged})",
+        "tag the Library with MusicBrainz IDs (beets, Picard), and let the server rescan it",
     )

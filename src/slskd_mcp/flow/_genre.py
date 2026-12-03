@@ -8,8 +8,16 @@ from contextlib import suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from slskd_mcp.domain import Flag, GenreOverride, Release, TopLevelGenre
-from slskd_mcp.errors import FilingFailed, InvalidArguments, LearnedGenresUnreadable, NotFound
+from slskd_mcp.domain import Flag, Genre, GenreOverride, Release, SearchTerms, TopLevelGenre
+from slskd_mcp.errors import (
+    AuthRejected,
+    FilingFailed,
+    InvalidArguments,
+    LearnedGenresUnreadable,
+    NotFound,
+    ServiceUnavailable,
+)
+from slskd_mcp.flow._elsewhere import discogs_of
 from slskd_mcp.flow._results import (
     GenreOverridden,
     NotFoundItem,
@@ -65,13 +73,31 @@ def suggested_top_genre(s: Services, name: str | None) -> TopLevelGenre | None:
 async def decide_genre(
     s: Services, release: Release, suggested: tuple[str, ...] = ()
 ) -> GenreDecision:
-    """The source chain for `release`. The artist's genres are looked up only when the
-    Release's own are thin; Discogs plugs in with the Discogs client."""
+    """The source chain for `release`. Discogs (with a token), then the artist's genres, are
+    looked up only when the Release's own are thin, each only while no earlier source has
+    any."""
     sources = GenreSources.of(release, suggested)
-    if is_thin(s, release) and release.credit is not None and release.credit.artist_ids:
+    if not is_thin(s, release):
+        return _decide_from(s, sources)
+    sources = replace(sources, discogs=await _discogs_genres(s, release))
+    if not sources.discogs and release.credit is not None and release.credit.artist_ids:
         artist = await s.musicbrainz.artist_genres(release.credit.artist_ids[0])
         sources = replace(sources, artist=artist)
     return _decide_from(s, sources)
+
+
+async def _discogs_genres(s: Services, release: Release) -> tuple[Genre, ...]:
+    """The Discogs styles, then genres, of `release`; none without a token, or when Discogs
+    can't be reached (the next source takes over)."""
+    discogs = discogs_of(s)
+    if discogs is None:
+        return ()
+    try:
+        hit = await discogs.find(SearchTerms(artist=release.artist, release=release.title))
+    except (ServiceUnavailable, AuthRejected):
+        return ()
+    # Styles are the specific ones ("Art Rock"); genres are broad ("Rock").
+    return tuple(Genre(name) for name in (*hit.styles, *hit.genres)) if hit else ()
 
 
 def fit(decision: GenreDecision, suggestion: TopLevelGenre | None) -> GenreFit | Unclear:

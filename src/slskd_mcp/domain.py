@@ -199,6 +199,57 @@ class ArtistSummary:
     score: int
 
 
+@dataclass(frozen=True)
+class UrlLinks:
+    """What MusicBrainz links to a URL (e.g. a Discogs release): its Releases and Release
+    groups. Empty when MusicBrainz has no entity with that URL."""
+
+    release_ids: tuple[str, ...] = ()
+    release_group_ids: tuple[str, ...] = ()
+
+
+# --- Discogs -------------------------------------------------------------------
+
+DISCOGS_ATTRIBUTION = "Data provided by Discogs"
+"""Shown next to any Discogs data, with the link to its discogs.com page (Discogs' API terms)."""
+
+
+def discogs_release_url(release_id: str) -> str:
+    """The canonical Discogs release URL, the form MusicBrainz's import tools take."""
+    return f"https://www.discogs.com/release/{release_id}"
+
+
+def discogs_master_url(master_id: str) -> str:
+    return f"https://www.discogs.com/master/{master_id}"
+
+
+@dataclass(frozen=True)
+class DiscogsHit:
+    """An official Discogs release that matches a request: proof it exists elsewhere, and a
+    genre source. Only `release_id` and `url` are ever saved (Discogs' API terms)."""
+
+    release_id: str
+    title: str
+    """As Discogs lists it: `Artist - Title`."""
+    year: str | None = None
+    country: str | None = None
+    formats: tuple[str, ...] = ()
+    label: str | None = None
+    catalog_number: str | None = None
+    master_id: str | None = None
+    """The master grouping the editions, when the hit came from one."""
+    genres: tuple[str, ...] = ()
+    styles: tuple[str, ...] = ()
+
+    @property
+    def url(self) -> str:
+        return discogs_release_url(self.release_id)
+
+    @property
+    def master_url(self) -> str | None:
+        return discogs_master_url(self.master_id) if self.master_id else None
+
+
 # --- Soulseek ------------------------------------------------------------------
 
 
@@ -572,6 +623,72 @@ class Layout(StrEnum):
     ARTIST_ALBUM_YEAR = "artist-album-year"
     ARTIST_ALBUM = "artist-album"
     CUSTOM = "custom"
+
+
+# --- Library index (the OpenSubsonic server) ------------------------------------
+
+
+@dataclass(frozen=True)
+class IndexedRelease:
+    """A Release as the Library index lists it: the server's album.
+
+    `release_id` is its MusicBrainz Release ID, when the server has one. `path` is whatever the
+    server says, if anything; a Duplicate is never identified by it.
+    """
+
+    id: str
+    """The server's own album ID."""
+    title: str
+    artist: str
+    release_id: str | None = None
+    year: int | None = None
+    path: str | None = None
+
+
+@dataclass(frozen=True)
+class IndexedTrack:
+    """A Track as the Library index lists it. `recording_id` is its MusicBrainz recording ID."""
+
+    id: str
+    title: str
+    artist: str
+    album_id: str | None
+    """The server's ID of the album it is on."""
+    album: str
+    recording_id: str | None = None
+    path: str | None = None
+
+
+@dataclass(frozen=True)
+class IndexHits:
+    """What one Library index search found."""
+
+    releases: tuple[IndexedRelease, ...] = ()
+    tracks: tuple[IndexedTrack, ...] = ()
+
+
+class IndexMode(StrEnum):
+    """How the Library index can be asked for a Release, from the capability probe."""
+
+    FAST = "fast"
+    """MusicBrainz IDs come back and `search3` matches them: query the IDs directly."""
+    PORTABLE = "portable"
+    """MusicBrainz IDs come back, but no ID lookup: text search, then compare IDs."""
+    NAME_ONLY = "name-only"
+    """No sampled album carries an ID: text search; Library hits are `possible` Duplicates."""
+
+
+@dataclass(frozen=True)
+class IndexCapabilities:
+    """The capability probe's outcome."""
+
+    mode: IndexMode
+    sampled: int
+    """Albums sampled."""
+    with_release_id: int
+    """Sampled albums carrying a MusicBrainz Release ID."""
+    recording_id_search: bool = False
+    """`search3` also finds a Track by its recording ID (fast path only)."""
 
 
 # --- Clock seam ----------------------------------------------------------------

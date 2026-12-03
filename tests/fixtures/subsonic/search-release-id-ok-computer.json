@@ -1,0 +1,21 @@
+{
+  "subsonic-response": {
+    "status": "ok",
+    "version": "1.16.1",
+    "type": "navidrome",
+    "serverVersion": "0.57.0 (4c2f1a3)",
+    "openSubsonic": true,
+    "searchResult3": {
+      "album": [
+        {
+          "id": "al-okc",
+          "name": "OK Computer",
+          "artist": "Radiohead",
+          "songCount": 3,
+          "year": 1997,
+          "musicBrainzId": "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29"
+        }
+      ]
+    }
+  }
+}
