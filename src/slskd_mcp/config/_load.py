@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import difflib
 import os
 import tomllib
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, cast, get_args
 
 from platformdirs import user_config_path
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from slskd_mcp.config._models import APP_NAME, Config
+from slskd_mcp.config._retired import RETIRED, Retired
 from slskd_mcp.domain import Layout
 from slskd_mcp.errors import ConfigError
 
@@ -36,7 +39,8 @@ def default_config_path(flag: str | None) -> Path:
     return user_config_path(APP_NAME, appauthor=False, roaming=True) / "config.toml"
 
 
-def load(path: Path) -> Config | ConfigError:
+def load(path: Path, *, retired: Mapping[str, Retired] = RETIRED) -> Config | ConfigError:
+    """Read and validate the config. `retired` is the table of renamed and removed keys."""
     file = str(path)
     try:
         raw = tomllib.loads(path.read_text(encoding="utf-8"))
@@ -51,9 +55,7 @@ def load(path: Path) -> Config | ConfigError:
     try:
         config = Config.model_validate(raw)
     except ValidationError as e:
-        first = e.errors()[0]
-        key = ".".join(str(part) for part in first["loc"])
-        return ConfigError(_problem(first["type"], first["msg"]), file=file, key=key)
+        return _validation_error(e, file, retired)
 
     for section, key in REQUIRED_SECRETS:
         env = SECRET_ENV[(section, key)]
@@ -149,10 +151,59 @@ def _apply_env_secrets(raw: dict[str, Any]) -> None:
                 cast(dict[str, Any], table)[key] = value
 
 
+def _validation_error(e: ValidationError, file: str, retired: Mapping[str, Retired]) -> ConfigError:
+    """The first problem, but an unknown key before anything else: a typo'd required key is
+    also reported missing, and the typo is the one to fix."""
+    errors = e.errors()
+    unknown = [x for x in errors if x["type"] == "extra_forbidden"]
+    first = next(
+        (x for x in unknown if ".".join(str(p) for p in x["loc"]) in retired),
+        unknown[0] if unknown else errors[0],
+    )
+    loc = tuple(str(part) for part in first["loc"])
+    key = ".".join(loc)
+    if first["type"] == "extra_forbidden":
+        if key in retired:
+            return ConfigError(retired[key].problem(key), file=file, key=key)
+        return ConfigError(_unknown_key(loc), file=file, key=key)
+    return ConfigError(_problem(first["type"], first["msg"]), file=file, key=key)
+
+
+def _unknown_key(loc: tuple[str, ...]) -> str:
+    *parents, name = loc
+    siblings = _known_keys(tuple(parents))
+    match = difflib.get_close_matches(name, siblings, n=1)
+    if not match:
+        return "unknown key"
+    return f"unknown key; did you mean `{'.'.join((*parents, match[0]))}`?"
+
+
+def _known_keys(parents: tuple[str, ...]) -> list[str]:
+    """The keys the config knows under a table, or none when it isn't one of ours."""
+    model: type[BaseModel] = Config
+    for part in parents:
+        field = model.model_fields.get(part)
+        if field is None:
+            return []
+        nested = _model_in(field.annotation)
+        if nested is None:
+            return []
+        model = nested
+    return list(model.model_fields)
+
+
+def _model_in(annotation: object) -> type[BaseModel] | None:
+    """The section model in a field's type, `LayoutCustomConfig | None` included."""
+    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        return annotation
+    for arg in get_args(annotation):
+        if isinstance(arg, type) and issubclass(arg, BaseModel):
+            return arg
+    return None
+
+
 def _problem(kind: str, message: str) -> str:
     # Pydantic messages never include the input value; keep it that way so secrets stay out.
-    if kind == "extra_forbidden":
-        return "unknown key"
     if kind == "missing":
         return "required key is missing"
     return message

@@ -61,7 +61,12 @@ async def check_setup(
             )
         ]
     checks = [
-        Check("config", "ok", "loaded"),
+        Check(
+            "config",
+            "ok",
+            "found and parses; no unknown keys, no [beets] keys slskd-mcp owns, and "
+            "paths.library and paths.slskd_downloads don't overlap",
+        ),
         _check_data_folder(config),
         _check_state_db(config),
         _check_learned_genres(config),
@@ -69,6 +74,7 @@ async def check_setup(
     checks.append(Check("slskd.api_key", "ok", "set"))
     checks.extend(await _check_slskd(config, slskd(config)))
     checks.extend(await _check_subsonic(config, subsonic(config)))
+    checks.append(Check("discogs.token", "ok", "set" if config.discogs.token else "not set"))
     return checks
 
 

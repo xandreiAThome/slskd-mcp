@@ -183,7 +183,8 @@ class LibraryIndexPort(health.SubsonicHealthPort, Protocol):
 
 
 class App:
-    """Loads config on each call and rebuilds Services only when it changed.
+    """Checks the config at each call (reloaded when its file changed) and rebuilds Services
+    only when it changed.
 
     The Flow (with its choices) outlives any rebuild; Downloads live in state.db.
     """
@@ -337,9 +338,8 @@ def create_app(config_path: Path) -> App:
             store.close()
         stores.clear()
 
-    return App(
-        lambda: config_module.load(config_path), build_services, slskd_for, subsonic_for, close
-    )
+    watcher = config_module.ConfigWatcher(config_path)
+    return App(watcher.current, build_services, slskd_for, subsonic_for, close)
 
 
 # --- Output models ---------------------------------------------------------------
@@ -1480,10 +1480,16 @@ def _scrub(result: CallToolResult, secrets: list[str]) -> CallToolResult:
     return CallToolResult(content=content, structured_content=structured, is_error=result.is_error)
 
 
+SETUP = "slskd-mcp setup"
+
+
 def _error(e: SlskdMcpError) -> CallToolResult:
     match e:
         case ConfigError():
-            detail = ErrorDetail(kind="config", message=e.problem, file=e.file, key=e.key)
+            message = e.problem
+            if SETUP not in message:
+                message += f"; fix the config file, or run `{SETUP}`"
+            detail = ErrorDetail(kind="config", message=message, file=e.file, key=e.key)
         case ServiceUnavailable():
             detail = ErrorDetail(kind="service_unavailable", message=str(e), service=e.service)
         case AuthRejected():

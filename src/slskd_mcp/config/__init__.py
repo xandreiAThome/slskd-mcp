@@ -11,15 +11,22 @@ from slskd_mcp.config._models import (
     PathsConfig,
     SlskdConfig,
 )
+from slskd_mcp.config._retired import RETIRED, Retired
+from slskd_mcp.config._template import CONFIG_TEMPLATE
+from slskd_mcp.config._watch import ConfigWatcher
 
 __all__ = [
+    "CONFIG_TEMPLATE",
+    "RETIRED",
     "Config",
+    "ConfigWatcher",
     "DiscogsConfig",
     "DownloadConfig",
     "LayoutCustomConfig",
     "MusicBrainzConfig",
     "OpenSubsonicConfig",
     "PathsConfig",
+    "Retired",
     "SlskdConfig",
     "default_config_path",
     "load",

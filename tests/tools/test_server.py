@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -542,7 +543,7 @@ async def test_a_broken_config_is_the_shared_error_shape_except_for_check_setup(
     assert result.structured_content == {
         "error": {
             "kind": "config",
-            "message": "unknown key",
+            "message": "unknown key; fix the config file, or run `slskd-mcp setup`",
             "file": "/c/config.toml",
             "key": "download.qualty",
             "service": None,
@@ -1056,3 +1057,45 @@ async def test_a_duplicate_download_can_be_filed_anyway(tmp_path: Path):
 
     assert filed["result"]["state"] == "filed"
     assert filed["result"]["library_paths"]
+
+
+def config_file(tmp_path: Path, extra: str = "") -> str:
+    return (
+        extra + f"data_dir = '{tmp_path / 'data'}'\n"
+        "[slskd]\nurl = 'http://slskd'\napi_key = 'sekrit-key'\n"
+        "[opensubsonic]\nurl = 'http://navidrome'\nuser = 'u'\npassword = 'sekrit-pass'\n"
+        f"[paths]\nslskd_downloads = '{tmp_path / 'downloads'}'\n"
+        f"library = '{tmp_path / 'library'}'\n"
+    )
+
+
+def save(path: Path, text: str) -> None:
+    """Write the config and move its mtime on, as an editor saving it later would."""
+    before = path.stat().st_mtime_ns if path.exists() else 0
+    path.write_text(text)
+    os.utime(path, ns=(before + 1_000_000_000, before + 1_000_000_000))
+
+
+async def test_editing_the_config_between_tool_calls_takes_effect_without_a_restart(
+    tmp_path: Path,
+):
+    path = tmp_path / "config.toml"
+    save(path, config_file(tmp_path))
+
+    async with Client(build_server(create_app(path))) as client:
+        before = await client.call_tool("list_pending", {})
+        save(path, config_file(tmp_path, "auto_downlaod = true\n"))
+        broken = await client.call_tool("list_pending", {})
+        save(path, config_file(tmp_path, "auto_download = true\n"))
+        fixed = await client.call_tool("list_pending", {})
+
+    assert not before.is_error
+    assert broken.is_error
+    assert isinstance(broken.structured_content, dict)
+    error = broken.structured_content["error"]
+    assert error["kind"] == "config"
+    assert error["key"] == "auto_downlaod"
+    assert "did you mean `auto_download`?" in error["message"]
+    assert "slskd-mcp setup" in error["message"]
+    assert not fixed.is_error
+    assert "sekrit" not in str(broken) + str(fixed)
