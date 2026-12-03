@@ -199,6 +199,57 @@ class ArtistSummary:
     score: int
 
 
+@dataclass(frozen=True)
+class UrlLinks:
+    """What MusicBrainz links to a URL (e.g. a Discogs release): its Releases and Release
+    groups. Empty when MusicBrainz has no entity with that URL."""
+
+    release_ids: tuple[str, ...] = ()
+    release_group_ids: tuple[str, ...] = ()
+
+
+# --- Discogs -------------------------------------------------------------------
+
+DISCOGS_ATTRIBUTION = "Data provided by Discogs"
+"""Shown next to any Discogs data, with the link to its discogs.com page (Discogs' API terms)."""
+
+
+def discogs_release_url(release_id: str) -> str:
+    """The canonical Discogs release URL, the form MusicBrainz's import tools take."""
+    return f"https://www.discogs.com/release/{release_id}"
+
+
+def discogs_master_url(master_id: str) -> str:
+    return f"https://www.discogs.com/master/{master_id}"
+
+
+@dataclass(frozen=True)
+class DiscogsHit:
+    """An official Discogs release that matches a request: proof it exists elsewhere, and a
+    genre source. Only `release_id` and `url` are ever saved (Discogs' API terms)."""
+
+    release_id: str
+    title: str
+    """As Discogs lists it: `Artist - Title`."""
+    year: str | None = None
+    country: str | None = None
+    formats: tuple[str, ...] = ()
+    label: str | None = None
+    catalog_number: str | None = None
+    master_id: str | None = None
+    """The master grouping the editions, when the hit came from one."""
+    genres: tuple[str, ...] = ()
+    styles: tuple[str, ...] = ()
+
+    @property
+    def url(self) -> str:
+        return discogs_release_url(self.release_id)
+
+    @property
+    def master_url(self) -> str | None:
+        return discogs_master_url(self.master_id) if self.master_id else None
+
+
 # --- Soulseek ------------------------------------------------------------------
 
 
