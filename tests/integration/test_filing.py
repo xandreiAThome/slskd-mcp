@@ -231,6 +231,28 @@ async def test_existing_art_under_another_extension_is_kept_and_reported(tmp_pat
     assert collision.filed.read_bytes() == b"the Download's cover"
 
 
+async def test_retagging_rewrites_only_the_genre_tag_in_place(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    stage_release(f.staged, release)
+    filer = f.filer()
+    outcome = await file(filer, release, f.staged)
+    assert isinstance(outcome, Filed)
+    before = f.library_files()
+    path = outcome.paths[0]
+    album = mutagen.flac.FLAC(path)["album"]
+
+    await filer.retag_genre(outcome.paths, ("alternative rock", "britpop"))
+
+    assert f.library_files() == before, "nothing moves"
+    tags = mutagen.flac.FLAC(path)
+    assert tags["genre"] == ["alternative rock", "britpop"]
+    assert tags["album"] == album
+    with contextlib.closing(sqlite3.connect(f.data / "beets.db")) as db:
+        stored = [row[0] for row in db.execute("SELECT genres FROM items")]
+    assert stored and all("britpop" in g for g in stored), "beets.db agrees with the files"
+
+
 async def test_filed_files_carry_the_releases_tags_and_our_genres(tmp_path: Path):
     f = Folders(tmp_path)
     release = ok_computer()

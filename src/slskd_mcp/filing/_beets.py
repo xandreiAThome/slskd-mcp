@@ -20,6 +20,7 @@ import beets.metadata_plugins
 import beets.plugins
 from beets.autotag import AlbumInfo, Recommendation, TrackInfo
 from beets.autotag.match import AlbumMatch, TrackMatch
+from beets.dbcore.query import PathQuery
 from beets.importer import Action, ImportSession, ImportTask, SingletonImportTask
 from beets.library import Album, Item, Library
 from beets.library.models import DefaultTemplateFunctions
@@ -27,6 +28,10 @@ from beets.metadata_plugins import MetadataSourcePlugin
 from beets.util import FilesystemError, prune_dirs, samefile, sanitize_path, unique_path
 from beets.util.functemplate import Template
 from beetsplug.fetchart import IMAGE_EXTENSIONS
+from mediafile import (  # pyright: ignore[reportMissingTypeStubs]
+    MediaFile,
+    UnreadableFileError,
+)
 
 from slskd_mcp.domain import ArtistCredit, Layout, Release, Track
 from slskd_mcp.errors import FilingFailed
@@ -118,6 +123,32 @@ def file_release(config: Mapping[str, Any], to_file: ToFile) -> Filed | WeakMatc
             lib._close()  # pyright: ignore[reportPrivateUsage]
     left = run.empty_staging(folder)
     return run.outcome(folder, left)
+
+
+def retag_genre(config: Mapping[str, Any], paths: Sequence[Path], genres: Sequence[str]) -> None:
+    """Rewrite only the `genre` tag of filed files, and their rows in beets.db. Nothing else
+    is written and nothing moves. Blocking: run it in a worker thread.
+
+    Raises FilingFailed naming the first file that couldn't be rewritten; those before it
+    keep their new genres."""
+    with _lock:
+        beets.config.clear()
+        beets.config.read(user=False, defaults=True)
+        beets.config.set(dict(config))
+        lib = Library(str(config["library"]), str(config["directory"]))
+        try:
+            for path in paths:
+                try:
+                    tags = MediaFile(os.fsencode(path))
+                    tags.genres = list(genres)
+                    tags.save()  # pyright: ignore[reportUnknownMemberType]
+                except (OSError, UnreadableFileError) as e:
+                    raise FilingFailed(f"could not rewrite the genre tag of {path}: {e}") from e
+                for item in lib.items(PathQuery("path", os.fsencode(path))):
+                    item.genres = list(genres)
+                    item.store()
+        finally:
+            lib._close()  # pyright: ignore[reportPrivateUsage]
 
 
 # --- One import ------------------------------------------------------------------------
