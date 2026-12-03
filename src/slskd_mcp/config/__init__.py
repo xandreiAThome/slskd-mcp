@@ -3,6 +3,7 @@
 from slskd_mcp.config._load import default_config_path, load
 from slskd_mcp.config._models import (
     Config,
+    DiscogsConfig,
     DownloadConfig,
     LayoutCustomConfig,
     MusicBrainzConfig,
@@ -13,6 +14,7 @@ from slskd_mcp.config._models import (
 
 __all__ = [
     "Config",
+    "DiscogsConfig",
     "DownloadConfig",
     "LayoutCustomConfig",
     "MusicBrainzConfig",

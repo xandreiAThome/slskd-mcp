@@ -1,0 +1,17 @@
+{
+  "id": "7e0f9b3a-5b8a-4b7a-9c4e-2f1a7d0c9e21",
+  "resource": "https://www.discogs.com/master/21491",
+  "relations": [
+    {
+      "type": "discogs",
+      "type-id": "99e550f3-5ab4-3110-b5b9-fe01d970b126",
+      "target-type": "release_group",
+      "direction": "backward",
+      "release_group": {
+        "id": "b1392450-e666-3926-a536-22c65f834433",
+        "title": "OK Computer",
+        "primary-type": "Album"
+      }
+    }
+  ]
+}

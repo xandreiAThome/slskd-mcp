@@ -10,6 +10,7 @@ from slskd_mcp.flow._results import (
     Dismissed,
     DownloadReport,
     DownloadState,
+    ElsewhereUrlSet,
     FiledItem,
     FileFailure,
     FilingFailedItem,
@@ -40,7 +41,13 @@ from slskd_mcp.flow._results import (
     ThinGenre,
     UnavailableItem,
 )
-from slskd_mcp.flow._services import FilerPort, MusicBrainzPort, Services, SlskdPort
+from slskd_mcp.flow._services import (
+    DiscogsPort,
+    FilerPort,
+    MusicBrainzPort,
+    Services,
+    SlskdPort,
+)
 
 __all__ = [
     "PENDING_KINDS",
@@ -48,9 +55,11 @@ __all__ = [
     "ChoiceExpired",
     "ChooseOutcome",
     "ChoseTogether",
+    "DiscogsPort",
     "Dismissed",
     "DownloadReport",
     "DownloadState",
+    "ElsewhereUrlSet",
     "FileFailure",
     "FiledItem",
     "FilerPort",

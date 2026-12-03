@@ -1,0 +1,30 @@
+{
+  "pagination": {"page": 1, "pages": 1, "per_page": 10, "items": 2, "urls": {}},
+  "results": [
+    {
+      "id": 2412095,
+      "type": "master",
+      "title": "Radiohead - OK Computer Live In Tokyo",
+      "year": "1998",
+      "format": ["Vinyl", "LP", "Unofficial Release"],
+      "genre": ["Rock"],
+      "style": ["Alternative Rock"],
+      "master_id": 2412095,
+      "uri": "/master/2412095-Radiohead-OK-Computer-Live-In-Tokyo",
+      "resource_url": "https://api.discogs.com/masters/2412095"
+    },
+    {
+      "id": 21491,
+      "type": "master",
+      "title": "Radiohead - OK Computer",
+      "year": "1997",
+      "format": ["CD", "Album"],
+      "genre": ["Electronic", "Rock"],
+      "style": ["Alternative Rock", "Art Rock"],
+      "master_id": 21491,
+      "master_url": "https://api.discogs.com/masters/21491",
+      "uri": "/master/21491-Radiohead-OK-Computer",
+      "resource_url": "https://api.discogs.com/masters/21491"
+    }
+  ]
+}
