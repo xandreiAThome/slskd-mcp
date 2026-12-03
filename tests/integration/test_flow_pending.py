@@ -245,7 +245,8 @@ async def test_retrying_a_weak_match_whose_undo_left_files_reports_them_and_drop
 
 
 async def weak_match_free_download(w: World) -> None:
-    [choice] = await w.flow.request([RequestItem(mbid=US)])
+    # Another copy while the first is held: past the duplicate check.
+    [choice] = await w.flow.request([RequestItem(mbid=US)], allow_duplicate=True)
     assert isinstance(choice, NeedsChoice)
     await w.flow.choose(choice.choices[0].choice_id)
     w.slskd.complete(list(w.slskd.queued)[-1])

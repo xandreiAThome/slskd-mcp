@@ -26,16 +26,21 @@ Don't trust the `openSubsonic` flag or the server version for this; only the pro
 
 ## The check
 
-Inputs: the resolved Release, every Release ID in its Release group (already fetched for ranking), and for a single Track its recording ID.
+Inputs: the resolved Release, every Release ID in its Release group (already fetched for ranking), and for a single Track its recording ID. A Release requested by `mbid` has no Release group browse, so only the Release itself is known: its other editions are not looked for.
 
-- **Fast path:** `search3` with the Release ID, then the other Release IDs (and the recording ID for a Track).
+- **Fast path:** `search3` with the Release ID, then the other Release IDs (and the recording ID for a Track, when the probe found recording IDs searchable; otherwise the Track's title, as on the portable path).
 - **Portable path:** `search3` on the album (or track) title, then compare returned `musicBrainzId` values against those IDs.
+- **Name-only:** the portable path's text search; nothing carries an ID, so every hit is compared by name.
+- A `possible` hit is one whose album (or song) has no MusicBrainz ID and whose title and artist equal the request's, ignoring case, accents and punctuation. The fast path asks only by ID, so it finds none.
+- Each Library album is reported once, as its strongest kind: a Track on the Release itself is `same-release`, not `track-elsewhere`.
+- `downloading` and `held` cover the whole Release group. A single-Track Download (or Flag) is a Duplicate only of a request for the whole Release or for that same Track. A missing-release override download, and a missing-release Flag with no Release, aren't matched.
+- An unreachable server ends the item with an `error` (service `opensubsonic`), like any service failure.
 
 Kinds, strongest first:
 
 | Kind | Meaning | Effect |
 |---|---|---|
-| `same-release` | The Release is in the Library | **Stops** the item (`duplicate_stopped`) unless `allow_duplicate: true` |
+| `same-release` | The Release is in the Library | **Stops** the item (`duplicate_stopped`) unless `allow_duplicate: true`, which skips the check altogether |
 | `other-edition` | Another Release of the same Release group | Duplicate choice |
 | `track-elsewhere` | Single-Track request whose recording is on a Release in the Library | Duplicate choice |
 | `possible` | A text match whose album has no MusicBrainz ID | Duplicate choice |
@@ -44,12 +49,13 @@ Kinds, strongest first:
 
 ## When it runs
 
-1. **After MusicBrainz resolves, before the Soulseek search:** the main check.
-2. **At filing:** beets' duplicate detection (keyed on the Release ID) plus a repeat of the OpenSubsonic check. A `same-release` hit holds the files in Staging and ends the Download in the **`duplicate`** state, which is neither a Flag nor an Unavailable. `check_downloads` reports the existing copy. The user picks:
-   - `discard`: delete the staging folder;
-   - `file_anyway`: file with `allow_duplicate`; `%aunique{}` keeps the copies apart.
+1. **After MusicBrainz resolves, before the Soulseek search:** the main check, once the genre is decided (also when an Unavailable is retried). The duplicate choice has one choice, `download_anyway`, which goes on to the Soulseek search; not choosing leaves the item. A fallback after a failed Download is not checked again.
+2. **At filing:** a repeat of the OpenSubsonic check (the Release itself only: `same-release`), then beets' duplicate detection, keyed on the Release ID (`duplicate_keys`: `mb_albumid` for a Release, `mb_albumid mb_trackid` for a single Track; it only knows what slskd-mcp filed). A `same-release` hit holds the files in Staging and ends the Download in the **`duplicate`** state, which is neither a Flag nor an Unavailable. The Download record keeps the existing copies, so `check_downloads` reports the same copy every time, after a restart too, without checking again. The user picks, with `manage_download`:
+   - `discard`: delete the staging folder and the record;
+   - `file_anyway`: file with `allow_duplicate`; `%aunique{}` keeps the copies apart. It returns the Download as `check_downloads` would report it.
 
-   A `duplicate` Download is never filed or deleted without the user's say-so.
+   A `duplicate` Download is never filed or deleted without the user's say-so (`cancel` deletes it too, being explicit). It can't be switched. A Download requested with `allow_duplicate` skips both checks at filing. If the OpenSubsonic server can't be reached at filing, the filing counts as failed (`filing_failed`), like any other filing failure.
+3. **Retrying a staged Flag** (`weak-match`, `filing-failed`, a staged `missing-release`): when beets finds the Release already filed, the Flag stays, with the existing copy in its reason; the user dismisses it or retries it pinned to another Release.
 
 ## Folder rule
 

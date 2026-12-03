@@ -16,6 +16,7 @@ from slskd_mcp.domain import (
     BLOCKING_FLAG_KINDS,
     Candidate,
     Download,
+    Duplicate,
     EnqueueFailure,
     Flag,
     FlagKind,
@@ -36,6 +37,7 @@ _candidate = TypeAdapter(Candidate)
 _enqueue_failures = TypeAdapter(list[EnqueueFailure])
 _transfers = TypeAdapter(list[TransferStatus])
 _track = TypeAdapter(Track)
+_duplicates = TypeAdapter(list[Duplicate])
 _terms = TypeAdapter(SearchTerms)
 _near_miss = TypeAdapter(NearMiss)
 _flag_kind: TypeAdapter[FlagKind] = TypeAdapter(FlagKind)
@@ -296,6 +298,8 @@ def _to_row(d: Download) -> DownloadRow:
         awaiting_fallback=d.awaiting_fallback,
         progress_bytes=d.progress_bytes,
         progress_at=d.progress_at,
+        allow_duplicate=d.allow_duplicate,
+        duplicate_of=_duplicates.dump_python(list(d.duplicate_of), mode="json"),
     )
 
 
@@ -320,6 +324,8 @@ def _from_row(row: DownloadRow) -> Download:
         awaiting_fallback=row.awaiting_fallback,
         progress_bytes=row.progress_bytes,
         progress_at=row.progress_at,
+        allow_duplicate=row.allow_duplicate,
+        duplicate_of=tuple(_duplicates.validate_python(row.duplicate_of)),
     )
 
 

@@ -25,7 +25,8 @@ from slskd_mcp.domain import (
     UrlLinks,
     UserResponse,
 )
-from slskd_mcp.filing import Filed, ToFile, WeakMatch
+from slskd_mcp.duplicates import LibraryIndexPort
+from slskd_mcp.filing import AlreadyFiled, Filed, ToFile, WeakMatch
 from slskd_mcp.state import LearnedGenres, Store
 
 
@@ -59,7 +60,7 @@ class DiscogsPort(Protocol):
 
 
 class FilerPort(Protocol):
-    async def file(self, to_file: ToFile) -> Filed | WeakMatch: ...
+    async def file(self, to_file: ToFile) -> Filed | WeakMatch | AlreadyFiled: ...
     async def retag_genre(self, paths: Sequence[Path], genres: Sequence[str]) -> None: ...
 
 
@@ -72,6 +73,8 @@ class Services:
     clock: Clock
     store: Store
     learned_genres: LearnedGenres
+    library_index: LibraryIndexPort
+    """The OpenSubsonic server: the Library index the duplicate checks ask."""
     discogs: DiscogsPort | None = None
     """Used only while `config.discogs.token` is set: without a token, Discogs is never
     called."""

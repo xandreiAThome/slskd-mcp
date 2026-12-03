@@ -14,7 +14,7 @@ from slskd_mcp.domain import Layout
 from slskd_mcp.errors import ConfigError
 from slskd_mcp.filing._beets import BEETS_VERSION, file_release, generated_config, retag_genre
 from slskd_mcp.filing._layout import paths_config
-from slskd_mcp.filing._results import Filed, ToFile, WeakMatch
+from slskd_mcp.filing._results import AlreadyFiled, Filed, ToFile, WeakMatch
 
 CONFIG_FILE = "beets.yaml"
 DB_FILE = "beets.db"
@@ -65,11 +65,12 @@ class Filer:
             ) from e
         return cls(config)
 
-    async def file(self, to_file: ToFile) -> Filed | WeakMatch:
+    async def file(self, to_file: ToFile) -> Filed | WeakMatch | AlreadyFiled:
         """Tag the staged folder as its Release and copy it into the Library, then empty Staging.
 
-        A weak or partial match is skipped, leaving the files in Staging. An existing Library
-        file is never overwritten: a clash gets beets' unique suffix and is reported.
+        A weak or partial match is skipped, leaving the files in Staging, and so is a Release
+        beets.db already has, unless `allow_duplicate`. An existing Library file is never
+        overwritten: a clash gets beets' unique suffix and is reported.
         """
         return await anyio.to_thread.run_sync(lambda: file_release(self._config, to_file))
 

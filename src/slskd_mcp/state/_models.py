@@ -73,6 +73,10 @@ class DownloadRow(Base):
     progress_bytes: Mapped[int] = mapped_column(Integer, server_default="0")
     progress_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     """When bytes were last seen moving: what a stall is measured from."""
+    allow_duplicate: Mapped[bool] = mapped_column(Boolean, server_default="0")
+    """File it even when the Release is already in the Library."""
+    duplicate_of: Mapped[list[dict[str, Any]]] = mapped_column(JSON, server_default="[]")
+    """Set when filing found the Release already in the Library: held until the user picks."""
 
 
 class FlagRow(Base):

@@ -9,7 +9,7 @@ from mcp import Client
 
 from slskd_mcp.__main__ import main
 from slskd_mcp.config import Config, DiscogsConfig, OpenSubsonicConfig, PathsConfig, SlskdConfig
-from slskd_mcp.domain import DiscogsHit, Genre, TransferPhase
+from slskd_mcp.domain import DiscogsHit, Genre, IndexedRelease, TransferPhase
 from slskd_mcp.errors import ConfigError, ServiceUnavailable
 from slskd_mcp.flow import Services
 from slskd_mcp.server import App, build_server, create_app
@@ -26,6 +26,10 @@ from tests.fakes.subsonic import FakeSubsonic, ok_computer_in_library
 
 pytestmark = pytest.mark.anyio
 
+KID_A_IN_LIBRARY = IndexedRelease(
+    id="al-kida", title="Kid A", artist="Radiohead", release_id="kid-a-release-id"
+)
+
 
 class Fakes:
     def __init__(self, tmp_path: Path) -> None:
@@ -34,7 +38,9 @@ class Fakes:
         self.downloads.mkdir()
         self.slskd = FakeSlskd(self.downloads, self.clock)
         self.subsonic = FakeSubsonic()
-        self.subsonic.add(ok_computer_in_library(US))
+        # Something else is in the Library, tagged: the fast path, and no duplicate of the
+        # Releases these tests request.
+        self.subsonic.add(KID_A_IN_LIBRARY)
         self.mb = FakeMusicBrainz()
         self.mb.add(ok_computer())
         self.filer = FakeFiler(tmp_path / "library")
@@ -59,6 +65,7 @@ class Fakes:
                 self.clock,
                 Store.open(c.state_db),
                 LearnedGenres.in_folder(c.data_folder),
+                self.subsonic,
                 self.discogs,
             ),
             health_slskd=lambda c: self.slskd,
@@ -160,8 +167,11 @@ async def test_filing_notes_and_a_weak_match_flag_are_reported(tmp_path: Path):
     async with Client(build_server(fakes.app())) as client:
         ids = []
         for _ in range(2):
+            # Two copies of one Release: the second goes past the duplicate check.
             requested = await call(
-                client, "request_release", {"items": [{"mbid": US}], "auto_download": True}
+                client,
+                "request_release",
+                {"items": [{"mbid": US}], "auto_download": True, "allow_duplicate": True},
             )
             ids.append(requested["results"][0]["download"]["download_id"])
         first, second = fakes.slskd.queued
@@ -957,3 +967,92 @@ async def test_manage_download_cancels_or_switches(tmp_path: Path):
     assert unknown.is_error
     assert isinstance(unknown.structured_content, dict)
     assert unknown.structured_content["error"]["kind"] == "not_found"
+
+
+# --- Duplicates ----------------------------------------------------------------------
+
+OK_COMPUTER_FOLDER = "@@u\\Radiohead\\OK Computer (1997)"
+
+
+async def test_a_release_in_the_library_is_stopped_unless_allow_duplicate(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    fakes.subsonic.add(ok_computer_in_library(US))
+    fakes.slskd.share("u", folder_of(*TRACKS, folder=OK_COMPUTER_FOLDER))
+
+    async with Client(build_server(fakes.app())) as client:
+        stopped = await call(client, "request_release", {"items": [{"mbid": US}]})
+        anyway = await call(
+            client, "request_release", {"items": [{"mbid": US}], "allow_duplicate": True}
+        )
+
+    [item] = stopped["results"]
+    assert item["status"] == "duplicate_stopped"
+    [dup] = item["duplicates"]
+    assert (dup["kind"], dup["mbid"], dup["album_id"]) == ("same-release", US, "al-okc")
+    assert "allow_duplicate" in item["hint"]
+    assert fakes.slskd.searches == ["Radiohead OK Computer"], "searched only the second time"
+    assert anyway["results"][0]["kind"] == "candidate"
+
+
+async def test_a_release_already_downloading_is_a_duplicate_choice(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    fakes.slskd.share("u", folder_of(*TRACKS, folder=OK_COMPUTER_FOLDER))
+
+    async with Client(build_server(fakes.app())) as client:
+        await call(client, "request_release", {"items": [{"mbid": US}], "auto_download": True})
+        again = await call(client, "request_release", {"items": [{"mbid": US}]})
+        [item] = again["results"]
+        [choice] = item["choices"]
+        chosen = await call(client, "choose", {"choice_id": choice["choice_id"]})
+
+    assert (item["status"], item["kind"]) == ("needs_choice", "duplicate")
+    assert [d["kind"] for d in item["duplicates"]] == ["downloading"]
+    assert choice["action"] == "download_anyway"
+    assert chosen["result"]["kind"] == "candidate"
+
+
+async def held_as_duplicate(client: Client, fakes: Fakes) -> dict[str, Any]:
+    """Queue OK Computer; it reaches the Library meanwhile, then the batch settles."""
+    await call(client, "request_release", {"items": [{"mbid": US}], "auto_download": True})
+    fakes.subsonic.add(ok_computer_in_library(US))
+    [batch] = fakes.slskd.queued
+    fakes.slskd.complete(batch)
+    [report] = (await call(client, "check_downloads"))["downloads"]
+    return report
+
+
+async def test_a_duplicate_download_is_reported_and_can_be_discarded(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    fakes.slskd.share("u", folder_of(*TRACKS, folder=OK_COMPUTER_FOLDER))
+
+    async with Client(build_server(fakes.app())) as client:
+        report = await held_as_duplicate(client, fakes)
+        discarded = await call(
+            client,
+            "manage_download",
+            {"download_id": report["download_id"], "action": "discard"},
+        )
+        after = await call(client, "check_downloads")
+
+    assert report["state"] == "duplicate"
+    assert [d["kind"] for d in report["duplicates"]] == ["same-release"]
+    assert report["actions"] == ["discard", "file_anyway"]
+    assert discarded["result"]["status"] == "discarded"
+    assert discarded["result"]["deleted_folder"] == report["staging_folder"]
+    assert after["downloads"] == []
+
+
+async def test_a_duplicate_download_can_be_filed_anyway(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    fakes.slskd.share("u", folder_of(*TRACKS, folder=OK_COMPUTER_FOLDER))
+
+    async with Client(build_server(fakes.app())) as client:
+        report = await held_as_duplicate(client, fakes)
+        filed = await call(
+            client,
+            "manage_download",
+            {"download_id": report["download_id"], "action": "file_anyway"},
+        )
+
+    assert filed["result"]["state"] == "filed"
+    assert filed["result"]["library_paths"]

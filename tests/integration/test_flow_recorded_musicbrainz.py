@@ -29,6 +29,7 @@ from slskd_mcp.state import LearnedGenres, Store
 from tests.fakes.clock import FakeClock
 from tests.fakes.filer import FakeFiler
 from tests.fakes.slskd import FakeSlskd
+from tests.fakes.subsonic import FakeSubsonic
 from tests.fixtures.load import fixture
 
 pytestmark = pytest.mark.anyio
@@ -120,6 +121,7 @@ async def request_asking(
         clock=clock,
         store=Store.open(config.state_db),
         learned_genres=LearnedGenres.in_folder(config.data_folder),
+        library_index=FakeSubsonic(),
     )
     [result] = await Flow(lambda: services).request([item])
     await mb.aclose()
