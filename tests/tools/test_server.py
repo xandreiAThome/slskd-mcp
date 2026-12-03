@@ -255,6 +255,22 @@ async def test_a_missing_release_carries_its_flag_and_the_override_choice(tmp_pa
     assert choice["audio_files"] == 1
 
 
+async def test_an_override_nobody_shares_is_reported_unavailable(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+
+    async with Client(build_server(fakes.app())) as client:
+        requested = await call(
+            client, "request_release", {"items": [{"artist": "Nobody", "release": "Nothing"}]}
+        )
+        [item] = requested["results"]
+        offered = await call(client, "choose", {"choice_id": item["override_choice_id"]})
+
+    result = offered["result"]
+    assert result["status"] == "unavailable"
+    assert result["flag_id"] == item["flag_id"]
+    assert "unavailable_id" not in result
+
+
 async def test_an_unavailable_release_reports_its_near_miss(tmp_path: Path):
     fakes = Fakes(tmp_path)
     fakes.slskd.share("half", folder_of(*TRACKS[:2], folder="@@half\\Radiohead\\OK Computer"))

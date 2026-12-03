@@ -138,6 +138,18 @@ class UnavailableItem:
 
 
 @dataclass(frozen=True)
+class OverrideUnavailableItem:
+    """Nobody shares a folder for a missing-release override. Not saved as an Unavailable,
+    since there is no MusicBrainz Release to retry it by: the missing-release Flag `flag_id`
+    stays, and retrying it offers the override again."""
+
+    input: str
+    flag_id: str
+    searched: tuple[str, ...]
+    status: Literal["unavailable"] = "unavailable"
+
+
+@dataclass(frozen=True)
 class NotFoundItem:
     input: str
     reason: str
@@ -165,6 +177,7 @@ ItemResult = (
     | Queued
     | QueueFailed
     | UnavailableItem
+    | OverrideUnavailableItem
     | Flagged
     | NotFoundItem
     | ItemError

@@ -65,6 +65,7 @@ from slskd_mcp.flow._results import (
     NeedsOverrideChoice,
     NeedsReleaseGroupChoice,
     NotFoundItem,
+    OverrideUnavailableItem,
     Pending,
     PendingAction,
     PendingKind,
@@ -389,7 +390,7 @@ class Flow:
 
     async def _offer_override(
         self, s: Services, search: _SearchForOverride
-    ) -> NeedsOverrideChoice | NotFoundItem:
+    ) -> NeedsOverrideChoice | OverrideUnavailableItem:
         """The missing-release override: Soulseek folders for the request, unchecked."""
         terms = search.terms
         title = terms.release or terms.track or terms.query or ""
@@ -407,13 +408,7 @@ class Flow:
         prefs = RankingPrefs(quality=s.config.download.quality)
         candidates = unchecked(wanted, await s.slskd.search(text), prefs)
         if not candidates:
-            # Not saved as an Unavailable: there is no MusicBrainz Release to retry it by. The
-            # missing-release Flag stays; retrying it offers the override again.
-            return NotFoundItem(
-                search.input,
-                f"Unavailable: no Soulseek user is sharing a folder for {text!r} right now. The "
-                "missing-release Flag stays; retry it later to offer the override again",
-            )
+            return OverrideUnavailableItem(search.input, search.flag_id, (text,))
         shortlist = candidates[: s.config.download.shortlist_size]
         held = self._hold(s, [_QueueOverride(c, search.flag_id) for c in shortlist])
         choices = tuple(

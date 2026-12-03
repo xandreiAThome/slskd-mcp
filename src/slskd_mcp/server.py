@@ -61,6 +61,7 @@ from slskd_mcp.flow import (
     NeedsReleaseGroupChoice,
     NoteKind,
     NotFoundItem,
+    OverrideUnavailableItem,
     PendingAction,
     PendingKind,
     PendingOutcome,
@@ -379,6 +380,18 @@ class UnavailableOut(BaseModel):
     searched: list[str]
 
 
+class OverrideUnavailableOut(BaseModel):
+    """Nobody shares a folder for the missing-release override; nothing new is saved."""
+
+    status: Literal["unavailable"] = "unavailable"
+    input: str
+    flag_id: str = Field(
+        description="The missing-release Flag, which stays: retry it later with manage_pending "
+        "to offer the override again"
+    )
+    searched: list[str]
+
+
 class NotFoundOut(BaseModel):
     status: Literal["not_found"] = "not_found"
     input: str
@@ -410,6 +423,7 @@ ItemOut = (
     | QueuedOut
     | QueueFailedOut
     | UnavailableOut
+    | OverrideUnavailableOut
     | FlaggedOut
     | NotFoundOut
     | ItemErrorOut
@@ -764,6 +778,10 @@ def _request_item(result: ItemResult) -> ItemOut:
                 reason=result.reason,
                 hint=result.hint,
                 override_choice_id=result.override_choice_id,
+            )
+        case OverrideUnavailableItem():
+            return OverrideUnavailableOut(
+                input=result.input, flag_id=result.flag_id, searched=list(result.searched)
             )
         case NotFoundItem():
             return NotFoundOut(input=result.input, reason=result.reason)

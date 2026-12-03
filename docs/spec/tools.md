@@ -34,7 +34,7 @@ Continues the flow wherever it stopped; may return another `needs_choice`. Besid
 | Duplicate | `other-edition`, `track-elsewhere`, `possible`, `downloading`, `held` ([`duplicates.md`](duplicates.md)) |
 | Candidate | The top-N shortlist with quality detail |
 | Near-miss | Nothing qualified; accept the best near-miss once |
-| Missing-release override | Download a Release missing from MusicBrainz, unchecked |
+| Missing-release override | Download a Release missing from MusicBrainz, unchecked. If nobody shares a folder for it, choosing the `override_choice_id` returns `unavailable` with the missing-release `flag_id` and no `unavailable_id`: nothing new is saved, and retrying that Flag offers the override again |
 | Genre | Unclear Top-level genre; `remember` (default true) saves a learned mapping |
 | Fallback shortlist | After a failed or switched Download ([`downloads.md`](downloads.md)) |
 
