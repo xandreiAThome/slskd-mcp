@@ -54,7 +54,7 @@ From [Tagging and filing engine: beets vs. direct API vs. Picard](https://github
 | `genre-artist-album` | `Rock/Radiohead/OK Computer/01 Airbag.flac` |
 | `artist-album-year` | `Radiohead/OK Computer (1997)/01 Airbag.flac` |
 | `artist-album` | `Radiohead/OK Computer/01 Airbag.flac` |
-| `custom` | Raw beets path format from `[layout_custom].format`; never suggested by the client |
+| `custom` | Raw beets path format from `[layout_custom].format`; suggested only when no preset fits the existing Library |
 
 Presets compile to beets path formats using fields registered in process: `$top_genre` (from the Download record) and a disc prefix.
 
