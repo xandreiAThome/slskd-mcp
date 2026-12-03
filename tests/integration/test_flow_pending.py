@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from slskd_mcp.flow import (
     FilingFailedItem,
     Flagged,
     NeedsChoice,
+    NeedsGenreChoice,
     NeedsOverrideChoice,
     OverrideUnavailableItem,
     Queued,
@@ -462,6 +464,37 @@ async def test_a_staged_missing_release_retried_without_mbid_resolves_again_and_
     assert isinstance(result, FiledItem)
     assert w.filer.calls[-1].release.id == US
     assert w.filer.calls[-1].folder == w.staging / (flag.staging_subfolder or "")
+    assert w.flow.list_pending().flags == ()
+
+
+async def test_a_staged_missing_release_files_under_the_genre_decided_once_resolved(
+    tmp_path: Path,
+):
+    w = world(tmp_path)
+    flag = await staged_override(w, OK_COMPUTER, ALBUM_FOLDER, *TRACKS)
+    w.mb.add_group(ok_computer())
+
+    await w.flow.manage_pending("retry", ids=[flag.id])
+
+    assert (w.filer.calls[-1].top_genre, w.filer.calls[-1].genres) == (
+        "Rock",
+        ("alternative rock", "art rock", "electronic"),
+    )
+
+
+async def test_a_staged_missing_release_with_an_unclear_genre_asks_then_files(tmp_path: Path):
+    w = world(tmp_path)
+    flag = await staged_override(w, OK_COMPUTER, ALBUM_FOLDER, *TRACKS)
+    w.mb.add_group(replace(ok_computer(), release_group_genres=()))
+
+    [(_, asked)] = await w.flow.manage_pending("retry", ids=[flag.id])
+    assert isinstance(asked, NeedsGenreChoice)
+    assert w.filer.calls == []
+    jazz = next(c for c in asked.choices if c.top_genre == "Jazz")
+    result = await w.flow.choose(jazz.choice_id)
+
+    assert isinstance(result, FiledItem)
+    assert w.filer.calls[-1].top_genre == "Jazz"
     assert w.flow.list_pending().flags == ()
 
 

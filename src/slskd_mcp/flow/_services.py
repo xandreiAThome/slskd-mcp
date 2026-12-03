@@ -11,6 +11,7 @@ from slskd_mcp.config import Config
 from slskd_mcp.domain import (
     ArtistSummary,
     Clock,
+    Genre,
     QueuedBatch,
     RecordingSummary,
     Release,
@@ -45,6 +46,7 @@ class MusicBrainzPort(Protocol):
     ) -> list[RecordingSummary]: ...
     async def search_artists(self, name: str) -> list[ArtistSummary]: ...
     async def artist_release_groups(self, artist_id: str) -> list[ReleaseGroupSummary]: ...
+    async def artist_genres(self, artist_id: str) -> tuple[Genre, ...]: ...
 
 
 class FilerPort(Protocol):

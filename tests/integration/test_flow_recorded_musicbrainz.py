@@ -65,6 +65,10 @@ class RecordedMusicBrainz:
         return httpx.Response(200, json=self.answers[label])
 
 
+ARTIST_GENRES = {"genres": [{"name": "rock", "count": 5}]}
+"""Hand-written: an artist lookup with `inc=genres`, trimmed to what the genre needs."""
+
+
 def _label(request: httpx.Request) -> str:
     """e.g. "release exact", "recording dismax", "browse <id> @0", "artist search"."""
     path = request.url.path.removeprefix("/ws/2/")
@@ -73,6 +77,8 @@ def _label(request: httpx.Request) -> str:
         return f"browse {params['release-group']} @{params.get('offset', '0')}"
     if path == "artist":
         return "artist search"
+    if path.startswith("artist/"):
+        return "artist genres"
     if params.get("dismax") == "true":
         return f"{path} dismax"
     query = params["query"]
@@ -95,7 +101,9 @@ async def request_asking(
     downloads = tmp_path / "downloads"
     downloads.mkdir(parents=True)
     filer = FakeFiler(tmp_path / "library")
-    server = RecordedMusicBrainz(answers)
+    # A browse lists no genres for these Releases, so the artist's are looked up; any clear
+    # fit lets the request go on to Soulseek.
+    server = RecordedMusicBrainz({"artist genres": ARTIST_GENRES, **answers})
     mb = MusicBrainz.create(contact="", clock=clock, transport=httpx.MockTransport(server))
     config = Config(
         slskd=SlskdConfig(url="http://slskd", api_key="k"),

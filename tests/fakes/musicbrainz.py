@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 
 from slskd_mcp.domain import (
     ArtistSummary,
+    Genre,
     RecordingSummary,
     Release,
     ReleaseGroupSummary,
@@ -35,6 +36,8 @@ class FakeMusicBrainz:
         self.searches: list[tuple[str, SearchMode]] = []
         """(`release` or `recording`, mode) of each search, in order."""
         self.browsed_artists: list[str] = []
+        self.artist_genres_by_id: dict[str, tuple[Genre, ...]] = {}
+        self.artist_lookups: list[str] = []
 
     # --- Scenario setup -------------------------------------------------------------
 
@@ -129,6 +132,10 @@ class FakeMusicBrainz:
     async def artist_release_groups(self, artist_id: str) -> list[ReleaseGroupSummary]:
         self.browsed_artists.append(artist_id)
         return [g.summary for g in self.groups.values() if g.artist_id == artist_id]
+
+    async def artist_genres(self, artist_id: str) -> tuple[Genre, ...]:
+        self.artist_lookups.append(artist_id)
+        return self.artist_genres_by_id.get(artist_id, ())
 
     def _searchable(self, mode: SearchMode) -> list[_Group]:
         return [

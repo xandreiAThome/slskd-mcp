@@ -20,7 +20,7 @@ from beets.util import FilesystemError
 from slskd_mcp.config import load
 from slskd_mcp.domain import ArtistCredit, CreditedArtist, Layout, Release, Track
 from slskd_mcp.errors import ConfigError, FilingFailed
-from slskd_mcp.filing import Filed, Filer, ToFile, WeakMatch
+from slskd_mcp.filing import Filed, Filer, ToFile, WeakMatch, target_folder
 from tests.fakes.audio import TRACK_LENGTH_MS, stage_release
 
 pytestmark = pytest.mark.anyio
@@ -371,6 +371,43 @@ async def test_a_custom_layout_uses_the_raw_beets_format(tmp_path: Path):
     await file(filer, release, f.staged)
 
     assert f.library_files()[0] == "Radiohead - OK Computer/01.flac"
+
+
+@pytest.mark.parametrize(
+    ("layout", "custom_format"),
+    [
+        (Layout.GENRE_ARTIST_ALBUM_YEAR, None),
+        (Layout.GENRE_ARTIST_ALBUM, None),
+        (Layout.ARTIST_ALBUM_YEAR, None),
+        (Layout.CUSTOM, "$top_genre/$albumartist - $album/$track"),
+    ],
+)
+async def test_the_target_folder_shown_before_download_is_where_the_release_is_filed(
+    tmp_path: Path, layout: Layout, custom_format: str | None
+):
+    f = Folders(tmp_path)
+    release = replace(ok_computer(), artist="AC/DC")
+    stage_release(f.staged, release)
+    filer = Filer.create(
+        data_dir=f.data,
+        library=f.library,
+        layout=layout,
+        custom_format=custom_format,
+        passthrough=LOCAL_ART_ONLY,
+    )
+
+    await file(filer, release, f.staged)
+
+    filed_folder = f.library_files()[0].rpartition("/")[0]
+    assert target_folder(layout, release, "Rock", custom_format) == filed_folder
+
+
+def test_the_target_folder_drops_an_unknown_year_cleanly():
+    release = ok_computer(original_date=None)
+
+    folder = target_folder(Layout.GENRE_ARTIST_ALBUM_YEAR, release, "Rock")
+
+    assert folder == "Rock/Radiohead/OK Computer"
 
 
 def test_a_changed_beets_version_backs_up_beets_db_once_and_updates_the_marker(

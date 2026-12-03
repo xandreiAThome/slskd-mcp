@@ -9,7 +9,7 @@ from mcp import Client
 
 from slskd_mcp.__main__ import main
 from slskd_mcp.config import Config, PathsConfig, SlskdConfig
-from slskd_mcp.domain import TransferPhase
+from slskd_mcp.domain import Genre, TransferPhase
 from slskd_mcp.errors import ConfigError, ServiceUnavailable
 from slskd_mcp.flow import Services
 from slskd_mcp.server import App, build_server, create_app
@@ -75,9 +75,17 @@ async def test_request_choose_and_watch_a_download_get_filed(tmp_path: Path):
         assert choice["uploader"]["username"] == "flacfan"
         assert choice["quality"] == "FLAC 16-bit / 44.1 kHz"
         assert choice["completeness"]["tracks"] == "3/3"
+        assert item["top_genre"] == "Rock"
+        assert item["target"] == "Rock/Radiohead/OK Computer"
 
         chosen = await call(client, "choose", {"choice_id": choice["choice_id"]})
         assert chosen["result"]["status"] == "queued"
+        assert chosen["result"]["download"]["top_genre"] == "Rock"
+        assert chosen["result"]["download"]["genres"] == [
+            "alternative rock",
+            "art rock",
+            "electronic",
+        ]
         download_id = chosen["result"]["download"]["download_id"]
         assert download_id.startswith("dl-")
 
@@ -94,7 +102,7 @@ async def test_request_choose_and_watch_a_download_get_filed(tmp_path: Path):
         assert report["staging_folder"] == str(
             fakes.downloads / "slskd-mcp" / "Radiohead - OK Computer (1997)"
         )
-        album = fakes.filer.library / "Unsorted" / "Radiohead" / "OK Computer"
+        album = fakes.filer.library / "Rock" / "Radiohead" / "OK Computer"
         assert report["library_paths"][0] == str(album / "01 Airbag.flac")
         assert report["notes"] == []
         assert report["flag"] is None
@@ -595,3 +603,50 @@ async def test_check_setup_fails_a_state_db_from_a_newer_build(tmp_path: Path):
     [state] = [c for c in setup["checks"] if c["name"] == "data.state_db"]
     assert state["status"] == "fail"
     assert "newer slskd-mcp" in state["reason"]
+
+
+async def test_an_unclear_genre_is_asked_and_the_choice_is_remembered(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    fakes.mb.add(replace(ok_computer(), release_group_genres=(Genre("hyperpop", 7),)))
+    fakes.slskd.share(
+        "flacfan", folder_of(*TRACKS, folder="@@flacfan\\Radiohead\\OK Computer (1997)")
+    )
+
+    async with Client(build_server(fakes.app())) as client:
+        requested = await call(client, "request_release", {"items": [{"mbid": US}]})
+        [item] = requested["results"]
+        assert item["status"] == "needs_choice"
+        assert item["kind"] == "genre"
+        assert item["genres"] == ["hyperpop"]
+        assert item["release"]["title"] == "OK Computer"
+        electronic = next(c for c in item["choices"] if c["top_genre"] == "Electronic")
+
+        chosen = await call(
+            client, "choose", {"choice_id": electronic["choice_id"], "remember": True}
+        )
+        assert chosen["result"]["kind"] == "candidate"
+        assert chosen["result"]["target"] == "Electronic/Radiohead/OK Computer"
+
+        again = await call(client, "request_release", {"items": [{"mbid": US}]})
+        assert again["results"][0]["top_genre"] == "Electronic"
+
+
+async def test_auto_download_says_when_it_took_the_suggested_genre(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    fakes.mb.add(replace(ok_computer(), release_group_genres=(Genre("hyperpop", 7),)))
+    fakes.slskd.share(
+        "flacfan", folder_of(*TRACKS, folder="@@flacfan\\Radiohead\\OK Computer (1997)")
+    )
+
+    async with Client(build_server(fakes.app())) as client:
+        result = await client.call_tool(
+            "request_release",
+            {"items": [{"mbid": US, "genre": "Electronic"}], "auto_download": True},
+        )
+
+    assert isinstance(result.structured_content, dict)
+    [item] = result.structured_content["results"]
+    assert item["status"] == "queued"
+    assert item["genre_suggested"] is True
+    assert item["download"]["top_genre"] == "Electronic"
+    assert "suggested" in str(result.content)

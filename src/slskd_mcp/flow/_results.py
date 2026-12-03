@@ -33,6 +33,11 @@ class RequestItem:
     """Set for a single Track."""
     query: str | None = None
     """Free text the model couldn't split into fields; goes to MusicBrainz search as is."""
+    genre: str | None = None
+    """The model's suggested Top-level genre: taken under auto_download when the fit is
+    unclear."""
+    genres: tuple[str, ...] = ()
+    """The model's suggested specific genres: the last genre source."""
 
     @property
     def terms(self) -> SearchTerms:
@@ -67,10 +72,35 @@ class NeedsChoice:
     release: Release
     question: str
     choices: tuple[CandidateChoice, ...]
+    top_genre: str
+    """The Top-level genre decided for the Release, saved on the Download when queued."""
+    target: str
+    """The Library folder the Layout files it in, relative to the Library."""
     track: Track | None = None
     """Set for a single Track: only its file is downloaded from the chosen folder."""
     status: Literal["needs_choice"] = "needs_choice"
     kind: Literal["candidate"] = "candidate"
+
+
+@dataclass(frozen=True)
+class GenreChoice:
+    choice_id: str
+    top_genre: str
+
+
+@dataclass(frozen=True)
+class NeedsGenreChoice:
+    """The Release's Top-level genre is unclear: nothing maps, or Top-level genres tie.
+    Choosing one continues where the flow stopped; `remember` learns the fit."""
+
+    release: Release
+    question: str
+    choices: tuple[GenreChoice, ...]
+    genres: tuple[str, ...]
+    """The specific genres found, for the `genre` tag."""
+    track: Track | None = None
+    status: Literal["needs_choice"] = "needs_choice"
+    kind: Literal["genre"] = "genre"
 
 
 @dataclass(frozen=True)
@@ -121,6 +151,9 @@ class NeedsOverrideChoice:
 @dataclass(frozen=True)
 class Queued:
     download: Download
+    genre_suggested: bool = False
+    """The fit was unclear, so under auto_download the model's suggested Top-level genre was
+    taken without asking."""
     status: Literal["queued"] = "queued"
 
 
@@ -172,6 +205,7 @@ class QueueFailed:
 
 ItemResult = (
     NeedsChoice
+    | NeedsGenreChoice
     | NeedsReleaseGroupChoice
     | NeedsOverrideChoice
     | Queued
@@ -197,11 +231,6 @@ class ChoseTogether:
 
     results: tuple[tuple[str, ItemResult], ...]
     status: Literal["confirmed"] = "confirmed"
-
-
-ChooseOutcome = ItemResult | ChoiceExpired | ChoseTogether
-"""A Candidate choice queues; a Release group choice continues the request from there; a
-choice offered together (`Flow.offer_together`) makes each of its choices still open."""
 
 
 @dataclass(frozen=True)
@@ -267,6 +296,12 @@ class FilingFailedItem:
     reason: str
     leftovers: tuple[Path, ...]
     status: Literal["filing_failed"] = "filing_failed"
+
+
+ChooseOutcome = ItemResult | FiledItem | FilingFailedItem | ChoiceExpired | ChoseTogether
+"""A Candidate choice queues; a Release group choice continues the request from there; a
+genre choice continues the request, or files a retried staged folder; a choice offered
+together (`Flow.offer_together`) makes each of its choices still open."""
 
 
 @dataclass(frozen=True)

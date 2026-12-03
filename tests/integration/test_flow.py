@@ -25,7 +25,7 @@ from slskd_mcp.state import Store
 from tests.fakes.clock import FakeClock
 from tests.fakes.filer import FakeFiler
 from tests.fakes.musicbrainz import FakeMusicBrainz
-from tests.fakes.releases import JP, TRACKS, US, ok_computer
+from tests.fakes.releases import GENRES, JP, TRACKS, US, ok_computer
 from tests.fakes.slskd import ACCESS_DENIED, FakeSlskd, folder_of
 
 pytestmark = pytest.mark.anyio
@@ -60,6 +60,7 @@ def world(
     shortlist_size: int = 5,
     retry_failed_files: int = 1,
     quality: tuple[QualityTier, ...] = (QualityTier.FLAC, QualityTier.MP3_320),
+    genres: dict[str, list[str]] | None = None,
 ) -> World:
     clock = FakeClock()
     downloads = tmp_path / "downloads"
@@ -78,6 +79,7 @@ def world(
             shortlist_size=shortlist_size,
             retry_failed_files=retry_failed_files,
         ),
+        genres=genres,
     )
     services = Services(
         config=config,
@@ -351,7 +353,7 @@ async def test_a_succeeded_download_is_filed_in_the_same_call(tmp_path: Path):
     [call] = w.filer.calls
     assert call.folder == w.staging / "Radiohead - OK Computer (1997)"
     assert call.release.id == US
-    assert call.top_genre, "a placeholder Top-level genre until genres land"
+    assert call.top_genre == "Rock"
     assert report.library_paths == tuple(
         w.filer.library / call.top_genre / "Radiohead" / "OK Computer" / name
         for name in (
@@ -940,6 +942,7 @@ async def two_disc_download_with_clashing_names(w: World) -> str:
         release_group_id="rg-2",
         medium_count=2,
         tracks=(Track(1, 1, "Airbag", 284_000, "r1"), Track(2, 1, "Lull", 200_000, "r2")),
+        release_group_genres=GENRES,
     )
     w.mb.add(two_discs)
     base = "@@u\\Radiohead\\OK Computer (1997)"
