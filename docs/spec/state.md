@@ -4,7 +4,7 @@ From [Saving and retrying Flags and Unavailables](https://github.com/xandreiATho
 
 ## Storage
 
-- One SQLite file, `state.db`, in the data folder. Separate from `beets.db`; never in Staging or the Library.
+- One SQLite file, `state.db`, in the data folder. Never in Staging or the Ready folder.
 - SQLAlchemy 2.0 typed models; Alembic migrations applied automatically at server start.
 - **Backup before migrating:** when a migration is pending, `state.db` is first copied to `state.db.bak-<old revision>`. Only the latest backup is kept.
 - **Newer than this build:** if `state.db` is at an Alembic revision this build doesn't know (a downgrade), the server refuses to start with "state.db was written by a newer slskd-mcp (revision X); upgrade, or restore a backup". `check_setup` reports the same as a `fail`. See [`releases.md`](releases.md).
@@ -20,8 +20,6 @@ From [Saving and retrying Flags and Unavailables](https://github.com/xandreiATho
 | Unavailable | One per (Release ID, Track or none) |
 | Genre override | One per Release group |
 
-Learned genre mappings are a separate file in the data folder ([`genres.md`](genres.md)).
-
 ## Flags
 
 Each kind is fixed as blocking or advisory.
@@ -31,7 +29,7 @@ Each kind is fixed as blocking or advisory.
 | `missing-release` | blocking | the request (or the staged folder after an override download) | The Release isn't in MusicBrainz |
 | `weak-match` | blocking | the staged folder | beets skipped the import as a weak or partial match |
 | `filing-failed` | blocking | the staged folder | Filing failed 3 times in a row ([`filing.md`](filing.md)) |
-| `thin-genre` | advisory | the Release group | Queued with a thin genre; gains the Library path(s) once filed |
+| `thin-genre` | advisory | the Release group | Queued with a thin genre; gains the Ready folder path(s) once tagged |
 
 - Raising the same (subject, kind) again updates the existing record. A Release can carry several Flags.
 - `missing-release` keeps the original request (artist, title, single Track or not) so a retry can re-resolve it, plus the Discogs link or `elsewhere_url`. Only the Discogs ID and URL are stored.
@@ -49,7 +47,7 @@ Only when the user asks (`manage_pending` `retry`); never automatic. Targets one
 - **`missing-release`:** re-resolve in MusicBrainz, optionally with an MBID the user pastes in. If there's a staged folder it's imported; otherwise the normal request flow follows.
 - **`weak-match`:** re-import the staged folder, optionally pinned to a user-given MBID.
 - **`filing-failed`:** re-import the staged folder, once, as a fresh attempt.
-- **`thin-genre`:** fetch the votes again. If no longer thin, the Flag clears and only the `genre` tag is rewritten; the folder is never moved. A Download of the Release group not yet filed is filed with the new genres.
+- **`thin-genre`:** fetch the votes again. If no longer thin, the Flag clears; if the files are still in the Ready folder, only the `genre` tag is rewritten in place (the Library is never touched). A Download of the Release group not yet tagged uses the new genres.
 
 ## Clearing
 

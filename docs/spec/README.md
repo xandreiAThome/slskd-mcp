@@ -1,6 +1,6 @@
 # slskd-mcp v1 spec
 
-slskd-mcp is an MCP server that an AI client drives to find and download Releases through slskd, tag them from MusicBrainz, raise **Flags** for manual curation, and file them into the **Library**.
+slskd-mcp is an MCP server that an AI client drives to find and download Releases through slskd, tag them from MusicBrainz, raise **Flags** for manual curation, and place them in a **Ready folder** for the user to move into their **Library**.
 
 This folder is the source of truth for v1. It says **what** to build. The **why** lives in the decision tickets of the [Wayfinder map](https://github.com/xandreiAThome/slskd-mcp/issues/1) and in the [ADRs](../adr/), which each section links to. Use the vocabulary in [`GLOSSARY.md`](../../GLOSSARY.md); capitalised terms (Release, Candidate, Download, Flag…) mean exactly what it says.
 
@@ -11,11 +11,11 @@ Implementation is tracked as sub-issues of the v1 tracking issue. Each ticket li
 | File | Covers |
 |---|---|
 | [`config.md`](config.md) | Config file, secrets, paths, validation, reload, `slskd-mcp setup` |
-| [`tools.md`](tools.md) | The 8 MCP tools, the choice protocol, rules shared by every tool |
+| [`tools.md`](tools.md) | The 7 MCP tools, the choice protocol, rules shared by every tool |
 | [`request-flow.md`](request-flow.md) | Resolving a request in MusicBrainz, searching Soulseek, ranking Candidates |
 | [`downloads.md`](downloads.md) | Queueing, the status check, completion, failures, stalls, cancel |
-| [`filing.md`](filing.md) | Embedded beets, tagging, Layouts, filing into the Library |
-| [`genres.md`](genres.md) | Top-level genres, genre sources, the thin-genre Flag |
+| [`filing.md`](filing.md) | Embedded beets, tagging, naming into the Ready folder |
+| [`genres.md`](genres.md) | Specific genre sources and the thin-genre Flag |
 | [`duplicates.md`](duplicates.md) | The OpenSubsonic Library index and duplicate checks |
 | [`state.md`](state.md) | `state.db`, Flags, Unavailables, Download records, retry and clearing |
 | [`health-check.md`](health-check.md) | `check_setup` and its probes |
@@ -26,10 +26,10 @@ Implementation is tracked as sub-issues of the v1 tracking issue. Each ticket li
 
 ## Purpose
 
-- A personal tool first, open-sourced later. Anything personal (quality preferences, Top-level genres, Layout, paths) is **config**, not code.
+- A personal tool first, open-sourced later. Anything personal (quality preferences, paths) is **config**, not code.
 - **Driven by the client only.** The server provides tools; the AI client coordinates them during a conversation. There is no daemon, no watcher and no background work after a tool call returns.
 - **MusicBrainz first.** A wanted Release or Track is resolved in MusicBrainz before Soulseek is searched. Discogs (optional) only shows that it exists elsewhere.
-- **Storage-agnostic.** The Staging folder and the Library are ordinary paths on the MCP host (local disk, NFS, SMB…). slskd is reached only over HTTP and can run anywhere.
+- **Storage-agnostic.** The Staging folder and the Ready folder are ordinary paths on the MCP host (local disk, NFS, SMB…). slskd is reached only over HTTP and can run anywhere. The Library is read-only to slskd-mcp via the OpenSubsonic server ([ADR 0004](../adr/0004-tag-into-ready-folder.md)).
 - **Questions go through chat.** Tools return choices; the model asks the user. No MCP elicitation.
 
 ## Architecture
@@ -39,8 +39,8 @@ AI client ──stdio──▶ slskd-mcp ──HTTP──▶ slskd (search, down
                          │      ──HTTP──▶ MusicBrainz (resolve, tracklists, genres)
                          │      ──HTTP──▶ Discogs (optional: exists elsewhere, genres)
                          │      ──HTTP──▶ OpenSubsonic server (Library index, read-only)
-                         ├── embedded beets (tag + move Staging → Library)
-                         └── data folder: state.db, beets.db, beets config, learned genres
+                         ├── embedded beets (tag + move Staging → Ready folder)
+                         └── data folder: state.db, beets config
 ```
 
 - **Python with embedded beets** ([ADR 0001](../adr/0001-python-with-embedded-beets.md)). beets is pinned to one minor version and every beets call lives in one module.

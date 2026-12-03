@@ -7,8 +7,7 @@ From [Tagging and filing engine: beets vs. direct API vs. Picard](https://github
 - beets is embedded through a small `ImportSession` subclass, not the `beet` CLI, so outcomes (weak-match skip, duplicate) come back structured.
 - Pinned to one minor version (`beets==2.14.*`). **Every beets import lives in the `filing` module.** A beets upgrade is a deliberate, tested change.
 - **Private instance:** slskd-mcp generates its own beets config into the data folder on every config load. It never reads or changes a beets setup the user already has.
-- `beets.db` lives in the data folder, never in the Library (SQLite over NFS/SMB is unreliable). It only knows Releases slskd-mcp filed, so it is not the duplicate index.
-- **beets version marker:** a `beets.version` file next to `beets.db` records the beets version that last opened it. When the running beets version differs, `beets.db` is first copied to `beets.db.bak-<old version>` (beets migrates its own schema, which can't be undone), then the marker is updated. A `beets.db` with no marker counts as a version change, backed up to `beets.db.bak-unknown`. The new backup is written before older ones are deleted, and if the copy fails the marker is left as it was, so the next config load tries again. Only the latest backup is kept, and beets' own per-migration backups are off. A release that moves the beets pin says so under its Upgrade notes ([`releases.md`](releases.md)).
+- **Ephemeral database:** each tagging run uses a fresh temporary beets SQLite DB on the MCP host rather than a persistent `beets.db` (see [ADR 0004](../adr/0004-tag-into-ready-folder.md)). Nothing goes stale when the user moves or deletes Releases from the Ready folder.
 - **Release metadata:** beets' `musicbrainz` plugin is not loaded. The Download's Release, already looked up through slskd-mcp's MusicBrainz client, is handed to beets by an in-process metadata source, so all MusicBrainz traffic shares one 1 req/s queue ([ADR 0003](../adr/0003-release-metadata-from-our-own-musicbrainz-client.md)). Everything comes from the one Release lookup (`inc=artist-credits recordings media release-groups genres labels`), with no further MusicBrainz requests. Field names are beets':
   - **Release:** `album`, `mb_albumid`, `mb_releasegroupid`; album artist as credited (`albumartist`, `albumartists`), its MBIDs (`mb_albumartistid`, `mb_albumartistids`) and sort names (`albumartist_sort`, `albumartists_sort`); `year`/`month`/`day` and `original_year`/`month`/`day`; `country`, `disctotal`; `label` and `catalognum` (the first label and catalogue number listed, as beets' own MusicBrainz plugin; MusicBrainz's `[no label]` is left out); `albumtype` (the Release group's primary type, lowercase) and `albumtypes` (primary then secondary types); `albumstatus`, `media` (the medium format, or `Media` when the media differ or one is unknown), `barcode`, `script`, `language`; `comp` for Various Artists.
   - **Track:** `title`, `mb_trackid` (the recording), `disc`, `track`, `tracktotal`, `media`; the Track's own artist credit (`artist`, `artists`, `mb_artistid`, `mb_artistids`, `artist_sort`, `artists_sort`), which names featured artists. A Track without its own credit takes the Release's.
@@ -18,9 +17,9 @@ From [Tagging and filing engine: beets vs. direct API vs. Picard](https://github
 
 ### Generated config
 
-- `library`: `<data_dir>/beets.db`; `directory`: `paths.library`.
-- Import: **copy**, quiet, `quiet_fallback: skip`, **flat** (the whole staging subfolder, subfolders included, is one import, so a Release is filed or held as a whole). `flat` is forced after the passthrough. Staging keeps every file until the whole Release is in the Library (see Filing a succeeded Download).
-- `paths`: compiled from the Layout (below). `per_disc_numbering` on.
+- `library`: ephemeral temporary DB per run; `directory`: `paths.ready` (default `<slskd_downloads>/ready`).
+- Import: **copy**, quiet, `quiet_fallback: skip`, **flat** (the whole staging subfolder, subfolders included, is one import, so a Release is tagged or held as a whole). `flat` is forced after the passthrough. Staging keeps every file until the whole Release is in the Ready folder.
+- `paths`: fixed Release folder shape (`$albumartist - $album%if{$original_year, ($original_year)}/$disc_prefix$track $title`). `per_disc_numbering` on.
 - Plugins: `fetchart` (Cover Art Archive first) and `embedart` on. **All genre plugins off** (`lastgenre`, MusicBrainz `genres`).
 - beets' default `replace` rules on; Unicode kept (no asciify) unless overridden through `[beets]`.
 - Then the `[beets]` passthrough, minus the denylist ([`config.md`](config.md)).
@@ -44,38 +43,17 @@ From [Tagging and filing engine: beets vs. direct API vs. Picard](https://github
 
 **Filing never overwrites or changes an existing file in the Library.**
 
-## Layouts
+## Ready folder naming
 
-`layout` names a preset; the user never writes template syntax.
+All Releases and single Tracks land in the **Ready folder** (`paths.ready`, default `<slskd_downloads>/ready`) with one consistent shape:
 
-| Preset | Example |
-|---|---|
-| `genre-artist-album-year` (**default**) | `Rock/Radiohead/OK Computer (1997)/01 Airbag.flac` |
-| `genre-artist-album` | `Rock/Radiohead/OK Computer/01 Airbag.flac` |
-| `artist-album-year` | `Radiohead/OK Computer (1997)/01 Airbag.flac` |
-| `artist-album` | `Radiohead/OK Computer/01 Airbag.flac` |
-| `custom` | Raw beets path format from `[layout_custom].format`; suggested only when no preset fits the existing Library |
+```
+$albumartist - $album%if{$original_year, ($original_year)}/$disc_prefix$track $title
+```
 
-Presets compile to beets path formats using fields registered in process: `$top_genre` (from the Download record) and a disc prefix.
+Example: `Radiohead - OK Computer (1997)/01 Airbag.flac` (and `1-01` / `2-01` for multi-disc Releases).
 
-Rules for every preset:
-
-- The artist folder is the **album artist as credited**, not the sort name ("The Beatles").
-- The year is the **Release group's original year**. When unknown it is **dropped cleanly** (`OK Computer/`, never `()` or `0000`).
-- `%aunique{}` adds a disambiguator only when two editions of the same album are both in the Library.
-- One folder per Release. Tracks are `01 Title.ext`; `1-01` / `2-01` only when the Release has more than one disc.
-- No special cases: compilations land under `Various Artists`; singles and EPs are filed like albums.
-- A Layout change applies only to Releases filed after it. Already-filed Releases are never moved.
-
-## `preview_layout`
-
-See [`tools.md`](tools.md). It renders each preset against a real or sample Release, suggests a preset from the existing Library's top folder levels (a third, the Release folders, for a genre-first Library), and exports the compiled beets `paths:` config for the README's "Adopting an existing library" guide.
-
-## Adopting an existing library (README guide)
-
-Re-laying out or retagging existing music is not a server tool. The README explains doing it once, outside the server, with the user's own beets and the exported `paths:` config:
-
-- **Move only** (`-A`, `write: no`): the safe default. Back up Navidrome's DB first.
-- **Autotag and move:** adds MusicBrainz IDs. Back up Navidrome's DB and the music, since tags are rewritten.
-
-Written against Navidrome 0.65.0; see [`verify.md`](verify.md).
+- The artist is the **album artist as credited**, not the sort name ("The Beatles").
+- The year is the **Release group's original year**, dropped cleanly when unknown (`OK Computer/`, never `()` or `0000`).
+- Single Tracks use the same Release-folder shape (`Daft Punk - Discovery (2001)/11 Veridis Quo.flac`).
+- Moving Releases from the Ready folder into the Library is the user's responsibility ([ADR 0004](../adr/0004-tag-into-ready-folder.md)).

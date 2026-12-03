@@ -9,11 +9,10 @@ The response also reports the running slskd-mcp version ([`releases.md`](release
 ## Data folder
 
 - `state.db` is not at a revision newer than this build knows ([`state.md`](state.md)).
-- The learned-mappings file, if present, is not at a newer `version` ([`genres.md`](genres.md)).
 
 ## Config
 
-- File found, parses, no unknown keys, no denylisted `[beets]` keys, no overlap between `paths.library` and `paths.slskd_downloads`.
+- File found, parses, no unknown keys, no denylisted `[beets]` keys, no overlap between `paths.ready` and the Staging folder.
 - Secrets: "set / not set" only.
 
 ## slskd
@@ -25,7 +24,7 @@ The response also reports the running slskd-mcp version ([`releases.md`](release
 
 ## Paths
 
-- `paths.slskd_downloads`, the Staging folder and `paths.library` exist and are writable.
+- `paths.slskd_downloads`, the Staging folder and `paths.ready` (default `<slskd_downloads>/ready`) exist and are writable.
 - The data folder exists (create it) and is writable.
 
 ## OpenSubsonic
