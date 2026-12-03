@@ -15,6 +15,10 @@ Issues live in GitHub Issues for `xandreiAThome/slskd-mcp` (via the `gh` CLI). S
 
 Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
 
+### Code review
+
+When a skill's steps call `code-review`, they mean the standards-and-spec review: invoke it by its full name, `mattpocock-skills:code-review`.
+
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
