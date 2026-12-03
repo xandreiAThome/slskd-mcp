@@ -15,7 +15,7 @@ import httpx
 import pytest
 
 from slskd_mcp.clients.musicbrainz import MusicBrainz
-from slskd_mcp.config import Config, DownloadConfig, PathsConfig, SlskdConfig
+from slskd_mcp.config import Config, DownloadConfig, OpenSubsonicConfig, PathsConfig, SlskdConfig
 from slskd_mcp.flow import (
     Flagged,
     Flow,
@@ -107,6 +107,7 @@ async def request_asking(
     mb = MusicBrainz.create(contact="", clock=clock, transport=httpx.MockTransport(server))
     config = Config(
         slskd=SlskdConfig(url="http://slskd", api_key="k"),
+        opensubsonic=OpenSubsonicConfig(url="http://navidrome", user="u", password="p"),
         data_dir=str(tmp_path / "data"),
         paths=PathsConfig(slskd_downloads=str(downloads), library=str(filer.library)),
         download=DownloadConfig(),

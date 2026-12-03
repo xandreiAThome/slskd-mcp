@@ -6,7 +6,7 @@ from pathlib import Path
 import anyio
 import pytest
 
-from slskd_mcp.config import Config, DownloadConfig, PathsConfig, SlskdConfig
+from slskd_mcp.config import Config, DownloadConfig, OpenSubsonicConfig, PathsConfig, SlskdConfig
 from slskd_mcp.domain import QualityTier, Release, SharedFile, Track, TransferPhase
 from slskd_mcp.errors import NotFound
 from slskd_mcp.flow import (
@@ -72,6 +72,7 @@ def world(
     config = Config(
         auto_download=auto_download,
         slskd=SlskdConfig(url="http://slskd", api_key="k"),
+        opensubsonic=OpenSubsonicConfig(url="http://navidrome", user="u", password="p"),
         data_dir=str(tmp_path / "data"),
         paths=PathsConfig(slskd_downloads=str(downloads), library=str(filer.library)),
         download=DownloadConfig(

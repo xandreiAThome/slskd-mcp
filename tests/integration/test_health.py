@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from slskd_mcp.clients.slskd import Access
-from slskd_mcp.config import Config, PathsConfig, SlskdConfig
+from slskd_mcp.config import Config, OpenSubsonicConfig, PathsConfig, SlskdConfig
 from slskd_mcp.errors import AuthRejected, ConfigError, ServiceUnavailable
 from slskd_mcp.health import Check, check_setup
 from slskd_mcp.state import LearnedGenres, Store
@@ -22,6 +22,7 @@ def setup(tmp_path: Path) -> tuple[Config, FakeSlskd]:
     config = Config(
         data_dir=str(tmp_path / "data"),
         slskd=SlskdConfig(url="http://slskd", api_key="secret"),
+        opensubsonic=OpenSubsonicConfig(url="http://navidrome", user="u", password="p"),
         paths=PathsConfig(slskd_downloads=str(downloads), library=str(tmp_path / "library")),
     )
     return config, FakeSlskd(downloads, FakeClock())

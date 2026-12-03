@@ -736,6 +736,11 @@ _CONFIG = """
 url = 'http://slskd.lan:5030'
 api_key = 'k'
 
+[opensubsonic]
+url = 'http://navidrome.lan:4533'
+user = 'u'
+password = 'p'
+
 [paths]
 slskd_downloads = '/music/unsorted'
 library = '/music/library'

@@ -8,7 +8,7 @@ import pytest
 from mcp import Client
 
 from slskd_mcp.__main__ import main
-from slskd_mcp.config import Config, PathsConfig, SlskdConfig
+from slskd_mcp.config import Config, OpenSubsonicConfig, PathsConfig, SlskdConfig
 from slskd_mcp.domain import Genre, TransferPhase
 from slskd_mcp.errors import ConfigError, ServiceUnavailable
 from slskd_mcp.flow import Services
@@ -37,6 +37,7 @@ class Fakes:
         self.config: Config | ConfigError = Config(
             data_dir=str(tmp_path / "data"),
             slskd=SlskdConfig(url="http://slskd", api_key="sekrit-key"),
+            opensubsonic=OpenSubsonicConfig(url="http://navidrome", user="u", password="p"),
             paths=PathsConfig(slskd_downloads=str(self.downloads), library=str(self.filer.library)),
         )
 
@@ -466,6 +467,7 @@ async def test_a_data_folder_that_cannot_be_written_is_the_shared_error_shape(tm
     config.write_text(
         f"data_dir = '{tmp_path / 'data'}'\n"
         "[slskd]\nurl = 'http://slskd'\napi_key = 'k'\n"
+        "[opensubsonic]\nurl = 'http://navidrome'\nuser = 'u'\npassword = 'p'\n"
         f"[paths]\nslskd_downloads = '{tmp_path / 'downloads'}'\n"
         f"library = '{tmp_path / 'library'}'\n"
     )
@@ -563,6 +565,7 @@ def write_config(tmp_path: Path) -> Path:
     config.write_text(
         f"data_dir = '{tmp_path / 'data'}'\n"
         "[slskd]\nurl = 'http://slskd'\napi_key = 'k'\n"
+        "[opensubsonic]\nurl = 'http://navidrome'\nuser = 'u'\npassword = 'p'\n"
         f"[paths]\nslskd_downloads = '{tmp_path / 'downloads'}'\n"
         f"library = '{tmp_path / 'library'}'\n"
     )

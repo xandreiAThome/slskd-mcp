@@ -24,6 +24,17 @@ class SlskdConfig(_Section):
     api_key: str = Field(default="", repr=False)
 
 
+class OpenSubsonicConfig(_Section):
+    """The OpenSubsonic server that is the Library index. Read-only."""
+
+    url: str
+    user: str = ""
+    password: str = Field(default="", repr=False)
+    """Sent as a salted token, or hex-encoded when the server refuses tokens."""
+    token: str = Field(default="", repr=False)
+    """An OpenSubsonic API key (`apiKeyAuthentication`), sent instead of user and password."""
+
+
 class PathsConfig(_Section):
     slskd_downloads: str
     """slskd's downloads directory, as seen from the MCP host."""
@@ -60,10 +71,10 @@ class Config(BaseModel):
     slskd: SlskdConfig
     paths: PathsConfig
     musicbrainz: MusicBrainzConfig = MusicBrainzConfig()
+    opensubsonic: OpenSubsonicConfig
     download: DownloadConfig = DownloadConfig()
     # Sections this slice doesn't read yet. Declared so a full config file loads; their keys
     # are typed when the slice that reads them lands (full validation: #26).
-    opensubsonic: dict[str, object] | None = None
     discogs: dict[str, object] | None = None
     layout_custom: LayoutCustomConfig | None = None
     genres: dict[str, list[str]] | None = None

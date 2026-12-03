@@ -15,7 +15,11 @@ from slskd_mcp.domain import Layout
 from slskd_mcp.errors import ConfigError
 
 CONFIG_ENV = "SLSKD_MCP_CONFIG"
-SECRET_ENV = {("slskd", "api_key"): "SLSKD_API_KEY"}
+SECRET_ENV = {
+    ("slskd", "api_key"): "SLSKD_API_KEY",
+    ("opensubsonic", "password"): "OPENSUBSONIC_PASSWORD",
+    ("opensubsonic", "token"): "OPENSUBSONIC_TOKEN",
+}
 SETUP_HINT = "run `slskd-mcp setup` to create one"
 
 
@@ -47,11 +51,22 @@ def load(path: Path) -> Config | ConfigError:
         key = ".".join(str(part) for part in first["loc"])
         return ConfigError(_problem(first["type"], first["msg"]), file=file, key=key)
 
-    for (section, key), env in SECRET_ENV.items():
-        if not getattr(getattr(config, section), key):
-            return ConfigError(
-                f"not set; set it here or in {env}", file=file, key=f"{section}.{key}"
-            )
+    if not config.slskd.api_key:
+        return ConfigError(
+            "not set; set it here or in SLSKD_API_KEY", file=file, key="slskd.api_key"
+        )
+    subsonic = config.opensubsonic
+    if not (subsonic.password or subsonic.token):
+        return ConfigError(
+            "not set; set a password here or in OPENSUBSONIC_PASSWORD, "
+            "or an API key as token here or in OPENSUBSONIC_TOKEN",
+            file=file,
+            key="opensubsonic.password",
+        )
+    if subsonic.password and not subsonic.token and not subsonic.user:
+        return ConfigError(
+            "a password needs the user it belongs to", file=file, key="opensubsonic.user"
+        )
     return _check(config, file)
 
 
