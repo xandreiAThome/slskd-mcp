@@ -1,0 +1,1988 @@
+{
+ "created": "2026-12-02T13:30:20.259Z",
+ "count": 85,
+ "offset": 0,
+ "releases": [
+  {
+   "id": "51d2bd37-b581-494c-a84a-0fb725cd02ee",
+   "score": 100,
+   "count": 1,
+   "title": "Génesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "spa",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Génesis",
+     "artist": {
+      "id": "8423f6c6-1df3-4ceb-84bc-5121797455db",
+      "name": "Génesis",
+      "sort-name": "Génesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "7c0e0bfb-3f8e-4692-9360-6d519a060f52",
+    "title": "Génesis",
+    "primary-type": "Album"
+   },
+   "date": "1972",
+   "country": "CO"
+  },
+  {
+   "id": "562cd047-55b9-4b36-89b8-ab68ccd31f90",
+   "score": 100,
+   "count": 1,
+   "title": "Génesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "spa",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Génesis",
+     "artist": {
+      "id": "8423f6c6-1df3-4ceb-84bc-5121797455db",
+      "name": "Génesis",
+      "sort-name": "Génesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "899b1d65-d7db-460e-a0cd-944e375dae6b",
+    "title": "Génesis",
+    "primary-type": "Album"
+   },
+   "date": "1974",
+   "country": "CO",
+   "label-info": [
+    {
+     "catalog-number": "E-LDF-1121",
+     "label": {
+      "id": "16a287db-04bd-41f0-9f0d-6d753565e303",
+      "name": "Codiscos"
+     }
+    }
+   ]
+  },
+  {
+   "id": "7722b8c5-f506-493f-8972-6e60191c8d5d",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "barcode": "0602567489801",
+   "label-info": [
+    {
+     "catalog-number": "6748980",
+     "label": {
+      "id": "49b58bdb-3d74-40c6-956a-4c4b46115c9c",
+      "name": "Virgin"
+     }
+    },
+    {
+     "catalog-number": "6748980",
+     "label": {
+      "id": "924da91f-86a6-4f15-842f-b9afb645fe5c",
+      "name": "Charisma"
+     }
+    }
+   ]
+  },
+  {
+   "id": "be432c8b-1fb8-475b-a837-1b8d625186aa",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "2008-10-10",
+   "country": "XE",
+   "barcode": "5099923498228",
+   "label-info": [
+    {
+     "catalog-number": "5099923498228",
+     "label": {
+      "id": "49b58bdb-3d74-40c6-956a-4c4b46115c9c",
+      "name": "Virgin"
+     }
+    }
+   ]
+  },
+  {
+   "id": "b86f779c-d589-457f-8eca-17751c535fc7",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "",
+   "country": "US"
+  },
+  {
+   "id": "4d593379-6d67-4f60-a80f-a49b13d2a06f",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "1983",
+   "country": "DE",
+   "barcode": "042281428715",
+   "label-info": [
+    {
+     "catalog-number": "814 287-1",
+     "label": {
+      "id": "1b3b52a5-ef89-4f8b-8d5f-e15a7a58863b",
+      "name": "Vertigo"
+     }
+    }
+   ]
+  },
+  {
+   "id": "9eb71518-c50b-467c-bd1a-b36b790ceec9",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "disambiguation": "made in West Germany",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "1984-01",
+   "country": "US",
+   "barcode": "075678011627",
+   "label-info": [
+    {
+     "catalog-number": "7 80116-2",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    },
+    {
+     "catalog-number": "814287-2",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "9b6cd46d-4e28-4b76-88f8-f9687e1a1ae2",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "2023",
+   "country": "DE",
+   "barcode": "603497826513",
+   "label-info": [
+    {
+     "catalog-number": "603497826513",
+     "label": {
+      "id": "f1af31a6-389a-44fe-a47b-6bf14f2175ae",
+      "name": "Craft Recordings"
+     }
+    },
+    {
+     "catalog-number": "R2 374652 / 603497826513",
+     "label": {
+      "id": "c4f2cf49-b57c-4cc1-8061-f54400704ac4",
+      "name": "Rhino"
+     }
+    }
+   ]
+  },
+  {
+   "id": "673736cf-96d8-408c-9c51-b11ac418bba0",
+   "score": 100,
+   "count": 2,
+   "title": "Genesis",
+   "status": "Official",
+   "disambiguation": "45 rpm, 180g vinyl",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "2025-02",
+   "country": "CA",
+   "barcode": "753088754371",
+   "label-info": [
+    {
+     "catalog-number": "APA 043-45",
+     "label": {
+      "id": "f1af31a6-389a-44fe-a47b-6bf14f2175ae",
+      "name": "Craft Recordings"
+     }
+    },
+    {
+     "catalog-number": "APA 043-45",
+     "label": {
+      "id": "c4f2cf49-b57c-4cc1-8061-f54400704ac4",
+      "name": "Rhino"
+     }
+    },
+    {
+     "catalog-number": "APA 043-45",
+     "label": {
+      "id": "fbc379e0-b926-4bfa-94ef-96753c397654",
+      "name": "Analogue Productions"
+     }
+    }
+   ]
+  },
+  {
+   "id": "2c6fd03d-aede-4137-ba22-f98f9d5b39cf",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "1983",
+   "country": "FR",
+   "barcode": "",
+   "label-info": [
+    {
+     "catalog-number": "814 287-4",
+     "label": {
+      "id": "1b3b52a5-ef89-4f8b-8d5f-e15a7a58863b",
+      "name": "Vertigo"
+     }
+    }
+   ]
+  },
+  {
+   "id": "72ce18dd-f6fc-449b-b542-2abc5d56e548",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "1983-10-03",
+   "country": "US",
+   "barcode": "075678011610",
+   "label-info": [
+    {
+     "catalog-number": "7 80116-1",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    },
+    {
+     "catalog-number": "80116-1",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "9a8d44ef-d286-496f-8909-2c6a8c14b27f",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "1999-03-31",
+   "country": "JP",
+   "barcode": "4988006766402",
+   "label-info": [
+    {
+     "catalog-number": "VJCP-68107",
+     "label": {
+      "id": "49b58bdb-3d74-40c6-956a-4c4b46115c9c",
+      "name": "Virgin"
+     }
+    }
+   ]
+  },
+  {
+   "id": "3d1b2a9d-9e31-49ac-9b3d-15569ecf8405",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "1983-10-03",
+   "country": "NL",
+   "barcode": "042281428715",
+   "label-info": [
+    {
+     "catalog-number": "832 178-1",
+     "label": {
+      "id": "995428e7-81b6-41dd-bd38-5a7a0ece8ad6",
+      "name": "Mercury Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "defb9958-b14b-390e-9a3e-930da43e67d0",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "1997",
+   "country": "BR",
+   "barcode": "077778643623",
+   "label-info": [
+    {
+     "label": {
+      "id": "1644d8bc-b558-447f-82eb-5d6829988156",
+      "name": "Virgin Records America, Inc."
+     }
+    }
+   ]
+  },
+  {
+   "id": "807fdcdb-230a-44da-84bd-bfd7a0d7f628",
+   "score": 100,
+   "count": 2,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "0a7225eb-7177-3cdc-92d8-23e8541831ee",
+    "title": "From Genesis to Revelation",
+    "primary-type": "Album"
+   },
+   "date": "2010",
+   "country": "NL",
+   "barcode": "8712155117411",
+   "label-info": [
+    {
+     "catalog-number": "TIN20003",
+     "label": {
+      "id": "1feeab0d-e6f9-44a9-b76a-357c7ecf0bd5",
+      "name": "Weton‐Wesgram"
+     }
+    }
+   ]
+  },
+  {
+   "id": "c666df82-d2d5-3bce-ab58-eb87a9939793",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "1987",
+   "country": "GB",
+   "barcode": "5012981199920",
+   "label-info": [
+    {
+     "catalog-number": "GEN CD1",
+     "label": {
+      "id": "49b58bdb-3d74-40c6-956a-4c4b46115c9c",
+      "name": "Virgin"
+     }
+    }
+   ]
+  },
+  {
+   "id": "593ec60b-60d0-4b5b-b573-b7a7c561c3ba",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "disambiguation": "made in Japan",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "",
+   "country": "US",
+   "barcode": "",
+   "label-info": [
+    {
+     "catalog-number": "7 80116-2",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    },
+    {
+     "catalog-number": "814287-2",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "2d5743cc-2cbc-4395-83e0-3cf02414cdb4",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "1985-06-01",
+   "country": "JP",
+   "barcode": "4988011303999",
+   "label-info": [
+    {
+     "catalog-number": "32PD-17",
+     "label": {
+      "id": "1b3b52a5-ef89-4f8b-8d5f-e15a7a58863b",
+      "name": "Vertigo"
+     }
+    }
+   ]
+  },
+  {
+   "id": "d97a91b6-aca8-484e-9163-be925e779b36",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "",
+   "country": "DE",
+   "barcode": "042281428722",
+   "label-info": [
+    {
+     "catalog-number": "814 287-2",
+     "label": {
+      "id": "1b3b52a5-ef89-4f8b-8d5f-e15a7a58863b",
+      "name": "Vertigo"
+     }
+    }
+   ]
+  },
+  {
+   "id": "4c01d987-fb7a-4b1a-ab7b-3677f6b742b5",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "disambiguation": "matrix/runout 814 287-2 01",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "1984",
+   "country": "GB",
+   "barcode": "",
+   "label-info": [
+    {
+     "catalog-number": "GEN CD1",
+     "label": {
+      "id": "924da91f-86a6-4f15-842f-b9afb645fe5c",
+      "name": "Charisma"
+     }
+    },
+    {
+     "catalog-number": "GEN CD1",
+     "label": {
+      "id": "49b58bdb-3d74-40c6-956a-4c4b46115c9c",
+      "name": "Virgin"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ff341182-9129-44c4-8636-28d372817209",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "1983",
+   "country": "CA",
+   "barcode": "777495403776",
+   "label-info": [
+    {
+     "catalog-number": "A2 80116",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "62b8b464-9262-40f2-9b24-418a127e1b1d",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "2007-11-20",
+   "country": "US",
+   "barcode": "081227996451",
+   "label-info": [
+    {
+     "catalog-number": "R2 300924",
+     "label": {
+      "id": "c4f2cf49-b57c-4cc1-8061-f54400704ac4",
+      "name": "Rhino"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ace4a1a4-6482-38fe-b50a-f36d01a274dd",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "1983-10-03",
+   "country": "US",
+   "barcode": "075678011627",
+   "label-info": [
+    {
+     "catalog-number": "7 80116-2",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ae64b10d-8f66-3ea0-ac23-e4c4bd64ee21",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "1983",
+   "country": "NL",
+   "barcode": "042281428715",
+   "label-info": [
+    {
+     "catalog-number": "814 287-1",
+     "label": {
+      "id": "1b3b52a5-ef89-4f8b-8d5f-e15a7a58863b",
+      "name": "Vertigo"
+     }
+    }
+   ]
+  },
+  {
+   "id": "915acd6a-952e-43b1-ad7c-14ad89e1d866",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "disambiguation": "red print on CD, matrix code EMI Swindon",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "1983",
+   "country": "GB",
+   "barcode": "0077778643623",
+   "label-info": [
+    {
+     "catalog-number": "0777 7 86436 2 3",
+     "label": {
+      "id": "49b58bdb-3d74-40c6-956a-4c4b46115c9c",
+      "name": "Virgin"
+     }
+    },
+    {
+     "catalog-number": "GENCD 1",
+     "label": {
+      "id": "49b58bdb-3d74-40c6-956a-4c4b46115c9c",
+      "name": "Virgin"
+     }
+    }
+   ]
+  },
+  {
+   "id": "b5142ce3-fe68-44b7-a217-8b1558bc2a11",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "1985",
+   "country": "GB",
+   "barcode": "",
+   "label-info": [
+    {
+     "catalog-number": "GEN CD1",
+     "label": {
+      "id": "49b58bdb-3d74-40c6-956a-4c4b46115c9c",
+      "name": "Virgin"
+     }
+    },
+    {
+     "catalog-number": "GEN CD1",
+     "label": {
+      "id": "924da91f-86a6-4f15-842f-b9afb645fe5c",
+      "name": "Charisma"
+     }
+    }
+   ]
+  },
+  {
+   "id": "832bbf59-103a-4708-a4bc-412db68d91da",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "disambiguation": "NIMBUS, no barcode",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "1986",
+   "country": "GB",
+   "barcode": "",
+   "label-info": [
+    {
+     "catalog-number": "GEN CD1",
+     "label": {
+      "id": "924da91f-86a6-4f15-842f-b9afb645fe5c",
+      "name": "Charisma"
+     }
+    },
+    {
+     "catalog-number": "GEN CD1",
+     "label": {
+      "id": "49b58bdb-3d74-40c6-956a-4c4b46115c9c",
+      "name": "Virgin"
+     }
+    }
+   ]
+  },
+  {
+   "id": "7274ebbe-bf94-46ca-b810-7c5dbd7c7498",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "1987",
+   "country": "NL",
+   "barcode": "077778643623",
+   "label-info": [
+    {
+     "catalog-number": "0777 7 86436 2 3",
+     "label": {
+      "id": "49b58bdb-3d74-40c6-956a-4c4b46115c9c",
+      "name": "Virgin"
+     }
+    }
+   ]
+  },
+  {
+   "id": "9946e449-2a2b-4d81-83e2-8609c2369a63",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "1983",
+   "country": "GB",
+   "barcode": "",
+   "label-info": [
+    {
+     "catalog-number": "GENLP 1",
+     "label": {
+      "id": "924da91f-86a6-4f15-842f-b9afb645fe5c",
+      "name": "Charisma"
+     }
+    }
+   ]
+  },
+  {
+   "id": "6e5b30f2-2ef0-4074-81dc-0f55003d2f4b",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "0a7225eb-7177-3cdc-92d8-23e8541831ee",
+    "title": "From Genesis to Revelation",
+    "primary-type": "Album"
+   },
+   "date": "1990",
+   "country": "DE",
+   "barcode": "084815017422",
+   "label-info": [
+    {
+     "catalog-number": "CDGLP 449",
+     "label": {
+      "id": "fb053b4a-5941-43d9-962f-333195b675b5",
+      "name": "Green Line Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "53e6c143-7d82-31a4-91d5-d0ee4155fcbb",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "1990",
+   "country": "CA",
+   "barcode": "075678011627",
+   "label-info": [
+    {
+     "catalog-number": "CD 80116",
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ceba60e8-5c24-4bdc-84fd-a4b341909705",
+   "score": 100,
+   "count": 4,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "2007-10-02",
+   "country": "GB",
+   "barcode": "5099950382729",
+   "label-info": [
+    {
+     "catalog-number": "5099950382828",
+     "label": {
+      "id": "49b58bdb-3d74-40c6-956a-4c4b46115c9c",
+      "name": "Virgin"
+     }
+    },
+    {
+     "catalog-number": "5099950382729",
+     "label": {
+      "id": "49b58bdb-3d74-40c6-956a-4c4b46115c9c",
+      "name": "Virgin"
+     }
+    }
+   ]
+  },
+  {
+   "id": "e883eebb-eb5c-4e21-a481-3c9125e13eb6",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "2026-04-15",
+   "country": "US",
+   "barcode": "753088754364",
+   "label-info": [
+    {
+     "catalog-number": "CAPA 043-SA",
+     "label": {
+      "id": "f1af31a6-389a-44fe-a47b-6bf14f2175ae",
+      "name": "Craft Recordings"
+     }
+    },
+    {
+     "catalog-number": "CAPA 043-SA",
+     "label": {
+      "id": "c4f2cf49-b57c-4cc1-8061-f54400704ac4",
+      "name": "Rhino"
+     }
+    },
+    {
+     "catalog-number": "CAPA 043-SA",
+     "label": {
+      "id": "fbc379e0-b926-4bfa-94ef-96753c397654",
+      "name": "Analogue Productions"
+     }
+    }
+   ]
+  },
+  {
+   "id": "1c2b48d2-86c6-306e-a25e-7f1070abd669",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "1983",
+   "country": "DE",
+   "barcode": "042281428722",
+   "label-info": [
+    {
+     "catalog-number": "814 287‐2",
+     "label": {
+      "id": "1b3b52a5-ef89-4f8b-8d5f-e15a7a58863b",
+      "name": "Vertigo"
+     }
+    }
+   ]
+  },
+  {
+   "id": "60560431-429c-4298-8a98-921ad7d45a44",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "barcode": "0602547902030",
+   "label-info": [
+    {
+     "catalog-number": "0602547902030",
+     "label": {
+      "id": "49b58bdb-3d74-40c6-956a-4c4b46115c9c",
+      "name": "Virgin"
+     }
+    }
+   ]
+  },
+  {
+   "id": "88384b3f-bc6c-43f1-b896-9a230ea77ed3",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "2013-11-11",
+   "country": "XE",
+   "barcode": "0602537574162",
+   "label-info": [
+    {
+     "catalog-number": "0602537574162",
+     "label": {
+      "id": "49b58bdb-3d74-40c6-956a-4c4b46115c9c",
+      "name": "Virgin"
+     }
+    },
+    {
+     "catalog-number": "0602537574162",
+     "label": {
+      "id": "924da91f-86a6-4f15-842f-b9afb645fe5c",
+      "name": "Charisma"
+     }
+    }
+   ]
+  },
+  {
+   "id": "2e3d80d4-0b4a-4a5c-9184-3d0909a6f0af",
+   "score": 100,
+   "count": 2,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "0a7225eb-7177-3cdc-92d8-23e8541831ee",
+    "title": "From Genesis to Revelation",
+    "primary-type": "Album"
+   },
+   "date": "2007",
+   "country": "GB",
+   "barcode": "8717423057673",
+   "label-info": [
+    {
+     "catalog-number": "ORANGE241",
+     "label": {
+      "id": "1feeab0d-e6f9-44a9-b76a-357c7ecf0bd5",
+      "name": "Weton‐Wesgram"
+     }
+    }
+   ]
+  },
+  {
+   "id": "289777f1-0efa-430d-a60d-36acc36cf43b",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "1983",
+   "country": "XE",
+   "barcode": "0077778643623",
+   "label-info": [
+    {
+     "catalog-number": "7 86436 2",
+     "label": {
+      "id": "924da91f-86a6-4f15-842f-b9afb645fe5c",
+      "name": "Charisma"
+     }
+    },
+    {
+     "catalog-number": "GEN CD1",
+     "label": {
+      "id": "49b58bdb-3d74-40c6-956a-4c4b46115c9c",
+      "name": "Virgin"
+     }
+    }
+   ]
+  },
+  {
+   "id": "02c9ccb3-2895-4607-bb78-42f9778dabfa",
+   "score": 100,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "48bb31b2-1b07-38ec-9ef2-3bb52c1f9411",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "1983",
+   "country": "GB",
+   "barcode": "",
+   "label-info": [
+    {
+     "catalog-number": "GENMC 1",
+     "label": {
+      "id": "924da91f-86a6-4f15-842f-b9afb645fe5c",
+      "name": "Charisma"
+     }
+    }
+   ]
+  },
+  {
+   "id": "537f7220-c395-4104-b0a7-e496f4afa490",
+   "score": 96,
+   "count": 1,
+   "title": "The Genesis of Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "0a7225eb-7177-3cdc-92d8-23e8541831ee",
+    "title": "From Genesis to Revelation",
+    "primary-type": "Album"
+   },
+   "date": "2006-10-30",
+   "country": "GB",
+   "barcode": "",
+   "label-info": [
+    {
+     "catalog-number": "REVVCDA002",
+     "label": {
+      "id": "bb8b67fd-0366-428b-a9fd-a3347c8c63fe",
+      "name": "Revvolution"
+     }
+    }
+   ]
+  },
+  {
+   "id": "320c7627-725e-40d6-85d6-b6d32da9a58f",
+   "score": 91,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Domo Genesis",
+     "artist": {
+      "id": "0ad99596-cbec-4726-af16-138e2a9268a1",
+      "name": "Domo Genesis",
+      "sort-name": "Domo Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "53eaad5b-273c-44ba-b4f1-4e6955a82c0b",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "2016-03-25",
+   "country": "US",
+   "barcode": "889853292615",
+   "label-info": [
+    {
+     "catalog-number": "88985 32879 1",
+     "label": {
+      "id": "52833048-43ea-4c09-92e0-83323efa5cfe",
+      "name": "Odd Future Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "52ff4822-04ea-4793-9142-13dbb08affb9",
+   "score": 91,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Domo Genesis",
+     "artist": {
+      "id": "0ad99596-cbec-4726-af16-138e2a9268a1",
+      "name": "Domo Genesis",
+      "sort-name": "Domo Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "53eaad5b-273c-44ba-b4f1-4e6955a82c0b",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "2016-03-25",
+   "country": "US",
+   "barcode": "886445768459",
+   "label-info": [
+    {
+     "label": {
+      "id": "52833048-43ea-4c09-92e0-83323efa5cfe",
+      "name": "Odd Future Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "6cfe10af-02b0-4655-9437-ea186f38673b",
+   "score": 91,
+   "count": 1,
+   "title": "Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Tommy Genesis",
+     "artist": {
+      "id": "6281bbf0-3279-42b5-8692-a82a7296b3a1",
+      "name": "Tommy Genesis",
+      "sort-name": "Genesis, Tommy"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "23609ab7-da80-4945-910a-46bf6791e391",
+    "title": "Genesis",
+    "primary-type": "Album"
+   },
+   "date": "2025-07-25",
+   "country": "XW",
+   "barcode": "196873177083",
+   "label-info": [
+    {
+     "catalog-number": "G0100055281869",
+     "label": {
+      "id": "6c690937-c6c3-4c4e-9d3e-c62efa989333",
+      "name": "Ultra Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "4126dba3-4785-4088-a9da-bcbbcf6daf1b",
+   "score": 87,
+   "count": 1,
+   "title": "Génesis a-Dios",
+   "status": "Official",
+   "text-representation": {
+    "language": "spa",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Génesis",
+     "artist": {
+      "id": "8423f6c6-1df3-4ceb-84bc-5121797455db",
+      "name": "Génesis",
+      "sort-name": "Génesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "7c0e0bfb-3f8e-4692-9360-6d519a060f52",
+    "title": "Génesis",
+    "primary-type": "Album"
+   },
+   "date": "2024-01-18",
+   "country": "CA",
+   "label-info": [
+    {
+     "label": {
+      "id": "cf41b401-07fa-45f0-b5a2-0720d334618d",
+      "name": "Alivemelody Atomo"
+     }
+    }
+   ]
+  },
+  {
+   "id": "3206a718-c438-4916-8be7-061074ed8c1e",
+   "score": 84,
+   "count": 1,
+   "title": "Tommy Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Tommy Genesis",
+     "artist": {
+      "id": "6281bbf0-3279-42b5-8692-a82a7296b3a1",
+      "name": "Tommy Genesis",
+      "sort-name": "Genesis, Tommy"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "00dc4e90-544b-42a4-9843-e0782ba4e487",
+    "title": "Tommy Genesis",
+    "primary-type": "Album"
+   },
+   "date": "2019-03",
+   "country": "US",
+   "barcode": "5056167110972",
+   "label-info": [
+    {
+     "catalog-number": "DWT70437",
+     "label": {
+      "id": "5f42fd65-a55b-400c-bf8e-862db80c7bff",
+      "name": "Downtown"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a56f286c-6c4f-438b-bf58-455837a65c84",
+   "score": 84,
+   "count": 1,
+   "title": "Tommy Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Tommy Genesis",
+     "artist": {
+      "id": "6281bbf0-3279-42b5-8692-a82a7296b3a1",
+      "name": "Tommy Genesis",
+      "sort-name": "Genesis, Tommy"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "00dc4e90-544b-42a4-9843-e0782ba4e487",
+    "title": "Tommy Genesis",
+    "primary-type": "Album"
+   },
+   "date": "2026-01-28",
+   "country": "XW",
+   "barcode": "05056167110910",
+   "label-info": [
+    {
+     "label": {
+      "id": "82ef9b02-7b42-49fe-a6bc-0d8ba816d72f",
+      "name": "BMG"
+     }
+    }
+   ]
+  },
+  {
+   "id": "389a1db9-2773-413d-adbf-ca10df8e3dd5",
+   "score": 84,
+   "count": 1,
+   "title": "Tommy Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Tommy Genesis",
+     "artist": {
+      "id": "6281bbf0-3279-42b5-8692-a82a7296b3a1",
+      "name": "Tommy Genesis",
+      "sort-name": "Genesis, Tommy"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "00dc4e90-544b-42a4-9843-e0782ba4e487",
+    "title": "Tommy Genesis",
+    "primary-type": "Album"
+   },
+   "date": "2023-04-01",
+   "country": "XW",
+   "barcode": "5056167110910",
+   "label-info": [
+    {
+     "label": {
+      "id": "82ef9b02-7b42-49fe-a6bc-0d8ba816d72f",
+      "name": "BMG"
+     }
+    }
+   ]
+  },
+  {
+   "id": "1d16e478-bc72-48e0-b805-1dbc7c95f47c",
+   "score": 83,
+   "count": 1,
+   "title": "From Genesis to Revelation",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "0a7225eb-7177-3cdc-92d8-23e8541831ee",
+    "title": "From Genesis to Revelation",
+    "primary-type": "Album"
+   },
+   "date": "",
+   "country": "DE",
+   "barcode": "",
+   "label-info": [
+    {
+     "catalog-number": "6.21 580 BL",
+     "label": {
+      "id": "f18f3b31-8263-4de3-966a-fda317492d3d",
+      "name": "Decca Records"
+     }
+    },
+    {
+     "catalog-number": "6.21 580",
+     "label": {
+      "id": "f18f3b31-8263-4de3-966a-fda317492d3d",
+      "name": "Decca Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "c104658a-bd08-43d4-870e-d7206f80d765",
+   "score": 83,
+   "count": 1,
+   "title": "From Genesis to Revelation",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "0a7225eb-7177-3cdc-92d8-23e8541831ee",
+    "title": "From Genesis to Revelation",
+    "primary-type": "Album"
+   },
+   "date": "1977",
+   "country": "DE",
+   "barcode": "",
+   "label-info": [
+    {
+     "catalog-number": "6.21 580",
+     "label": {
+      "id": "f18f3b31-8263-4de3-966a-fda317492d3d",
+      "name": "Decca Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "1fca15ab-db4d-4767-ae69-440eca01b739",
+   "score": 83,
+   "count": 2,
+   "title": "The Story of Genesis",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Genesis",
+     "artist": {
+      "id": "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      "name": "Genesis",
+      "sort-name": "Genesis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "928c6ae9-a3ca-451a-af7b-397f15d13a92",
+    "title": "The Story of Genesis",
+    "primary-type": "Album",
+    "secondary-types": [
+     "Compilation"
+    ]
+   },
+   "date": "1978",
+   "country": "JP",
+   "barcode": "",
+   "label-info": [
+    {
+     "catalog-number": "SFX-10061~2",
+     "label": {
+      "id": "924da91f-86a6-4f15-842f-b9afb645fe5c",
+      "name": "Charisma"
+     }
+    }
+   ]
+  }
+ ]
+}

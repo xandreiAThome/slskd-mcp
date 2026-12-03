@@ -1,23 +1,50 @@
-"""MusicBrainz web service client: one serialized queue at ≥ 1 s spacing, backoff on 503."""
+"""MusicBrainz web service client: one serialized queue at 1.1 s spacing, backoff on a 503
+or a failed connection."""
 
 from __future__ import annotations
 
+import re
+from collections.abc import Callable, Iterable
 from typing import Any, cast
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
 
 from slskd_mcp.clients.http import Throttle, async_client, backoff_delays, user_agent
-from slskd_mcp.domain import ArtistCredit, Clock, CreditedArtist, Release, Track
+from slskd_mcp.domain import (
+    ArtistCredit,
+    ArtistSummary,
+    Clock,
+    CreditedArtist,
+    RecordingSummary,
+    Release,
+    ReleaseGroupSummary,
+    SearchMode,
+    SearchTerms,
+    Track,
+)
 from slskd_mcp.errors import ServiceUnavailable
 
 BASE_URL = "https://musicbrainz.org/ws/2"
-MIN_INTERVAL = 1.0
-RETRY_DELAYS = backoff_delays(2.0, 5)  # 2, 4, 8, 16, 32 s
+MIN_INTERVAL = 1.1
+"""Seconds between requests: live, exactly 1.0 s drew a 503 on over a third of them."""
+RETRY_DELAYS = backoff_delays(2.0, 6)  # 2, 4, 8, 16, 32, 64 s
 PAGE_SIZE = 100
 
 _LOOKUP_INC = "artist-credits recordings media release-groups genres labels"
-_BROWSE_INC = "artist-credits media recordings"
+_BROWSE_INC = "artist-credits labels media recordings release-groups"
+SEARCH_LIMIT = 50
+DISMAX_PAGES = 4
+"""dismax can't filter, so its search pages on while a page holds no official album; this
+many pages at most."""
+_BROWSED_SCORE = 100
+"""A browsed Release group has no search score; it was named exactly, so it counts as a full
+match."""
+_OFFICIAL_ALBUM = "status:official AND primarytype:album"
+"""Secondary types (live, compilation…) can't be excluded in the query; they are dropped
+from what comes back."""
+_LUCENE_SPECIAL = re.compile(r'([+\-&|!(){}\[\]^"~*?:\\/])')
+_LUCENE_OPERATOR = re.compile(r"\b(AND|OR|NOT)\b")
 _NO_LABEL = "[no label]"
 """MusicBrainz's special label for a self-release: not a label name for the tags."""
 
@@ -80,30 +107,247 @@ class MusicBrainz:
             if not page.releases or offset >= page.release_count:
                 return tuple(releases)
 
+    async def search_releases(
+        self, terms: SearchTerms, mode: SearchMode
+    ) -> list[ReleaseGroupSummary]:
+        """The official album Release groups whose Releases match, best score first.
+
+        A Release group with several matching Releases counts once, at its best score."""
+        fields = [("release", terms.release), ("artist", terms.artist)]
+
+        def found(page: _WireReleaseSearch) -> list[ReleaseGroupSummary]:
+            return _by_score(
+                _group_summary(r.release_group, _credit_name(r.artist_credit), r.score)
+                for r in page.releases
+                if r.release_group and _is_official_album(r.status, r.release_group)
+            )
+
+        params = _search_params(fields, terms.query, mode)
+        return await self._search("/release", params, mode, _WireReleaseSearch, found)
+
+    async def search_recordings(
+        self, terms: SearchTerms, mode: SearchMode
+    ) -> list[RecordingSummary]:
+        """Matching recordings that are on an official album, best score first, each with
+        those albums' Release groups."""
+        fields = [
+            ("recording", terms.track),
+            ("artist", terms.artist),
+            ("release", terms.release),
+        ]
+
+        def found(page: _WireRecordingSearch) -> list[RecordingSummary]:
+            recordings: list[RecordingSummary] = []
+            for rec in page.recordings:
+                artist = _credit_name(rec.artist_credit)
+                groups = _by_score(
+                    _group_summary(
+                        r.release_group, _credit_name(r.artist_credit) or artist, rec.score
+                    )
+                    for r in rec.releases
+                    if r.release_group and _is_official_album(r.status, r.release_group)
+                )
+                if groups:
+                    recordings.append(
+                        RecordingSummary(
+                            rec.id,
+                            rec.title,
+                            artist,
+                            rec.score,
+                            tuple(groups),
+                            disambiguation=rec.disambiguation or None,
+                            release_count=len(rec.releases),
+                        )
+                    )
+            return sorted(recordings, key=lambda r: -r.score)
+
+        params = _search_params(fields, terms.query, mode)
+        return await self._search("/recording", params, mode, _WireRecordingSearch, found)
+
+    async def search_artists(self, name: str) -> list[ArtistSummary]:
+        """Artists named like `name`, best score first."""
+        response = await self._get(
+            "/artist", {"query": f'artist:"{_escape(name)}"', "limit": str(SEARCH_LIMIT)}
+        )
+        _raise_for_status(response)
+        page = _WireArtistSearch.model_validate(response.json())
+        artists = [ArtistSummary(a.id, a.name, a.score) for a in page.artists]
+        return sorted(artists, key=lambda a: -a.score)
+
+    async def artist_release_groups(self, artist_id: str) -> list[ReleaseGroupSummary]:
+        """The artist's album Release groups without secondary types, in MusicBrainz's order."""
+        groups: list[ReleaseGroupSummary] = []
+        offset = 0
+        while True:
+            response = await self._get(
+                "/release-group",
+                {
+                    "artist": artist_id,
+                    "type": "album",
+                    "inc": "artist-credits",
+                    "limit": str(PAGE_SIZE),
+                    "offset": str(offset),
+                },
+            )
+            if response.status_code == 404:
+                return []
+            _raise_for_status(response)
+            page = _WireReleaseGroupBrowse.model_validate(response.json())
+            groups += [
+                _group_summary(g, _credit_name(g.artist_credit), _BROWSED_SCORE)
+                for g in page.release_groups
+                if _is_official_album("official", g)
+            ]
+            offset += len(page.release_groups)
+            if not page.release_groups or offset >= page.release_group_count:
+                return groups
+
+    async def _search[P: _WireSearchPage, T](
+        self,
+        path: str,
+        params: dict[str, str],
+        mode: SearchMode,
+        page_type: type[P],
+        found: Callable[[P], list[T]],
+    ) -> list[T]:
+        """What `found` keeps of a search's first page.
+
+        Every term is escaped, so no 400 is expected; should one come, this search finds
+        nothing and the looser ones still run. dismax applies no filter, so a page can be all
+        non-albums: it pages on while a page keeps nothing, up to DISMAX_PAGES.
+        """
+        pages = DISMAX_PAGES if mode is SearchMode.DISMAX else 1
+        offset = 0
+        for _ in range(pages):
+            response = await self._get(
+                path, {**params, "offset": str(offset)} if offset else params
+            )
+            if response.status_code == 400:
+                return []
+            _raise_for_status(response)
+            page = page_type.model_validate(response.json())
+            kept = found(page)
+            offset += page.size
+            if kept or not page.size or offset >= page.count:
+                return kept
+        return []
+
     async def _get(self, path: str, params: dict[str, str]) -> httpx.Response:
+        """The response, after backing off and retrying a 503 or a failed connection."""
         params = {**params, "fmt": "json"}
         async with self._throttle.lock:
             await self._throttle.wait_turn()
-            response = await self._send(path, params)
+            reply = await self._send(path, params)
             for delay in RETRY_DELAYS:
-                if response.status_code != 503:
-                    return response
-                await self._throttle.wait_turn(extra_delay=delay)
-                response = await self._send(path, params)
-        if response.status_code == 503:
+                if isinstance(reply, httpx.Response) and reply.status_code != 503:
+                    return reply
+                await self._throttle.wait_turn(extra_delay=max(delay, _retry_after(reply)))
+                reply = await self._send(path, params)
+        if isinstance(reply, httpx.TransportError):
+            raise ServiceUnavailable(
+                "musicbrainz", f"request failed: {type(reply).__name__}"
+            ) from reply
+        if reply.status_code == 503:
             raise ServiceUnavailable("musicbrainz", "busy: still answering 503 after backing off")
-        return response
+        return reply
 
-    async def _send(self, path: str, params: dict[str, str]) -> httpx.Response:
+    async def _send(
+        self, path: str, params: dict[str, str]
+    ) -> httpx.Response | httpx.TransportError:
+        """The response, or the transport error to retry like a 503."""
         try:
             return await self._http.get(path, params=params)
+        except httpx.TransportError as e:
+            return e
         except httpx.HTTPError as e:
             raise ServiceUnavailable("musicbrainz", f"request failed: {type(e).__name__}") from e
+
+
+def _retry_after(reply: httpx.Response | httpx.TransportError) -> float:
+    """The seconds a 503's Retry-After asks for; 0 when it gives none in seconds."""
+    if not isinstance(reply, httpx.Response):
+        return 0.0
+    try:
+        return max(float(reply.headers.get("Retry-After", "")), 0.0)
+    except ValueError:
+        return 0.0
 
 
 def _raise_for_status(response: httpx.Response) -> None:
     if response.is_error:
         raise ServiceUnavailable("musicbrainz", f"HTTP {response.status_code}")
+
+
+# --- Search queries -------------------------------------------------------------------
+
+
+def _escape(text: str) -> str:
+    return _LUCENE_SPECIAL.sub(r"\\\1", text)
+
+
+def _words(text: str) -> str:
+    """`text` escaped for an unquoted field, with AND, OR and NOT quoted so they are read as
+    words of a title rather than operators."""
+    return _LUCENE_OPERATOR.sub(r'"\1"', _escape(text))
+
+
+def _search_params(
+    fields: list[tuple[str, str | None]], query: str | None, mode: SearchMode
+) -> dict[str, str]:
+    """Search parameters for the named fields plus any free-text `query`.
+
+    A free-text `query` is escaped like an unquoted field: MusicBrainz answers stray Lucene
+    syntax with a 200 of unrelated matches, never a 400, so none of it may reach the parser.
+    """
+    present = [(name, value) for name, value in fields if value]
+    params = {"limit": str(SEARCH_LIMIT)}
+    if mode is SearchMode.DISMAX:
+        # dismax reads plain text: no fields, no filter; the filter is applied afterwards.
+        ordered = sorted(present, key=lambda f: f[0] != "artist")
+        words = [value for _, value in ordered] + ([query] if query else [])
+        return {**params, "query": " ".join(words), "dismax": "true"}
+    if mode is SearchMode.EXACT:
+        clauses = [f'{name}:"{_escape(value)}"' for name, value in present]
+    else:
+        clauses = [f"{name}:({_words(value)})" for name, value in present]
+    if query:
+        clauses.insert(0, f"({_words(query)})")
+    return {**params, "query": " AND ".join([*clauses, _OFFICIAL_ALBUM])}
+
+
+def _is_official_album(status: str | None, group: _WireReleaseGroup) -> bool:
+    return (
+        (status or "").casefold() == "official"
+        and (group.primary_type or "").casefold() == "album"
+        and not group.secondary_types
+    )
+
+
+def _group_summary(group: _WireReleaseGroup, artist: str, score: int) -> ReleaseGroupSummary:
+    """A search's Release group has no first-release-date: only a browse gives one."""
+    return ReleaseGroupSummary(
+        id=group.id,
+        title=group.title or "",
+        artist=artist,
+        first_release_date=group.first_release_date or None,
+        score=score,
+        disambiguation=group.disambiguation or None,
+    )
+
+
+def _by_score(summaries: Iterable[ReleaseGroupSummary]) -> list[ReleaseGroupSummary]:
+    """One entry per Release group, at its best score; best score first."""
+    best: dict[str, ReleaseGroupSummary] = {}
+    for s in summaries:
+        seen = best.get(s.id)
+        if seen is None or s.score > seen.score:
+            best[s.id] = s
+    return sorted(best.values(), key=lambda s: -s.score)
+
+
+def _credit_name(credits: list[_WireCredit]) -> str:
+    credit = _credit(credits)
+    return credit.name if credit else ""
 
 
 # --- Wire models: raw JSON stays inside this module ----------------------------
@@ -134,14 +378,17 @@ def _credit(credits: list[_WireCredit]) -> ArtistCredit | None:
     )
 
 
-class _WireTrack(_Wire):
+class _Credited(_Wire):
+    artist_credit: list[_WireCredit] = Field(
+        default_factory=lambda: cast(list[_WireCredit], []), alias="artist-credit"
+    )
+
+
+class _WireTrack(_Credited):
     position: int
     title: str
     length: int | None = None
     recording: dict[str, Any] = Field(default_factory=lambda: cast(dict[str, Any], {}))
-    artist_credit: list[_WireCredit] = Field(
-        default_factory=lambda: cast(list[_WireCredit], []), alias="artist-credit"
-    )
 
 
 class _WireMedium(_Wire):
@@ -152,7 +399,9 @@ class _WireMedium(_Wire):
 
 class _WireReleaseGroup(_Wire):
     id: str
+    title: str | None = None
     first_release_date: str | None = Field(default=None, alias="first-release-date")
+    disambiguation: str | None = None
     primary_type: str | None = Field(default=None, alias="primary-type")
     secondary_types: list[str] = Field(
         default_factory=lambda: cast(list[str], []), alias="secondary-types"
@@ -173,16 +422,13 @@ class _WireTextRepresentation(_Wire):
     language: str | None = None
 
 
-class _WireRelease(_Wire):
+class _WireRelease(_Credited):
     id: str
     title: str
     date: str | None = None
     country: str | None = None
     status: str | None = None
     barcode: str | None = None
-    artist_credit: list[_WireCredit] = Field(
-        default_factory=lambda: cast(list[_WireCredit], []), alias="artist-credit"
-    )
     release_group: _WireReleaseGroup | None = Field(default=None, alias="release-group")
     media: list[_WireMedium] = Field(default_factory=lambda: cast(list[_WireMedium], []))
     label_info: list[_WireLabelInfo] = Field(
@@ -237,3 +483,70 @@ class _WireRelease(_Wire):
 class _WireBrowse(_Wire):
     release_count: int = Field(alias="release-count")
     releases: list[_WireRelease]
+
+
+class _WireSearchRelease(_Credited):
+    id: str
+    score: int = 0
+    status: str | None = None
+    date: str | None = None
+    release_group: _WireReleaseGroup | None = Field(default=None, alias="release-group")
+
+
+class _WireSearchPage(_Wire):
+    count: int = 0
+    """Matches in all, across pages."""
+
+    @property
+    def size(self) -> int:
+        """Matches on this page."""
+        raise NotImplementedError
+
+
+class _WireReleaseSearch(_WireSearchPage):
+    releases: list[_WireSearchRelease] = Field(
+        default_factory=lambda: cast(list[_WireSearchRelease], [])
+    )
+
+    @property
+    def size(self) -> int:
+        return len(self.releases)
+
+
+class _WireRecording(_Credited):
+    id: str
+    title: str
+    score: int = 0
+    disambiguation: str | None = None
+    releases: list[_WireSearchRelease] = Field(
+        default_factory=lambda: cast(list[_WireSearchRelease], [])
+    )
+
+
+class _WireRecordingSearch(_WireSearchPage):
+    recordings: list[_WireRecording] = Field(default_factory=lambda: cast(list[_WireRecording], []))
+
+    @property
+    def size(self) -> int:
+        return len(self.recordings)
+
+
+class _WireFoundArtist(_Wire):
+    id: str
+    name: str
+    score: int = 0
+
+
+class _WireArtistSearch(_Wire):
+    artists: list[_WireFoundArtist] = Field(
+        default_factory=lambda: cast(list[_WireFoundArtist], [])
+    )
+
+
+class _WireBrowsedGroup(_WireReleaseGroup, _Credited):
+    pass
+
+
+class _WireReleaseGroupBrowse(_Wire):
+    release_group_count: int = Field(alias="release-group-count")
+    release_groups: list[_WireBrowsedGroup] = Field(alias="release-groups")

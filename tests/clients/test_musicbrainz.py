@@ -5,7 +5,8 @@ from typing import Any
 import httpx
 import pytest
 
-from slskd_mcp.clients.musicbrainz import MusicBrainz
+from slskd_mcp.clients.musicbrainz import SEARCH_LIMIT, MusicBrainz
+from slskd_mcp.domain import SearchMode, SearchTerms
 from slskd_mcp.errors import ServiceUnavailable
 from tests.fakes.clock import FakeClock
 from tests.fixtures.load import fixture
@@ -16,10 +17,18 @@ US = "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29"
 RG = "b1392450-e666-3926-a536-22c65f834433"
 
 
-class Server:
-    """Answers each path from a queue of (status, body) replies; records request times."""
+type Reply = tuple[int, Any] | httpx.Response | Exception
 
-    def __init__(self, clock: FakeClock, replies: dict[str, list[tuple[int, Any]]]) -> None:
+
+class Server:
+    """Answers each path from a queue of (status, body) replies or whole responses, or raises
+    a queued exception; records request times."""
+
+    def __init__(
+        self,
+        clock: FakeClock,
+        replies: dict[str, list[Reply]],
+    ) -> None:
         self.clock = clock
         self.replies = replies
         self.requests: list[tuple[float, httpx.Request]] = []
@@ -29,7 +38,12 @@ class Server:
         key = request.url.path
         if "offset" in request.url.params:
             key += f"@{request.url.params['offset']}"
-        status, body = self.replies[key].pop(0)
+        reply = self.replies[key].pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        if isinstance(reply, httpx.Response):
+            return reply
+        status, body = reply
         return httpx.Response(status, json=body)
 
     @property
@@ -149,8 +163,12 @@ async def test_release_group_releases_pages_through_every_edition():
     server = Server(
         clock,
         {
-            "/ws/2/release@0": [(200, fixture("musicbrainz", "browse-ok-computer-page-1"))],
-            "/ws/2/release@3": [(200, fixture("musicbrainz", "browse-ok-computer-page-2"))],
+            "/ws/2/release@0": [
+                (200, fixture("musicbrainz", "recorded-browse-ok-computer-page-1"))
+            ],
+            "/ws/2/release@3": [
+                (200, fixture("musicbrainz", "recorded-browse-ok-computer-page-2"))
+            ],
         },
     )
 
@@ -171,7 +189,36 @@ async def test_release_group_releases_pages_through_every_edition():
     assert server.requests[0][1].url.params["release-group"] == RG
 
 
-async def test_never_more_than_one_request_per_second():
+async def test_each_browsed_edition_carries_its_label_and_its_release_groups_first_release():
+    clock = FakeClock()
+    server = Server(
+        clock,
+        {
+            "/ws/2/release@0": [
+                (200, fixture("musicbrainz", "recorded-browse-ok-computer-page-1"))
+            ],
+            "/ws/2/release@3": [
+                (200, fixture("musicbrainz", "recorded-browse-ok-computer-page-2"))
+            ],
+        },
+    )
+
+    releases = await client(server, clock).release_group_releases(RG)
+
+    assert [(r.label, r.catalog_number) for r in releases] == [
+        ("Capitol Records", "CDP 7243 8 55229 2 5"),
+        ("XL Recordings", "XLCD781"),
+        ("Parlophone", "PRL2-552294"),
+        ("XL Recordings", "XLCD868"),
+        ("XL Recordings", "XLLP868"),
+    ]
+    assert {r.original_date for r in releases} == {"1997-05-21"}
+    assert {(r.primary_type, r.secondary_types) for r in releases} == {("Album", ())}
+    assert {r.status for r in releases} == {"Official"}
+
+
+async def test_requests_are_spaced_a_little_over_a_second_apart():
+    # Live, a 1.0 s spacing drew a 503 on over a third of requests.
     clock = FakeClock()
     body = fixture("musicbrainz", "release-ok-computer-us")
     server = Server(clock, {f"/ws/2/release/{US}": [(200, body)] * 4})
@@ -182,7 +229,7 @@ async def test_never_more_than_one_request_per_second():
 
     gaps = [b - a for a, b in zip(server.times, server.times[1:], strict=False)]
     assert len(gaps) == 3
-    assert all(gap >= 1.0 for gap in gaps)
+    assert all(gap >= 1.1 for gap in gaps)
 
 
 async def test_a_503_backs_off_and_retries():
@@ -199,6 +246,18 @@ async def test_a_503_backs_off_and_retries():
     assert second_gap > first_gap
 
 
+async def test_six_503s_in_a_row_are_still_retried():
+    # Live, a request once drew a 503 on all of six attempts.
+    clock = FakeClock()
+    busy = fixture("musicbrainz", "busy")
+    body = fixture("musicbrainz", "release-ok-computer-us")
+    server = Server(clock, {f"/ws/2/release/{US}": [*[(503, busy)] * 6, (200, body)]})
+
+    release = await client(server, clock).lookup_release(US)
+
+    assert release is not None
+
+
 async def test_a_503_that_never_clears_is_service_unavailable_not_not_found():
     clock = FakeClock()
     busy = fixture("musicbrainz", "busy")
@@ -208,6 +267,48 @@ async def test_a_503_that_never_clears_is_service_unavailable_not_not_found():
         await client(server, clock).lookup_release(US)
 
     assert raised.value.service == "musicbrainz"
+
+
+async def test_a_connection_error_backs_off_and_retries_like_a_503():
+    clock = FakeClock()
+    body = fixture("musicbrainz", "release-ok-computer-us")
+    refused = httpx.ConnectError("connection refused")
+    server = Server(clock, {f"/ws/2/release/{US}": [refused, refused, (200, body)]})
+
+    release = await client(server, clock).lookup_release(US)
+
+    assert release is not None
+    first_gap, second_gap = (b - a for a, b in zip(server.times, server.times[1:], strict=False))
+    assert first_gap > 1.0
+    assert second_gap > first_gap
+
+
+async def test_a_connection_error_that_never_clears_is_service_unavailable():
+    clock = FakeClock()
+    server = Server(clock, {f"/ws/2/release/{US}": [httpx.ConnectError("refused")] * 20})
+
+    with pytest.raises(ServiceUnavailable) as raised:
+        await client(server, clock).lookup_release(US)
+
+    assert raised.value.service == "musicbrainz"
+    assert "ConnectError" in str(raised.value)
+
+
+def busy_for(seconds: int) -> httpx.Response:
+    return httpx.Response(
+        503, headers={"Retry-After": str(seconds)}, json=fixture("musicbrainz", "busy")
+    )
+
+
+async def test_a_503_waits_at_least_as_long_as_retry_after_asks():
+    clock = FakeClock()
+    body = fixture("musicbrainz", "release-ok-computer-us")
+    server = Server(clock, {f"/ws/2/release/{US}": [busy_for(30), (200, body)]})
+
+    await client(server, clock).lookup_release(US)
+
+    [gap] = (b - a for a, b in zip(server.times, server.times[1:], strict=False))
+    assert gap >= 30
 
 
 async def test_user_agent_names_the_project_and_appends_the_contact():
@@ -221,3 +322,312 @@ async def test_user_agent_names_the_project_and_appends_the_contact():
     assert agent.startswith("slskd-mcp/")
     assert "( https://github.com/xandreiAThome/slskd-mcp )" in agent
     assert agent.endswith("me@example.org")
+
+
+# --- Search ---------------------------------------------------------------------------
+
+RADIOHEAD = "a74b1b7f-71a5-4011-9441-d0b5e4122711"
+
+
+def empty_search() -> list[Reply]:
+    return [(200, fixture("musicbrainz", "recorded-search-releases-empty"))]
+
+
+WEEZER_GROUPS = [
+    ("9b8af98f-8214-32ee-9b05-96b8c557f7f0", "Red Album"),
+    ("18fa1fe1-1cfd-431f-906d-a335f245d220", "White Album"),
+    ("c27987a9-d3bb-4929-8526-d3507e92a041", "Teal Album"),
+    ("1a5ae023-9cd4-431d-8176-d93515e63549", "Black Album"),
+    ("923d5ba6-7eee-3bce-bcb2-c913b2bd69d4", "Green Album"),
+    ("c7b245c9-8099-32ea-af95-893acedde2cf", "Blue Album"),
+    ("171245fd-a5ff-4551-857c-710ce0967f8f", "Gold Album"),
+]
+
+
+async def test_a_searched_release_group_has_no_first_release_date():
+    # A search lists Releases, not their Release group's first release: the earliest
+    # matching Release's date would pass a reissue off as the album's year.
+    clock = FakeClock()
+    body = fixture("musicbrainz", "recorded-search-releases-weezer")
+    server = Server(clock, {"/ws/2/release": [(200, body)]})
+
+    groups = await client(server, clock).search_releases(
+        SearchTerms(artist="Weezer", release="Weezer"), SearchMode.EXACT
+    )
+
+    assert {g.first_release_date for g in groups} == {None}
+
+
+async def test_release_search_keeps_only_official_albums_without_secondary_types():
+    clock = FakeClock()
+    body = fixture("musicbrainz", "recorded-search-releases-acdc-free-text")
+    server = Server(clock, {"/ws/2/release": [(200, body)]})
+
+    groups = await client(server, clock).search_releases(
+        SearchTerms(query="AC/DC: Back in Black [Remastered]"), SearchMode.EXACT
+    )
+
+    # Compilations (AC/DC's own two at 100, and the tributes) are dropped; Decoy's three
+    # Releases count once, at their best score.
+    assert [(g.title, g.artist, g.score) for g in groups][:5] == [
+        ("AC/DC", "Cabal", 100),
+        ("AC/DC", "Sentieri Selvaggi", 100),
+        ("AC / DC", "Decoy with Joe McPhee", 100),
+        ("AC vs. DC", "PPS Project", 87),
+        ("AC Black", "AC Black", 81),
+    ]
+
+
+async def test_release_groups_tied_at_score_100_count_once_told_apart_by_disambiguation():
+    clock = FakeClock()
+    body = fixture("musicbrainz", "recorded-search-releases-weezer")
+    server = Server(clock, {"/ws/2/release": [(200, body)]})
+
+    groups = await client(server, clock).search_releases(
+        SearchTerms(artist="Weezer", release="Weezer"), SearchMode.EXACT
+    )
+
+    assert [(g.id, g.disambiguation) for g in groups] == WEEZER_GROUPS
+    assert {(g.title, g.artist, g.score) for g in groups} == {("Weezer", "Weezer", 100)}
+    [(_, request)] = server.requests
+    query = request.url.params["query"]
+    assert 'release:"Weezer"' in query
+    assert 'artist:"Weezer"' in query
+    assert "status:official" in query
+    assert "primarytype:album" in query
+    assert "dismax" not in request.url.params
+
+
+async def test_an_empty_search_is_an_empty_list():
+    clock = FakeClock()
+    server = Server(clock, {"/ws/2/release": empty_search()})
+
+    groups = await client(server, clock).search_releases(
+        SearchTerms(artist="Radiohead", release="OK Computr"), SearchMode.EXACT
+    )
+
+    assert groups == []
+
+
+async def test_looser_searches_drop_the_quotes_then_use_dismax():
+    clock = FakeClock()
+    server = Server(clock, {"/ws/2/release": empty_search() * 2})
+    mb = client(server, clock)
+    terms = SearchTerms(artist="Radiohead", release="OK Computer")
+
+    await mb.search_releases(terms, SearchMode.UNQUOTED)
+    await mb.search_releases(terms, SearchMode.DISMAX)
+
+    unquoted, dismax = (r.url.params for _, r in server.requests)
+    assert "release:(OK Computer)" in unquoted["query"]
+    assert '"' not in unquoted["query"]
+    assert dismax["dismax"] == "true"
+    assert dismax["query"] == "Radiohead OK Computer"
+
+
+async def test_a_free_text_query_is_searched_as_words_with_the_official_album_filter():
+    # MusicBrainz answers stray Lucene syntax with a 200 of junk, not a 400: "AC/DC:" read
+    # as a field brought back albums titled "AC/DC". Escaped, every character is a word.
+    clock = FakeClock()
+    server = Server(clock, {"/ws/2/release": empty_search()})
+
+    await client(server, clock).search_releases(
+        SearchTerms(query="AC/DC: Back in Black [Remastered] OR NOT"), SearchMode.EXACT
+    )
+
+    [(_, request)] = server.requests
+    query = request.url.params["query"]
+    assert query.startswith('(AC\\/DC\\: Back in Black \\[Remastered\\] "OR" "NOT") AND ')
+    assert "status:official" in query
+
+
+async def test_lucene_special_characters_are_escaped():
+    clock = FakeClock()
+    server = Server(clock, {"/ws/2/release": empty_search()})
+
+    await client(server, clock).search_releases(
+        SearchTerms(artist="AC/DC", release='Back in "Black"'), SearchMode.EXACT
+    )
+
+    [(_, request)] = server.requests
+    assert 'artist:"AC\\/DC"' in request.url.params["query"]
+    assert 'release:"Back in \\"Black\\""' in request.url.params["query"]
+
+
+async def test_recording_search_keeps_the_official_album_release_groups_of_each_recording():
+    clock = FakeClock()
+    body = fixture("musicbrainz", "search-recordings-paranoid-android")
+    server = Server(clock, {"/ws/2/recording": [(200, body)]})
+
+    recordings = await client(server, clock).search_recordings(
+        SearchTerms(artist="Radiohead", track="Paranoid Android"), SearchMode.EXACT
+    )
+
+    # The live recording appears only on a live album, so nothing of it is left.
+    [recording] = recordings
+    assert recording.id == "9f9cf187-d6f9-437f-9d98-d59cdbd52757"
+    assert recording.score == 100
+    assert [(g.id, g.title, g.artist) for g in recording.release_groups] == [
+        (RG, "OK Computer", "Radiohead")
+    ]
+    assert recording.release_groups[0].first_release_date is None
+    [(_, request)] = server.requests
+    assert 'recording:"Paranoid Android"' in request.url.params["query"]
+
+
+async def test_a_found_recording_tells_what_kind_of_recording_it_is_and_how_widely_released():
+    clock = FakeClock()
+    body = fixture("musicbrainz", "recorded-search-recordings-karma-police")
+    server = Server(clock, {"/ws/2/recording": [(200, body)]})
+
+    recordings = await client(server, clock).search_recordings(
+        SearchTerms(artist="Radiohead", track="Karma Police"), SearchMode.EXACT
+    )
+
+    by_id = {r.id[:8]: r for r in recordings}
+    studio, video = by_id["9e2ad5bc"], by_id["9e5f0044"]
+    assert (studio.score, studio.disambiguation, studio.release_count) == (99, None, 153)
+    assert (video.score, video.disambiguation, video.release_count) == (99, "music video", 5)
+    # A Release group is credited to whoever its Release is credited to, not the recording's
+    # artist: the Human Rights Concerts compilation is Various Artists'.
+    concerts = by_id["f093711e"]
+    assert [(g.title, g.artist) for g in concerts.release_groups] == [
+        ("¡Released! The Human Rights Concerts 1986\u20131998", "Various Artists")
+    ]
+    assert [(g.title, g.artist) for g in studio.release_groups] == [("OK Computer", "Radiohead")]
+
+
+async def test_artist_search_lists_artists_by_score():
+    clock = FakeClock()
+    body = fixture("musicbrainz", "search-artists-radiohead")
+    server = Server(clock, {"/ws/2/artist": [(200, body)]})
+
+    artists = await client(server, clock).search_artists("Radiohead")
+
+    assert [(a.id, a.name, a.score) for a in artists] == [
+        (RADIOHEAD, "Radiohead", 100),
+        ("44444444-5555-4666-8777-888888888801", "Radiohead Tribute Band", 61),
+    ]
+
+
+async def test_an_artists_release_groups_are_its_albums_without_secondary_types():
+    clock = FakeClock()
+    body = fixture("musicbrainz", "browse-release-groups-radiohead")
+    server = Server(clock, {"/ws/2/release-group@0": [(200, body)]})
+
+    groups = await client(server, clock).artist_release_groups(RADIOHEAD)
+
+    assert [g.title for g in groups] == ["Pablo Honey", "OK Computer", "Kid A"]
+    assert all(g.artist == "Radiohead" for g in groups)
+    [(_, request)] = server.requests
+    assert request.url.params["artist"] == RADIOHEAD
+    assert request.url.params["type"] == "album"
+
+
+async def test_a_release_group_browse_carries_what_the_tags_and_layout_need():
+    clock = FakeClock()
+    server = Server(
+        clock,
+        {
+            "/ws/2/release@0": [
+                (200, fixture("musicbrainz", "recorded-browse-ok-computer-page-1"))
+            ],
+            "/ws/2/release@3": [
+                (200, fixture("musicbrainz", "recorded-browse-ok-computer-page-2"))
+            ],
+        },
+    )
+
+    await client(server, clock).release_group_releases(RG)
+
+    inc = set(server.requests[0][1].url.params["inc"].split(" "))
+    assert inc >= {"recordings", "media", "artist-credits", "release-groups", "labels"}
+
+
+async def test_a_malformed_search_is_empty_so_the_looser_searches_run_next():
+    clock = FakeClock()
+    error = {"error": "Invalid query"}
+    server = Server(clock, {"/ws/2/release": [(400, error)], "/ws/2/recording": [(400, error)]})
+    mb = client(server, clock)
+    terms = SearchTerms(query='radiohead "ok computer')
+
+    assert await mb.search_releases(terms, SearchMode.EXACT) == []
+    assert await mb.search_recordings(terms, SearchMode.EXACT) == []
+
+
+async def test_unquoted_search_reads_and_or_not_in_a_title_as_words():
+    clock = FakeClock()
+    server = Server(clock, {"/ws/2/release": empty_search()})
+
+    await client(server, clock).search_releases(
+        SearchTerms(artist="Simon AND Garfunkel", release="Love OR Hate NOT Me"),
+        SearchMode.UNQUOTED,
+    )
+
+    [(_, request)] = server.requests
+    query = request.url.params["query"]
+    assert 'release:(Love "OR" Hate "NOT" Me)' in query
+    assert 'artist:(Simon "AND" Garfunkel)' in query
+
+
+def acdc_page(*, official: bool, total: int) -> dict[str, Any]:
+    """A page of a recorded search: only its official albums, or only everything else."""
+    body = fixture("musicbrainz", "recorded-search-releases-acdc-free-text")
+    keep = [
+        r
+        for r in body["releases"]
+        if (
+            r.get("status") == "Official"
+            and r["release-group"].get("primary-type") == "Album"
+            and not r["release-group"].get("secondary-types")
+        )
+        == official
+    ]
+    return {**body, "count": total, "releases": keep}
+
+
+BACK_IN_BLACK = "d3bc1a64-7561-3787-b680-0003aa50f8f1"
+
+
+async def test_dismax_pages_on_while_a_page_holds_no_official_album():
+    clock = FakeClock()
+    first = acdc_page(official=False, total=100)
+    second = acdc_page(official=True, total=100)
+    server = Server(
+        clock,
+        {
+            "/ws/2/release": [(200, first)],
+            f"/ws/2/release@{len(first['releases'])}": [(200, second)],
+        },
+    )
+
+    groups = await client(server, clock).search_releases(
+        SearchTerms(artist="AC/DC", release="Back in Black"), SearchMode.DISMAX
+    )
+
+    assert BACK_IN_BLACK in [g.id for g in groups]
+    assert len(server.requests) == 2
+
+
+async def test_dismax_stops_paging_once_every_match_is_seen():
+    clock = FakeClock()
+    only = acdc_page(official=False, total=5)
+    server = Server(clock, {"/ws/2/release": [(200, only)]})
+
+    groups = await client(server, clock).search_releases(
+        SearchTerms(artist="AC/DC", release="Back in Black"), SearchMode.DISMAX
+    )
+
+    assert groups == []
+    assert len(server.requests) == 1
+
+
+async def test_artist_search_asks_for_as_many_as_the_other_searches():
+    clock = FakeClock()
+    body = fixture("musicbrainz", "search-artists-radiohead")
+    server = Server(clock, {"/ws/2/artist": [(200, body)]})
+
+    await client(server, clock).search_artists("Radiohead")
+
+    [(_, request)] = server.requests
+    assert request.url.params["limit"] == str(SEARCH_LIMIT)

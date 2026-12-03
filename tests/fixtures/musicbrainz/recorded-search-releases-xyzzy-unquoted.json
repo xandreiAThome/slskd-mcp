@@ -1,0 +1,1782 @@
+{
+ "count": 1085,
+ "offset": 0,
+ "releases": [
+  {
+   "id": "fe19ccac-34fb-4568-977a-0167749b1d67",
+   "score": 100,
+   "count": 1,
+   "title": "all this this here",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "joinphrase": "; ",
+     "name": "Barry Guy",
+     "artist": {
+      "id": "3f076b39-8267-4bf0-ac3e-e405d9feda21",
+      "name": "Barry Guy",
+      "sort-name": "Guy, Barry"
+     }
+    },
+    {
+     "name": "Blue Shroud Band",
+     "artist": {
+      "id": "91e121f9-9c69-4cc0-8288-9a7f73015618",
+      "name": "Blue Shroud Band",
+      "sort-name": "Blue Shroud Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "ac694070-aa9d-4fcd-8e6d-a91106d565ee",
+    "title": "all this this here",
+    "primary-type": "Album"
+   },
+   "date": "2023-07-10",
+   "country": "XW",
+   "barcode": "5904441617368",
+   "label-info": [
+    {
+     "label": {
+      "id": "6958af70-551f-445d-9258-b77b949ec94f",
+      "name": "Fundacja Słuchaj"
+     }
+    }
+   ]
+  },
+  {
+   "id": "b8022797-e56d-47db-90bb-cd9ed07a481b",
+   "score": 100,
+   "count": 1,
+   "title": "all this this here",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "joinphrase": "; ",
+     "name": "Barry Guy",
+     "artist": {
+      "id": "3f076b39-8267-4bf0-ac3e-e405d9feda21",
+      "name": "Barry Guy",
+      "sort-name": "Guy, Barry"
+     }
+    },
+    {
+     "name": "Blue Shroud Band",
+     "artist": {
+      "id": "91e121f9-9c69-4cc0-8288-9a7f73015618",
+      "name": "Blue Shroud Band",
+      "sort-name": "Blue Shroud Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "ac694070-aa9d-4fcd-8e6d-a91106d565ee",
+    "title": "all this this here",
+    "primary-type": "Album"
+   },
+   "date": "2023-07-10",
+   "country": "PL",
+   "barcode": "5904441617368",
+   "label-info": [
+    {
+     "catalog-number": "FSR 09 | 2023",
+     "label": {
+      "id": "6958af70-551f-445d-9258-b77b949ec94f",
+      "name": "Fundacja Słuchaj"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ebb34138-55de-42f6-b06f-1409af41269e",
+   "score": 96,
+   "count": 1,
+   "title": "All I Need Is Here",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "The Michael Gungor Band",
+     "artist": {
+      "id": "b2b88da8-481c-4191-8e4f-0bb289e0698d",
+      "name": "The Michael Gungor Band",
+      "sort-name": "Michael Gungor Band, The"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "684262f1-4407-41c6-b923-5be2ef51b4ec",
+    "title": "All I Need Is Here",
+    "primary-type": "Album"
+   },
+   "date": "2007-08-09",
+   "country": "US"
+  },
+  {
+   "id": "02fafb2f-1b2f-4153-bf37-ac01c1f117dd",
+   "score": 95,
+   "count": 1,
+   "title": "Here",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Cody Bryan Band",
+     "artist": {
+      "id": "55e22666-88f0-4ca7-a670-59590365ae6f",
+      "name": "Cody Bryan Band",
+      "sort-name": "Cody Bryan Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "2f5f2cf3-6827-4f0f-aa21-e945a1051110",
+    "title": "Here",
+    "primary-type": "Album"
+   },
+   "date": "2018-04-06",
+   "country": "XW",
+   "barcode": "859725239321",
+   "label-info": [
+    {
+     "label": {
+      "id": "157afde4-4bf5-4039-8ad2-5a15acc85176",
+      "name": "[no label]"
+     }
+    }
+   ]
+  },
+  {
+   "id": "f4bcebf3-496f-41f8-945b-3ec22c4bebcf",
+   "score": 91,
+   "count": 1,
+   "title": "Sweet Nothing",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Sonic's Rendezvous Band",
+     "artist": {
+      "id": "1e6daed7-dc3b-4616-a98d-d719ea76e47e",
+      "name": "Sonic’s Rendezvous Band",
+      "sort-name": "Sonic’s Rendezvous Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "90a2daa4-fb3a-36a2-828a-79725cd6ee68",
+    "title": "Sweet Nothing",
+    "primary-type": "Album",
+    "secondary-types": [
+     "Live"
+    ]
+   },
+   "date": "1998",
+   "country": "US",
+   "barcode": "658507987821",
+   "label-info": [
+    {
+     "catalog-number": "MA 9878",
+     "label": {
+      "id": "7c2574fc-2260-4812-82d9-2ce01b1e563d",
+      "name": "Mack Aborn Rhythmic Arts"
+     }
+    }
+   ]
+  },
+  {
+   "id": "685eb9c2-03db-46d7-b769-bf48ffe6ee1c",
+   "score": 91,
+   "count": 1,
+   "title": "Of Nothing",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Charlie Ivan Band",
+     "artist": {
+      "id": "9fa27f07-42cc-4650-b933-6ba83dcb5d21",
+      "name": "Charlie Ivan Band",
+      "sort-name": "Charlie Ivan Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "e279280e-849b-4c51-a4ad-5b3940563c44",
+    "title": "Of Nothing",
+    "primary-type": "Album"
+   },
+   "date": "2026-08-07",
+   "country": "XW",
+   "label-info": [
+    {
+     "label": {
+      "id": "af1cb7df-2eaa-4faa-9659-afbd53f7b565",
+      "name": "Bedroom Suck Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "8cc04afe-fdd8-4347-8743-65fda18bcacf",
+   "score": 87,
+   "count": 1,
+   "title": "Still Here",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Ian Thomas Band",
+     "artist": {
+      "id": "ff0ef54e-efb3-4e89-8f2a-dc814817b20c",
+      "name": "Ian Thomas Band",
+      "sort-name": "Thomas, Ian, Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "06f2c84d-59d1-4b00-8a3e-2ea306f5a1e2",
+    "title": "Still Here",
+    "primary-type": "Album"
+   },
+   "date": "1978",
+   "country": "CA",
+   "barcode": "",
+   "label-info": [
+    {
+     "catalog-number": "9230-1067",
+     "label": {
+      "id": "8940b8a7-1e7f-405a-8cf2-ca2d13fb8b5c",
+      "name": "GRT Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "1ac99e8f-1a8d-4483-a1e2-17562c49a6e4",
+   "score": 84,
+   "count": 1,
+   "title": "Nothing But Time",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Steve Bardwil Band",
+     "artist": {
+      "id": "b45f3d4b-44b6-4c17-ab59-eb4838468ca3",
+      "name": "Steve Bardwil Band",
+      "sort-name": "Bardwil Band, Steve"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "24fef7ba-b5cd-4d2d-b2db-c5e099b095b1",
+    "title": "Nothing But Time",
+    "primary-type": "Album"
+   },
+   "date": "2025-04-25",
+   "country": "XW",
+   "barcode": "764656208349",
+   "label-info": [
+    {
+     "label": {
+      "id": "157afde4-4bf5-4039-8ad2-5a15acc85176",
+      "name": "[no label]"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ead66022-fba0-4926-aa03-d87e81b75548",
+   "score": 83,
+   "count": 1,
+   "title": "Nothing Sacred",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "The David Allan Coe Band",
+     "artist": {
+      "id": "315ced7f-0187-4d48-8c92-9bce1f5c8655",
+      "name": "David Allan Coe Band",
+      "sort-name": "David Allan Coe Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "3d086d37-8436-31c6-a8a7-3f43e05455b9",
+    "title": "Nothing Sacred",
+    "primary-type": "Album"
+   },
+   "date": "",
+   "country": "US",
+   "label-info": [
+    {
+     "catalog-number": "DAC 002",
+     "label": {
+      "id": "f9c14f89-79fe-4c4c-93b1-6ff8e5103ca3",
+      "name": "D.A.C. Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "4f6e8421-3fcd-40ff-bc3b-e2e8e6dd82fd",
+   "score": 82,
+   "count": 1,
+   "title": "Out Here",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "The Moore Brothers Band",
+     "artist": {
+      "id": "425d2388-f463-4258-853f-f1b3e0906c86",
+      "name": "The Moore Brothers Band",
+      "sort-name": "Moore Brothers Band, The"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "4672d3ed-1cbc-4567-9c51-07c9a302220d",
+    "title": "Out Here",
+    "primary-type": "Album"
+   },
+   "date": "2023-07-28",
+   "country": "XW",
+   "barcode": "197953719759",
+   "label-info": [
+    {
+     "label": {
+      "id": "157afde4-4bf5-4039-8ad2-5a15acc85176",
+      "name": "[no label]"
+     }
+    }
+   ]
+  },
+  {
+   "id": "b9e514f8-8824-49fb-9c38-0dfa6b908b55",
+   "score": 81,
+   "count": 1,
+   "title": "Here We Go Again",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Dazz Band",
+     "artist": {
+      "id": "c2a071d2-1dfc-4574-b9eb-9bd779fd0c7f",
+      "name": "Dazz Band",
+      "sort-name": "Dazz Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "c56e4533-4fa2-4dc9-bbe3-7d4e7b33a03e",
+    "title": "Here We Go Again",
+    "primary-type": "Album"
+   },
+   "date": "1998",
+   "country": "US",
+   "barcode": "015095933829",
+   "label-info": [
+    {
+     "catalog-number": "9338",
+     "label": {
+      "id": "8bd618ad-1fdd-4045-be33-b73c8443bccd",
+      "name": "Platinum Entertainment"
+     }
+    }
+   ]
+  },
+  {
+   "id": "b3a3b673-53db-4de3-ac7f-0e93aebf09dc",
+   "score": 81,
+   "count": 1,
+   "title": "Here We Go Again",
+   "status": "Official",
+   "text-representation": {
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Dazz Band",
+     "artist": {
+      "id": "c2a071d2-1dfc-4574-b9eb-9bd779fd0c7f",
+      "name": "Dazz Band",
+      "sort-name": "Dazz Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "c56e4533-4fa2-4dc9-bbe3-7d4e7b33a03e",
+    "title": "Here We Go Again",
+    "primary-type": "Album"
+   },
+   "date": "",
+   "country": "XW",
+   "barcode": "0015095933829",
+   "label-info": [
+    {
+     "catalog-number": "[none]",
+     "label": {
+      "id": "30d9cedc-4ea7-4b39-969a-66051b19edcc",
+      "name": "Intersound"
+     }
+    }
+   ]
+  },
+  {
+   "id": "dc7e685b-a53e-40fb-8c96-2e54e2d4470f",
+   "score": 80,
+   "count": 1,
+   "title": "Here With You",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Mike Hohnholz Band",
+     "artist": {
+      "id": "d0d5f2ce-63ab-4d6d-b391-e8f55dbf6f51",
+      "name": "Mike Hohnholz Band",
+      "sort-name": "Mike Hohnholz Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "9665bf4c-c857-357e-94c3-cb390bac74b8",
+    "title": "Here With You",
+    "primary-type": "Album"
+   },
+   "date": "2000",
+   "country": "US"
+  },
+  {
+   "id": "522292cf-a8db-441a-b5de-09f55920cdab",
+   "score": 80,
+   "count": 1,
+   "title": "Here to Stay",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Rebirth Brass Band",
+     "artist": {
+      "id": "73701a01-07e2-44f7-8935-e094bdc22892",
+      "name": "Rebirth Brass Band",
+      "sort-name": "Rebirth Brass Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "43492859-b5ec-47ab-bb36-a3bea6317ac8",
+    "title": "Here to Stay",
+    "primary-type": "Album"
+   },
+   "date": "1997-08-19",
+   "country": "US",
+   "label-info": [
+    {
+     "catalog-number": "ARHCD 9002",
+     "label": {
+      "id": "148498ac-d0d5-40ff-ad4c-50a0a6654564",
+      "name": "Arhoolie"
+     }
+    }
+   ]
+  },
+  {
+   "id": "eaf26cf2-5068-4fd0-9259-2cd6a105dfa6",
+   "score": 80,
+   "count": 1,
+   "title": "Here to Stay",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Rebirth Jazz Band",
+     "artist": {
+      "id": "c28dbe3f-e7ba-4017-9786-3d0578a6cd5c",
+      "name": "Rebirth Jazz Band",
+      "sort-name": "Rebirth Jazz Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "e25cb2b5-81ec-4861-a823-7950341e80e3",
+    "title": "Here to Stay",
+    "primary-type": "Album"
+   },
+   "date": "1984",
+   "country": "US",
+   "barcode": "096297900222",
+   "label-info": [
+    {
+     "catalog-number": "CD 9002",
+     "label": {
+      "id": "783bddf5-ad1e-4369-a1d6-66e6ae0d63ea",
+      "name": "Arhoolie Productions, Inc."
+     }
+    }
+   ]
+  },
+  {
+   "id": "b2af136b-cd69-4af4-8d61-c141ebfe1db7",
+   "score": 80,
+   "count": 1,
+   "title": "Here and Now",
+   "status": "Official",
+   "artist-credit": [
+    {
+     "name": "Ellis Mano Band",
+     "artist": {
+      "id": "8966b435-7890-4f2b-af87-25897b1398a6",
+      "name": "Ellis Mano Band",
+      "sort-name": "Ellis Mano Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "49d366c7-7364-4daa-9a7e-5aac0161f28c",
+    "title": "Here and Now",
+    "primary-type": "Album"
+   }
+  },
+  {
+   "id": "a1bc7d6f-b5d8-408f-aaaf-f63578e7df31",
+   "score": 80,
+   "count": 1,
+   "title": "Here and Now",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Ellis Mano Band",
+     "artist": {
+      "id": "8966b435-7890-4f2b-af87-25897b1398a6",
+      "name": "Ellis Mano Band",
+      "sort-name": "Ellis Mano Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "49d366c7-7364-4daa-9a7e-5aac0161f28c",
+    "title": "Here and Now",
+    "primary-type": "Album"
+   },
+   "date": "2019-05-03",
+   "country": "CH",
+   "barcode": "4062851996778",
+   "label-info": [
+    {
+     "catalog-number": "001",
+     "label": {
+      "id": "2dae9f0a-d776-4d99-84e0-849094dcc9d4",
+      "name": "SUISA"
+     }
+    }
+   ]
+  },
+  {
+   "id": "73583944-bdbe-474a-bcb6-05ee86237274",
+   "score": 80,
+   "count": 1,
+   "title": "Here Comes Success",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Band of Susans",
+     "artist": {
+      "id": "12858790-851b-4899-ac07-9ac6373cf133",
+      "name": "Band of Susans",
+      "sort-name": "Band of Susans"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "60daae36-0674-3b3d-af72-83b665c83ce1",
+    "title": "Here Comes Success",
+    "primary-type": "Album"
+   },
+   "date": "2012",
+   "country": "US",
+   "label-info": [
+    {
+     "label": {
+      "id": "30a74046-f5ca-4044-9fbc-7be78fa099e9",
+      "name": "Trace Elements Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "dd33dc2b-1978-4dff-bc37-092943a83420",
+   "score": 80,
+   "count": 1,
+   "title": "Here Comes Success",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Band of Susans",
+     "artist": {
+      "id": "12858790-851b-4899-ac07-9ac6373cf133",
+      "name": "Band of Susans",
+      "sort-name": "Band of Susans"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "60daae36-0674-3b3d-af72-83b665c83ce1",
+    "title": "Here Comes Success",
+    "primary-type": "Album"
+   },
+   "date": "2019-12-06",
+   "country": "XW",
+   "barcode": "",
+   "label-info": [
+    {
+     "label": {
+      "id": "1e12b25a-7abd-4531-9b9c-77a502dee231",
+      "name": "Replica Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "173eb843-255e-46b7-9568-b8c50d1adc3f",
+   "score": 80,
+   "count": 1,
+   "title": "Here We Are",
+   "status": "Official",
+   "text-representation": {
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Jan Somers Band",
+     "artist": {
+      "id": "28c81bc7-1578-4d44-811d-2082a168920d",
+      "name": "Jan Somers Band",
+      "sort-name": "Jan Somers Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "ff4a026d-95f5-4c78-82fe-b487245f48df",
+    "title": "Here We Are",
+    "primary-type": "Album"
+   },
+   "barcode": "8711458039734",
+   "label-info": [
+    {
+     "catalog-number": "SJP 397",
+     "label": {
+      "id": "20973134-46d0-4b99-811b-3a41b94aee93",
+      "name": "Timeless Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "92972fb5-289c-4477-a8b7-3c13780c0ae2",
+   "score": 80,
+   "count": 1,
+   "title": "We Are Here",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Flower Travellin’ Band",
+     "artist": {
+      "id": "50341127-f60e-4550-bccf-4b0ca1cc754f",
+      "name": "Flower Travellin’ Band",
+      "sort-name": "Flower Travellin’ Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "408b3b1e-8253-4b23-ba44-4f0d9adb8f4d",
+    "title": "We Are Here",
+    "primary-type": "Album"
+   },
+   "date": "2008-09-17",
+   "country": "JP",
+   "barcode": "4988013622449",
+   "label-info": [
+    {
+     "catalog-number": "PCCA-50001",
+     "label": {
+      "id": "2b0cb83d-df04-4ef8-9f61-f4730593ff45",
+      "name": "PONY CANYON"
+     }
+    }
+   ]
+  },
+  {
+   "id": "6e69b333-3e14-4c5c-ad12-98d9570c3c62",
+   "score": 80,
+   "count": 1,
+   "title": "Here Comes Success",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Band of Susans",
+     "artist": {
+      "id": "12858790-851b-4899-ac07-9ac6373cf133",
+      "name": "Band of Susans",
+      "sort-name": "Band of Susans"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "60daae36-0674-3b3d-af72-83b665c83ce1",
+    "title": "Here Comes Success",
+    "primary-type": "Album"
+   },
+   "date": "1995",
+   "country": "GB",
+   "barcode": "018777278928",
+   "label-info": [
+    {
+     "catalog-number": "7 72789-2",
+     "label": {
+      "id": "573cf520-bd75-4040-8a4a-71f805759139",
+      "name": "Restless Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "0c495ed0-c398-43be-954a-6b89f3814c9d",
+   "score": 79,
+   "count": 1,
+   "title": "Nothing Shines Like Neon",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Randy Rogers Band",
+     "artist": {
+      "id": "14c0a2e6-146e-4ba8-a4e6-1acbf72ce78a",
+      "name": "Randy Rogers Band",
+      "sort-name": "Randy Rogers Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "cc1d579a-7d81-4821-83ea-82636b00bc5f",
+    "title": "Nothing Shines Like Neon",
+    "primary-type": "Album"
+   },
+   "date": "2016-01-15",
+   "country": "US",
+   "barcode": "083832194512"
+  },
+  {
+   "id": "be5f0366-28fd-4de4-9f85-3cc9ddaf4fd9",
+   "score": 79,
+   "count": 1,
+   "title": "Nothing Shines Like Neon",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Randy Rogers Band",
+     "artist": {
+      "id": "14c0a2e6-146e-4ba8-a4e6-1acbf72ce78a",
+      "name": "Randy Rogers Band",
+      "sort-name": "Randy Rogers Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "cc1d579a-7d81-4821-83ea-82636b00bc5f",
+    "title": "Nothing Shines Like Neon",
+    "primary-type": "Album"
+   },
+   "date": "2016-01-15",
+   "country": "XW",
+   "barcode": "886445629453",
+   "label-info": [
+    {
+     "label": {
+      "id": "598ed168-d638-4ed4-a550-9ee1759669cc",
+      "name": "Tommy Jackson Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "92f106f3-78ca-479c-9d96-aef8ad682d4c",
+   "score": 78,
+   "count": 1,
+   "title": "Calling All Kids",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Candy Band",
+     "artist": {
+      "id": "a438f98c-1855-4f87-a0e0-6ad24ae7d98a",
+      "name": "Candy Band",
+      "sort-name": "Candy Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "51f58c85-75e3-47c4-930e-b1574840eaa1",
+    "title": "Calling All Kids",
+    "primary-type": "Album"
+   },
+   "date": "2007",
+   "country": "US",
+   "barcode": "665178701571",
+   "label-info": [
+    {
+     "catalog-number": "[none]",
+     "label": {
+      "id": "d375b6aa-dbfc-457f-9a8f-3051a75e7081",
+      "name": "Rockinmama"
+     }
+    }
+   ]
+  },
+  {
+   "id": "8ced9345-8bc3-4f51-abef-c2d73669f5af",
+   "score": 78,
+   "count": 1,
+   "title": "Makin' All Stops",
+   "status": "Official",
+   "text-representation": {
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Energy Band",
+     "artist": {
+      "id": "1dea5dfd-8aad-496a-83b7-f5eb632bcb7b",
+      "name": "Energy Band",
+      "sort-name": "Energy Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "861c72cc-2bac-3194-8a2e-32115044599a",
+    "title": "Makin' All Stops",
+    "primary-type": "Album"
+   }
+  },
+  {
+   "id": "c6b74fb0-1f45-42df-8487-48893fa649ee",
+   "score": 78,
+   "count": 1,
+   "title": "All The Earth",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Parachute Band",
+     "artist": {
+      "id": "b5027515-8ffe-40c2-9ca3-572438f00087",
+      "name": "Parachute Band",
+      "sort-name": "Parachute Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "7d95ff44-29c4-48a3-8d6a-4605d39d321a",
+    "title": "All The Earth",
+    "primary-type": "Album"
+   },
+   "date": "2005-12-27",
+   "country": "NZ",
+   "label-info": [
+    {
+     "label": {
+      "id": "3dc5bd29-a35b-45de-a62e-a36258b78d45",
+      "name": "Integrity Music"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ff432c40-57be-4355-bfa3-c62442c30feb",
+   "score": 77,
+   "count": 1,
+   "title": "All Blues",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Peter Frampton Band",
+     "artist": {
+      "id": "2b9e5ce3-0f44-41b0-8e7d-595d62a1b067",
+      "name": "Peter Frampton Band",
+      "sort-name": "Frampton, Peter Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "c329d55a-61bb-4cb4-aa67-5dee400cd119",
+    "title": "All Blues",
+    "primary-type": "Album"
+   },
+   "date": "2019",
+   "country": "US",
+   "barcode": "602577644245",
+   "label-info": [
+    {
+     "catalog-number": "B0030189‒02",
+     "label": {
+      "id": "93ba13c1-5d3f-4618-a8e7-17aeffff1da6",
+      "name": "UMe"
+     }
+    }
+   ]
+  },
+  {
+   "id": "91be4e59-c9f5-4274-8523-bdd5310f1dd2",
+   "score": 77,
+   "count": 1,
+   "title": "All Around",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "The Oranges Band",
+     "artist": {
+      "id": "30509c58-3d0a-45f1-a647-575f83561554",
+      "name": "The Oranges Band",
+      "sort-name": "Oranges Band, The"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "9207a089-d78a-3af5-b16a-b33cac49217e",
+    "title": "All Around",
+    "primary-type": "Album"
+   },
+   "date": "2003",
+   "country": "US",
+   "label-info": [
+    {
+     "catalog-number": "LT0581CD",
+     "label": {
+      "id": "1688db48-6fb1-43df-883d-954d39477958",
+      "name": "Lookout! Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ddfb6d0c-f4b0-3aed-b6b1-8eb61850522a",
+   "score": 77,
+   "count": 1,
+   "title": "All Around",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "The Oranges Band",
+     "artist": {
+      "id": "30509c58-3d0a-45f1-a647-575f83561554",
+      "name": "The Oranges Band",
+      "sort-name": "Oranges Band, The"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "9207a089-d78a-3af5-b16a-b33cac49217e",
+    "title": "All Around",
+    "primary-type": "Album"
+   },
+   "date": "2003",
+   "country": "US",
+   "label-info": [
+    {
+     "catalog-number": "LT0581LP",
+     "label": {
+      "id": "1688db48-6fb1-43df-883d-954d39477958",
+      "name": "Lookout! Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "d5700c59-1d64-469c-b7e1-4ac1cff9341a",
+   "score": 77,
+   "count": 1,
+   "title": "All Around",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "The Oranges Band",
+     "artist": {
+      "id": "30509c58-3d0a-45f1-a647-575f83561554",
+      "name": "The Oranges Band",
+      "sort-name": "Oranges Band, The"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "9207a089-d78a-3af5-b16a-b33cac49217e",
+    "title": "All Around",
+    "primary-type": "Album"
+   },
+   "date": "2003-04-22",
+   "country": "US",
+   "barcode": "763361929228",
+   "label-info": [
+    {
+     "catalog-number": "LK292CD",
+     "label": {
+      "id": "1688db48-6fb1-43df-883d-954d39477958",
+      "name": "Lookout! Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "16c81a08-40a5-4ff1-9a61-344313768784",
+   "score": 77,
+   "count": 1,
+   "title": "All Aboard",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng"
+   },
+   "artist-credit": [
+    {
+     "name": "Jay Rakes Band",
+     "artist": {
+      "id": "e11db27b-f3b1-4a3a-b416-238c7bf2e94f",
+      "name": "Jay Rakes Band",
+      "sort-name": "Rakes, Jay, Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "b65da0ce-628d-4bc3-ba1a-03fe8833fe63",
+    "title": "All Aboard",
+    "primary-type": "Album"
+   },
+   "date": "2015-10-05",
+   "country": "US",
+   "barcode": "888295337175"
+  },
+  {
+   "id": "93a0fbf1-b57d-4f84-b69b-95d25d336670",
+   "score": 77,
+   "count": 1,
+   "title": "All Saints",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Ruben Hoeke Band",
+     "artist": {
+      "id": "a162eea8-fa0a-44ed-bb1e-876cd0303e52",
+      "name": "Ruben Hoeke Band",
+      "sort-name": "Ruben Hoeke Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "81556387-8b35-4f4d-a14f-8510393d4baf",
+    "title": "All Saints",
+    "primary-type": "Album"
+   },
+   "date": "2019",
+   "country": "NL",
+   "barcode": "8718627230138",
+   "label-info": [
+    {
+     "catalog-number": "BUR340066",
+     "label": {
+      "id": "102fe535-391a-4a8a-832c-d3b7fd32304c",
+      "name": "Butler Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "de3650e6-f036-45f8-ac6d-7a145f36152c",
+   "score": 77,
+   "count": 1,
+   "title": "All Blues",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Peter Frampton Band",
+     "artist": {
+      "id": "2b9e5ce3-0f44-41b0-8e7d-595d62a1b067",
+      "name": "Peter Frampton Band",
+      "sort-name": "Frampton, Peter Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "c329d55a-61bb-4cb4-aa67-5dee400cd119",
+    "title": "All Blues",
+    "primary-type": "Album"
+   },
+   "date": "2019-06-07",
+   "country": "XE",
+   "barcode": "0602577644245",
+   "label-info": [
+    {
+     "catalog-number": "00602577644245",
+     "label": {
+      "id": "19d052fa-570a-4b17-9a3d-8f2f029b7b57",
+      "name": "Universal Music Group"
+     }
+    },
+    {
+     "catalog-number": "00602577644245",
+     "label": {
+      "id": "93ba13c1-5d3f-4618-a8e7-17aeffff1da6",
+      "name": "UMe"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ad035d38-360a-488a-a81a-91763886de07",
+   "score": 77,
+   "count": 1,
+   "title": "All Blues",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Peter Frampton Band",
+     "artist": {
+      "id": "2b9e5ce3-0f44-41b0-8e7d-595d62a1b067",
+      "name": "Peter Frampton Band",
+      "sort-name": "Frampton, Peter Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "c329d55a-61bb-4cb4-aa67-5dee400cd119",
+    "title": "All Blues",
+    "primary-type": "Album"
+   },
+   "date": "2019-06-07",
+   "country": "XW",
+   "barcode": "0602577912498",
+   "label-info": [
+    {
+     "label": {
+      "id": "93ba13c1-5d3f-4618-a8e7-17aeffff1da6",
+      "name": "UMe"
+     }
+    }
+   ]
+  },
+  {
+   "id": "0562ca61-4d97-4c9f-a0cc-0a9f5c0dc6a6",
+   "score": 77,
+   "count": 1,
+   "title": "All Blues",
+   "status": "Official",
+   "disambiguation": "Mastered for iTunes",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Peter Frampton Band",
+     "artist": {
+      "id": "2b9e5ce3-0f44-41b0-8e7d-595d62a1b067",
+      "name": "Peter Frampton Band",
+      "sort-name": "Frampton, Peter Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "c329d55a-61bb-4cb4-aa67-5dee400cd119",
+    "title": "All Blues",
+    "primary-type": "Album"
+   },
+   "date": "2019-06-07",
+   "country": "XW",
+   "barcode": "0602577648014",
+   "label-info": [
+    {
+     "label": {
+      "id": "93ba13c1-5d3f-4618-a8e7-17aeffff1da6",
+      "name": "UMe"
+     }
+    }
+   ]
+  },
+  {
+   "id": "cce9182b-9583-4539-9615-4c15b8909d47",
+   "score": 77,
+   "count": 1,
+   "title": "All electric",
+   "status": "Official",
+   "artist-credit": [
+    {
+     "name": "Roy Herrington Band",
+     "artist": {
+      "id": "e0010f85-24f0-406b-9dd8-7b1efb9cc4e2",
+      "name": "Roy Herrington Band",
+      "sort-name": "Roy Herrington Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "80d7c87b-1f1b-47ec-badb-656e081bb768",
+    "title": "All electric",
+    "primary-type": "Album"
+   },
+   "date": "1990",
+   "country": "DE",
+   "label-info": [
+    {
+     "catalog-number": "RIFF 901-1",
+     "label": {
+      "id": "31d22d34-9e5d-4192-9b58-677423d9c44b",
+      "name": "Backyard Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "0722a269-ab30-459b-a6a3-26d6b6a63689",
+   "score": 77,
+   "count": 1,
+   "title": "All Alone",
+   "status": "Official",
+   "text-representation": {
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Blue Broussard Band",
+     "artist": {
+      "id": "f410b420-c7e5-4c72-9270-32541b2c1179",
+      "name": "Blue Broussard Band",
+      "sort-name": "Blue Broussard Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "a099dafb-a242-48b2-b0fd-60d2ab209b61",
+    "title": "All Alone",
+    "primary-type": "Album"
+   },
+   "barcode": "733792847927"
+  },
+  {
+   "id": "3072dfc9-d9ba-401e-bb02-b4e393b7d050",
+   "score": 77,
+   "count": 1,
+   "title": "At the Front",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Battlefield Band",
+     "artist": {
+      "id": "48db5a2c-ae66-4e7d-8986-b277a7b867e4",
+      "name": "Battlefield Band",
+      "sort-name": "Battlefield Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "eaec69a1-b2f7-380e-90fb-bf74393c981d",
+    "title": "At the Front",
+    "primary-type": "Album"
+   },
+   "date": "1978",
+   "country": "GB",
+   "label-info": [
+    {
+     "catalog-number": "12TS381",
+     "label": {
+      "id": "ca8696b5-9e6e-4405-9148-b2e9f266eb5c",
+      "name": "Topic Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "6735e351-bafc-44c3-92c9-dcb2dc508f8a",
+   "score": 77,
+   "count": 1,
+   "title": "At the Front",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Battlefield Band",
+     "artist": {
+      "id": "48db5a2c-ae66-4e7d-8986-b277a7b867e4",
+      "name": "Battlefield Band",
+      "sort-name": "Battlefield Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "eaec69a1-b2f7-380e-90fb-bf74393c981d",
+    "title": "At the Front",
+    "primary-type": "Album"
+   },
+   "date": "1994",
+   "country": "GB",
+   "barcode": "096045005629",
+   "label-info": [
+    {
+     "catalog-number": "COMD2056",
+     "label": {
+      "id": "710a32df-c381-4d82-88d7-30d740b01830",
+      "name": "Temple Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "39ad3b1f-82f9-4788-bde9-b5b80b3be75a",
+   "score": 76,
+   "count": 1,
+   "title": "Here We Go!",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "The Ford Blues Band",
+     "artist": {
+      "id": "6410628b-a242-4599-acfc-927b62a924d0",
+      "name": "The Ford Blues Band",
+      "sort-name": "Ford Blues Band, The"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "55d92402-3569-4d83-92b7-964335c4e5cc",
+    "title": "Here We Go!",
+    "primary-type": "Album",
+    "secondary-types": [
+     "Live"
+    ]
+   },
+   "date": "1991",
+   "country": "DE",
+   "label-info": [
+    {
+     "catalog-number": "CCD 11 029",
+     "label": {
+      "id": "d1eb2781-826c-46e5-8990-eb645723b6a9",
+      "name": "Crosscut Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "d1b2a1d6-3f73-40e7-835a-22ea69d5191c",
+   "score": 76,
+   "count": 1,
+   "title": "Come Over Here!",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "John Earl Walker Band",
+     "artist": {
+      "id": "844ce8dd-ace5-4e33-94e3-66df25bb7624",
+      "name": "John Earl Walker Band",
+      "sort-name": "Walker, John Earl, Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "882ac01c-729b-3f53-a888-507f2502fbbf",
+    "title": "Come Over Here!",
+    "primary-type": "Album"
+   }
+  },
+  {
+   "id": "32f3a03e-2098-42f0-8240-a46a385a5c57",
+   "score": 76,
+   "count": 1,
+   "title": "Been Here Before",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "The Cool Waters Band",
+     "artist": {
+      "id": "d07ba8c5-b338-4c69-8f6c-e3cf71b42078",
+      "name": "The Cool Waters Band",
+      "sort-name": "Cool Waters Band, The"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "bbe54704-0ee8-34f4-9cd1-19a00444cc0d",
+    "title": "Been Here Before",
+    "primary-type": "Album"
+   },
+   "date": "2001",
+   "country": "US"
+  },
+  {
+   "id": "843f4c25-374a-465a-ba97-7579a83494d3",
+   "score": 76,
+   "count": 1,
+   "title": "Here We Go!",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "The Ford Blues Band",
+     "artist": {
+      "id": "6410628b-a242-4599-acfc-927b62a924d0",
+      "name": "The Ford Blues Band",
+      "sort-name": "Ford Blues Band, The"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "55d92402-3569-4d83-92b7-964335c4e5cc",
+    "title": "Here We Go!",
+    "primary-type": "Album",
+    "secondary-types": [
+     "Live"
+    ]
+   }
+  },
+  {
+   "id": "fbca9057-43f5-4c68-be37-7871128e714e",
+   "score": 76,
+   "count": 1,
+   "title": "You Are Here",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "The Native Earthling Band",
+     "artist": {
+      "id": "7b1bd43d-4aec-443d-ad83-e1f729c8e964",
+      "name": "The Native Earthling Band",
+      "sort-name": "Native Earthling Band, The"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "e823a54e-8ff7-4c8a-8d5a-e1383483bbae",
+    "title": "You Are Here",
+    "primary-type": "Album"
+   },
+   "date": "2007",
+   "country": "US",
+   "barcode": ""
+  },
+  {
+   "id": "13e0eb9e-11c8-483d-be14-ad6306ae260b",
+   "score": 76,
+   "count": 1,
+   "title": "At Last",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Mick Abrahams Band",
+     "artist": {
+      "id": "a7ce7790-8e49-4f60-bbc0-a9aa6779354f",
+      "name": "Mick Abrahams Band",
+      "sort-name": "Abrahams, Mick, Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "93d22977-e475-3d4f-b5f8-7856421b3966",
+    "title": "At Last",
+    "primary-type": "Album"
+   },
+   "date": "1991",
+   "country": "GB",
+   "barcode": "5014757173356",
+   "label-info": [
+    {
+     "catalog-number": "ED CD 335",
+     "label": {
+      "id": "a4a01f0f-c349-4352-9075-b268f6ef0f48",
+      "name": "Edsel Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "50b18d04-5ecf-49fc-a7c2-5ad8779a0e3f",
+   "score": 76,
+   "count": 1,
+   "title": "At Last",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Mick Abrahams Band",
+     "artist": {
+      "id": "a7ce7790-8e49-4f60-bbc0-a9aa6779354f",
+      "name": "Mick Abrahams Band",
+      "sort-name": "Abrahams, Mick, Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "93d22977-e475-3d4f-b5f8-7856421b3966",
+    "title": "At Last",
+    "primary-type": "Album"
+   },
+   "date": "1972",
+   "country": "GB",
+   "label-info": [
+    {
+     "catalog-number": "CHR 1005",
+     "label": {
+      "id": "ed5601e5-7c54-426e-982a-1a208dd0b0ad",
+      "name": "Chrysalis"
+     }
+    }
+   ]
+  },
+  {
+   "id": "276d4ec1-0c3c-449d-bc62-1e0a829c3f01",
+   "score": 76,
+   "count": 1,
+   "title": "At Last",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Mick Abrahams Band",
+     "artist": {
+      "id": "a7ce7790-8e49-4f60-bbc0-a9aa6779354f",
+      "name": "Mick Abrahams Band",
+      "sort-name": "Abrahams, Mick, Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "93d22977-e475-3d4f-b5f8-7856421b3966",
+    "title": "At Last",
+    "primary-type": "Album"
+   },
+   "date": "2005-04-09",
+   "country": "GB",
+   "barcode": "5017261206718",
+   "label-info": [
+    {
+     "catalog-number": "BGOCD 671",
+     "label": {
+      "id": "5760e9a2-ed9d-4a47-97bd-afa010066cc7",
+      "name": "Beat Goes On Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "8ac29db3-401d-4179-8d6f-0d898843fef6",
+   "score": 76,
+   "count": 1,
+   "title": "At Night",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Sweetwater String Band",
+     "artist": {
+      "id": "b0050750-f906-40d0-9e89-c7807ee77d76",
+      "name": "Sweetwater String Band",
+      "sort-name": "Sweetwater String Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "54ef795a-6bef-4546-836e-eaeb1dfa72f6",
+    "title": "At Night",
+    "primary-type": "Album"
+   },
+   "date": "2017",
+   "country": "US",
+   "barcode": "711583350658"
+  },
+  {
+   "id": "26e49004-d7a3-4f26-927c-6456c3b5b9f5",
+   "score": 76,
+   "count": 1,
+   "title": "At Rockpalast",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Edgar Broughton Band",
+     "artist": {
+      "id": "c7b4135b-d12b-429b-b7ff-2584177536f6",
+      "name": "Edgar Broughton Band",
+      "sort-name": "Broughton, Edgar, Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "591a35af-146c-4df0-9efb-4b5df3599a3d",
+    "title": "At Rockpalast",
+    "primary-type": "Album",
+    "secondary-types": [
+     "Live"
+    ]
+   },
+   "date": "2006",
+   "country": "DE",
+   "barcode": "707787630276",
+   "label-info": [
+    {
+     "catalog-number": "INAK 6302 DVD",
+     "label": {
+      "id": "411e6592-a002-4888-86ec-a8ae8ac567a8",
+      "name": "inakustik"
+     }
+    }
+   ]
+  }
+ ]
+}

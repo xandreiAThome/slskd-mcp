@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from slskd_mcp.domain import Release
+from slskd_mcp.domain import Release, Track
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -19,6 +19,9 @@ class ToFile:
     """The Top-level genre: the first folder level when the Layout includes genre."""
     genres: tuple[str, ...] = ()
     """Up to three specific genres, written to the files' genre tag."""
+    track: Track | None = None
+    """Set for a single Track: the folder holds only its file, filed into the Release's
+    folder like the rest of the Release would be."""
 
 
 @dataclass(frozen=True)

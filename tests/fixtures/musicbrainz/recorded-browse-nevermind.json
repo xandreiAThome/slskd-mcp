@@ -1,0 +1,478 @@
+{
+ "release-count": 1,
+ "releases": [
+  {
+   "title": "Nevermind",
+   "label-info": [
+    {
+     "catalog-number": "DGC-24425",
+     "label": {
+      "id": "68803e28-86fe-4a95-985f-8e493795ab31",
+      "sort-name": "DGC Records",
+      "disambiguation": "DGC logo with any subtitle (\"David Geffen Company\", \"DGC Records\", \"Geffen Records, Inc.\")",
+      "name": "DGC Records"
+     }
+    }
+   ],
+   "date": "1991-09-24",
+   "id": "006cb56d-6eff-4b7d-853f-ecd2db97f3b2",
+   "media": [
+    {
+     "format": "Vinyl",
+     "id": "bba3fdf4-19cd-377d-9776-bcaf7ab29902",
+     "tracks": [
+      {
+       "number": "1",
+       "artist-credit": [
+        {
+         "joinphrase": "",
+         "artist": {
+          "name": "Nirvana",
+          "sort-name": "Nirvana",
+          "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da"
+         },
+         "name": "Nirvana"
+        }
+       ],
+       "position": 1,
+       "title": "Smells Like Teen Spirit",
+       "recording": {
+        "title": "Smells Like Teen Spirit",
+        "id": "5fb524f1-8cc8-4c04-a921-e34c0a911ea7",
+        "first-release-date": "1991-09-10",
+        "artist-credit": [
+         {
+          "joinphrase": "",
+          "artist": {
+           "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+           "sort-name": "Nirvana",
+           "name": "Nirvana"
+          },
+          "name": "Nirvana"
+         }
+        ],
+        "disambiguation": ""
+       },
+       "id": "e393a77d-3714-4bc8-9d5d-4630a684af1c"
+      },
+      {
+       "title": "In Bloom",
+       "position": 2,
+       "id": "ae4f05a6-7ba3-43ac-b699-039e0c6e5f24",
+       "recording": {
+        "id": "593e9317-a327-4a31-b796-416c62dcf49d",
+        "first-release-date": "1991-09-24",
+        "artist-credit": [
+         {
+          "artist": {
+           "sort-name": "Nirvana",
+           "name": "Nirvana",
+           "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da"
+          },
+          "name": "Nirvana",
+          "joinphrase": ""
+         }
+        ],
+        "disambiguation": "Nevermind version",
+        "title": "In Bloom"
+       },
+       "number": "2",
+       "artist-credit": [
+        {
+         "joinphrase": "",
+         "name": "Nirvana",
+         "artist": {
+          "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+          "name": "Nirvana",
+          "sort-name": "Nirvana"
+         }
+        }
+       ]
+      },
+      {
+       "artist-credit": [
+        {
+         "artist": {
+          "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+          "name": "Nirvana",
+          "sort-name": "Nirvana"
+         },
+         "name": "Nirvana",
+         "joinphrase": ""
+        }
+       ],
+       "number": "3",
+       "id": "216c127a-a3f4-4faf-bc2b-cc82a20f5753",
+       "recording": {
+        "first-release-date": "1991-09-24",
+        "id": "70ac6733-068f-4613-b06b-bea17cfbcc30",
+        "disambiguation": "original studio mix",
+        "artist-credit": [
+         {
+          "artist": {
+           "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+           "sort-name": "Nirvana",
+           "name": "Nirvana"
+          },
+          "name": "Nirvana",
+          "joinphrase": ""
+         }
+        ],
+        "title": "Come as You Are"
+       },
+       "position": 3,
+       "title": "Come as You Are"
+      },
+      {
+       "position": 4,
+       "title": "Breed",
+       "id": "b407a9d8-6d05-43fe-872d-af793f0dca61",
+       "recording": {
+        "title": "Breed",
+        "disambiguation": "",
+        "artist-credit": [
+         {
+          "joinphrase": "",
+          "artist": {
+           "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+           "name": "Nirvana",
+           "sort-name": "Nirvana"
+          },
+          "name": "Nirvana"
+         }
+        ],
+        "first-release-date": "1991-09-24",
+        "id": "0cf9f95f-70e7-4f2e-8075-5d8ba38dd4a3"
+       },
+       "artist-credit": [
+        {
+         "artist": {
+          "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+          "sort-name": "Nirvana",
+          "name": "Nirvana"
+         },
+         "name": "Nirvana",
+         "joinphrase": ""
+        }
+       ],
+       "number": "4"
+      },
+      {
+       "id": "a3d8e1cd-75a8-4311-bd72-4b1dbed8ddd9",
+       "recording": {
+        "artist-credit": [
+         {
+          "artist": {
+           "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+           "sort-name": "Nirvana",
+           "name": "Nirvana"
+          },
+          "name": "Nirvana",
+          "joinphrase": ""
+         }
+        ],
+        "disambiguation": "",
+        "id": "3fac712c-4196-4865-8c1a-94231a7da309",
+        "first-release-date": "1991-09-24",
+        "title": "Lithium"
+       },
+       "position": 5,
+       "title": "Lithium",
+       "artist-credit": [
+        {
+         "artist": {
+          "sort-name": "Nirvana",
+          "name": "Nirvana",
+          "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da"
+         },
+         "name": "Nirvana",
+         "joinphrase": ""
+        }
+       ],
+       "number": "5"
+      },
+      {
+       "artist-credit": [
+        {
+         "artist": {
+          "sort-name": "Nirvana",
+          "name": "Nirvana",
+          "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da"
+         },
+         "name": "Nirvana",
+         "joinphrase": ""
+        }
+       ],
+       "number": "6",
+       "title": "Polly",
+       "position": 6,
+       "id": "ed27190e-7d8b-4e86-8310-c91b50b193eb",
+       "recording": {
+        "title": "Polly",
+        "disambiguation": "",
+        "artist-credit": [
+         {
+          "joinphrase": "",
+          "artist": {
+           "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+           "sort-name": "Nirvana",
+           "name": "Nirvana"
+          },
+          "name": "Nirvana"
+         }
+        ],
+        "id": "d088ed9e-1921-4568-ae75-fba8b15ed206",
+        "first-release-date": "1991-09-24"
+       }
+      },
+      {
+       "artist-credit": [
+        {
+         "joinphrase": "",
+         "artist": {
+          "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+          "name": "Nirvana",
+          "sort-name": "Nirvana"
+         },
+         "name": "Nirvana"
+        }
+       ],
+       "number": "7",
+       "position": 7,
+       "title": "Territorial Pissings",
+       "id": "9527c482-c19b-4c35-9d85-420be8171143",
+       "recording": {
+        "title": "Territorial Pissings",
+        "disambiguation": "",
+        "artist-credit": [
+         {
+          "joinphrase": "",
+          "artist": {
+           "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+           "sort-name": "Nirvana",
+           "name": "Nirvana"
+          },
+          "name": "Nirvana"
+         }
+        ],
+        "id": "dbaa10b1-d46a-4960-8b50-4e2d80c8113c",
+        "first-release-date": "1991-09-24"
+       }
+      },
+      {
+       "number": "8",
+       "artist-credit": [
+        {
+         "joinphrase": "",
+         "name": "Nirvana",
+         "artist": {
+          "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+          "sort-name": "Nirvana",
+          "name": "Nirvana"
+         }
+        }
+       ],
+       "title": "Drain You",
+       "position": 8,
+       "recording": {
+        "title": "Drain You",
+        "artist-credit": [
+         {
+          "joinphrase": "",
+          "artist": {
+           "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+           "sort-name": "Nirvana",
+           "name": "Nirvana"
+          },
+          "name": "Nirvana"
+         }
+        ],
+        "disambiguation": "",
+        "first-release-date": "1991-09-10",
+        "id": "11cc49bd-f531-4cdd-9b59-e1f59b06c1d7"
+       },
+       "id": "4098474d-9cc9-4c76-b8b7-616a990c9010"
+      },
+      {
+       "title": "Lounge Act",
+       "position": 9,
+       "id": "6870a258-dcf6-4a77-9335-2af198c0b1a5",
+       "recording": {
+        "title": "Lounge Act",
+        "first-release-date": "1991-09-24",
+        "id": "aef0677b-93b4-4c66-be74-10120d0e6f5a",
+        "disambiguation": "",
+        "artist-credit": [
+         {
+          "name": "Nirvana",
+          "artist": {
+           "name": "Nirvana",
+           "sort-name": "Nirvana",
+           "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da"
+          },
+          "joinphrase": ""
+         }
+        ]
+       },
+       "artist-credit": [
+        {
+         "joinphrase": "",
+         "artist": {
+          "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+          "sort-name": "Nirvana",
+          "name": "Nirvana"
+         },
+         "name": "Nirvana"
+        }
+       ],
+       "number": "9"
+      },
+      {
+       "artist-credit": [
+        {
+         "artist": {
+          "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+          "sort-name": "Nirvana",
+          "name": "Nirvana"
+         },
+         "name": "Nirvana",
+         "joinphrase": ""
+        }
+       ],
+       "number": "10",
+       "title": "Stay Away",
+       "position": 10,
+       "id": "a6ea3032-c825-44cb-937a-4cda42b5a4bc",
+       "recording": {
+        "title": "Stay Away",
+        "first-release-date": "1991-09-24",
+        "id": "8bf26383-8b9b-4252-9cb3-0efa4d3f47f1",
+        "disambiguation": "",
+        "artist-credit": [
+         {
+          "joinphrase": "",
+          "artist": {
+           "sort-name": "Nirvana",
+           "name": "Nirvana",
+           "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da"
+          },
+          "name": "Nirvana"
+         }
+        ]
+       }
+      },
+      {
+       "number": "11",
+       "artist-credit": [
+        {
+         "joinphrase": "",
+         "name": "Nirvana",
+         "artist": {
+          "name": "Nirvana",
+          "sort-name": "Nirvana",
+          "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da"
+         }
+        }
+       ],
+       "title": "On a Plain",
+       "position": 11,
+       "recording": {
+        "artist-credit": [
+         {
+          "artist": {
+           "name": "Nirvana",
+           "sort-name": "Nirvana",
+           "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da"
+          },
+          "name": "Nirvana",
+          "joinphrase": ""
+         }
+        ],
+        "disambiguation": "",
+        "first-release-date": "1991-09-24",
+        "id": "ea61d42b-9a76-47fd-bcf7-df911640c309",
+        "title": "On a Plain"
+       },
+       "id": "1ec4451d-9cbd-4cf3-95e4-05bf03f3e15f"
+      },
+      {
+       "recording": {
+        "disambiguation": "",
+        "artist-credit": [
+         {
+          "joinphrase": "",
+          "artist": {
+           "name": "Nirvana",
+           "sort-name": "Nirvana",
+           "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da"
+          },
+          "name": "Nirvana"
+         }
+        ],
+        "id": "3589823f-b494-4b2d-aab3-c2e500f81175",
+        "first-release-date": "1991-09-24",
+        "title": "Something in the Way"
+       },
+       "id": "9956b5e8-44be-4f0f-882d-d5c461195ba4",
+       "position": 12,
+       "title": "Something in the Way",
+       "number": "12",
+       "artist-credit": [
+        {
+         "joinphrase": "",
+         "artist": {
+          "sort-name": "Nirvana",
+          "name": "Nirvana",
+          "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da"
+         },
+         "name": "Nirvana"
+        }
+       ]
+      }
+     ],
+     "position": 1,
+     "title": ""
+    }
+   ],
+   "text-representation": {
+    "script": "Latn",
+    "language": "eng"
+   },
+   "artist-credit": [
+    {
+     "joinphrase": "",
+     "artist": {
+      "sort-name": "Nirvana",
+      "name": "Nirvana",
+      "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da"
+     },
+     "name": "Nirvana"
+    }
+   ],
+   "release-group": {
+    "title": "Nevermind",
+    "primary-type": "Album",
+    "id": "1b022e01-4da6-387b-8658-8678046e4cef",
+    "artist-credit": [
+     {
+      "name": "Nirvana",
+      "artist": {
+       "sort-name": "Nirvana",
+       "name": "Nirvana",
+       "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da"
+      },
+      "joinphrase": ""
+     }
+    ],
+    "disambiguation": "",
+    "secondary-types": [],
+    "first-release-date": "1991-09-24"
+   },
+   "barcode": "720642442517",
+   "status": "Official",
+   "disambiguation": "",
+   "country": "US"
+  }
+ ],
+ "release-offset": 0
+}

@@ -58,3 +58,5 @@ class DownloadRow(Base):
     candidate: Mapped[dict[str, Any]] = mapped_column(JSON)
     enqueue_failures: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
     arrived: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    track: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    """Set for a single Track: only its file was queued."""

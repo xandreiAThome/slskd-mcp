@@ -1,0 +1,232 @@
+{
+  "created": "2026-12-02T00:00:00.000Z",
+  "count": 2,
+  "offset": 0,
+  "recordings": [
+    {
+      "id": "9f9cf187-d6f9-437f-9d98-d59cdbd52757",
+      "score": 100,
+      "title": "Paranoid Android",
+      "length": 383493,
+      "artist-credit": [
+        {
+          "name": "Radiohead",
+          "joinphrase": "",
+          "artist": {
+            "id": "a74b1b7f-71a5-4011-9441-d0b5e4122711",
+            "name": "Radiohead",
+            "sort-name": "Radiohead"
+          }
+        }
+      ],
+      "first-release-date": "1997-05-12",
+      "releases": [
+        {
+          "id": "52709206-8816-3c12-9ff6-f957f2f1eecf",
+          "count": 1,
+          "title": "OK Computer",
+          "release-group": {
+            "id": "b1392450-e666-3926-a536-22c65f834433",
+            "title": "OK Computer",
+            "primary-type": "Album"
+          },
+          "date": "1997-05-21",
+          "country": "GB",
+          "track-count": 12,
+          "media": [
+            {
+              "position": 1,
+              "format": "CD",
+              "track": [
+                {
+                  "id": "5a5cfc4d-0475-3980-868c-152e0cef4b0a",
+                  "number": "2",
+                  "title": "Paranoid Android",
+                  "length": 383493
+                }
+              ],
+              "track-count": 12,
+              "track-offset": 1
+            }
+          ],
+          "status": "Official"
+        },
+        {
+          "id": "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29",
+          "count": 1,
+          "title": "OK Computer",
+          "release-group": {
+            "id": "b1392450-e666-3926-a536-22c65f834433",
+            "title": "OK Computer",
+            "primary-type": "Album"
+          },
+          "date": "1997-07-01",
+          "country": "GB",
+          "track-count": 12,
+          "media": [
+            {
+              "position": 1,
+              "format": "CD",
+              "track": [
+                {
+                  "id": "5a5cfc4d-0475-3980-868c-152e0cef4b0a",
+                  "number": "2",
+                  "title": "Paranoid Android",
+                  "length": 383493
+                }
+              ],
+              "track-count": 12,
+              "track-offset": 1
+            }
+          ],
+          "status": "Official"
+        },
+        {
+          "id": "11111111-2222-4333-8444-555555555501",
+          "count": 1,
+          "title": "Paranoid Android",
+          "release-group": {
+            "id": "22222222-3333-4444-8555-666666666601",
+            "title": "Paranoid Android",
+            "primary-type": "Single"
+          },
+          "date": "1997-05-26",
+          "country": "GB",
+          "track-count": 12,
+          "media": [
+            {
+              "position": 1,
+              "format": "CD",
+              "track": [
+                {
+                  "id": "5a5cfc4d-0475-3980-868c-152e0cef4b0a",
+                  "number": "2",
+                  "title": "Paranoid Android",
+                  "length": 383493
+                }
+              ],
+              "track-count": 12,
+              "track-offset": 1
+            }
+          ],
+          "status": "Official"
+        },
+        {
+          "id": "11111111-2222-4333-8444-555555555502",
+          "count": 1,
+          "title": "Radiohead: The Best Of",
+          "release-group": {
+            "id": "22222222-3333-4444-8555-666666666602",
+            "title": "Radiohead: The Best Of",
+            "primary-type": "Album",
+            "secondary-types": [
+              "Compilation"
+            ]
+          },
+          "date": "2008-06-02",
+          "country": "GB",
+          "track-count": 12,
+          "media": [
+            {
+              "position": 1,
+              "format": "CD",
+              "track": [
+                {
+                  "id": "5a5cfc4d-0475-3980-868c-152e0cef4b0a",
+                  "number": "2",
+                  "title": "Paranoid Android",
+                  "length": 383493
+                }
+              ],
+              "track-count": 12,
+              "track-offset": 1
+            }
+          ],
+          "status": "Official"
+        },
+        {
+          "id": "11111111-2222-4333-8444-555555555503",
+          "count": 1,
+          "title": "Live at Glastonbury",
+          "release-group": {
+            "id": "22222222-3333-4444-8555-666666666603",
+            "title": "Live at Glastonbury",
+            "primary-type": "Album"
+          },
+          "date": "1997",
+          "country": "GB",
+          "track-count": 12,
+          "media": [
+            {
+              "position": 1,
+              "format": "CD",
+              "track": [
+                {
+                  "id": "5a5cfc4d-0475-3980-868c-152e0cef4b0a",
+                  "number": "2",
+                  "title": "Paranoid Android",
+                  "length": 383493
+                }
+              ],
+              "track-count": 12,
+              "track-offset": 1
+            }
+          ],
+          "status": "Bootleg"
+        }
+      ]
+    },
+    {
+      "id": "33333333-4444-4555-8666-777777777701",
+      "score": 100,
+      "title": "Paranoid Android",
+      "length": 400000,
+      "artist-credit": [
+        {
+          "name": "Radiohead",
+          "joinphrase": "",
+          "artist": {
+            "id": "a74b1b7f-71a5-4011-9441-d0b5e4122711",
+            "name": "Radiohead",
+            "sort-name": "Radiohead"
+          }
+        }
+      ],
+      "releases": [
+        {
+          "id": "11111111-2222-4333-8444-555555555504",
+          "count": 1,
+          "title": "I Might Be Wrong: Live Recordings",
+          "release-group": {
+            "id": "22222222-3333-4444-8555-666666666604",
+            "title": "I Might Be Wrong: Live Recordings",
+            "primary-type": "Album",
+            "secondary-types": [
+              "Live"
+            ]
+          },
+          "date": "2001-11-12",
+          "country": "GB",
+          "track-count": 12,
+          "media": [
+            {
+              "position": 1,
+              "format": "CD",
+              "track": [
+                {
+                  "id": "5a5cfc4d-0475-3980-868c-152e0cef4b0a",
+                  "number": "2",
+                  "title": "Paranoid Android",
+                  "length": 383493
+                }
+              ],
+              "track-count": 12,
+              "track-offset": 1
+            }
+          ],
+          "status": "Official"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,281 @@
+"""Step 1, Resolve, for a request by fields or free text: from what the user named to a
+Release group, then to its Releases (editions) and, for a single Track, the Track itself."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Collection, Iterable, Sequence
+from dataclasses import dataclass, replace
+from difflib import SequenceMatcher
+
+from slskd_mcp.domain import (
+    RecordingSummary,
+    Release,
+    ReleaseGroup,
+    ReleaseGroupSummary,
+    SearchMode,
+    SearchTerms,
+    Track,
+)
+from slskd_mcp.flow._services import MusicBrainzPort
+from slskd_mcp.flow._text import plain
+
+MAX_TIED_ARTISTS = 5
+"""Artists tied at the top score whose Release groups are browsed; each costs a request."""
+MAX_CLOSE = 5
+"""Release groups offered when only close matches were found."""
+CLOSE = 0.8
+"""How alike two names must be, 0 to 1 (difflib's ratio), to be a close match: "Radiohed"
+and "Radiohead" are 0.94."""
+
+_SEARCH_NAMES = {
+    SearchMode.EXACT: "an exact search",
+    SearchMode.UNQUOTED: "an unquoted search",
+    SearchMode.DISMAX: "a dismax search",
+}
+_ARTIST_BROWSE = "a look through the artist's Release groups"
+
+
+@dataclass(frozen=True)
+class Wanted:
+    """What one request item asks for, carried across a Release group choice."""
+
+    input: str
+    terms: SearchTerms
+    recording_ids: frozenset[str] = frozenset()
+    """For a single Track: the recordings the search found for it."""
+
+
+@dataclass(frozen=True)
+class Found:
+    """The Release groups that best fit, tied at the top score. Empty means missing: only
+    after every looser search that applies came up empty."""
+
+    groups: list[ReleaseGroupSummary]
+    wanted: Wanted
+    """With the recordings found, for a single Track."""
+    tried: tuple[str, ...]
+    """What ran, in order, e.g. "an exact search"."""
+    close: bool = False
+    """Nothing matched exactly, only closely: ask even about a single Release group."""
+
+
+@dataclass(frozen=True)
+class SoulseekTarget:
+    """What to look for on Soulseek: the Release group, the Release to aim at, and the
+    single Track, if one is wanted."""
+
+    group: ReleaseGroup
+    """Every Release a Candidate may fit: for a single Track, only those with the Track."""
+    release: Release
+    track: Track | None
+    """The wanted Track on `release`, for a single Track."""
+
+
+async def find_release_groups(mb: MusicBrainzPort, wanted: Wanted) -> Found:
+    """Search Releases, strictest first, then browse the artist's Release groups.
+
+    MusicBrainz scores its best match 100 whatever it is, and a looser search nearly always
+    returns something. What a search returns must name what was asked for (`_names`), or
+    failing that come close to it (`_near`), which is asked about rather than picked. Only the
+    exact fielded search is taken at its word when nothing it returns names the request."""
+    terms = wanted.terms
+    tried: list[str] = []
+    for mode in _modes(terms):
+        tried.append(_SEARCH_NAMES[mode])
+        groups = await mb.search_releases(terms, mode)
+        matching = [g for g in groups if _names(terms, g.artist, g.title)]
+        if not matching and mode is SearchMode.EXACT and not terms.query:
+            matching = groups
+        if matching:
+            return Found(_top(matching), wanted, tuple(tried))
+        close = [g for g in groups if _near(terms.artist, terms.release, g.artist, g.title)]
+        if close:
+            return Found(close[:MAX_CLOSE], wanted, tuple(tried), close=True)
+    return Found(await _browse_artist(mb, terms, tried), wanted, tuple(tried))
+
+
+async def find_track(mb: MusicBrainzPort, wanted: Wanted) -> Found:
+    """Search recordings, strictest first; `wanted` comes back with the recordings found.
+    Falls back to the named release among the artist's Release groups.
+
+    Every recording titled as asked, credited first to the artist asked for (so "feat." and
+    "with" credits count), is the song; scores don't
+    tell them apart (a live take often outscores the studio one). The album is taken from
+    the plain recording (no disambiguation such as "live" or "karaoke") on the most Releases,
+    among its official albums credited to the artist (not a Various Artists compilation)."""
+    terms = wanted.terms
+    title = terms.track or ""
+    tried: list[str] = []
+    for mode in _modes(terms):
+        tried.append(_SEARCH_NAMES[mode])
+        recordings = await mb.search_recordings(terms, mode)
+        the_song = [
+            r for r in recordings if _same_title(r.title, title) and _leads(terms.artist, r.artist)
+        ]
+        chosen = _most_released(_on_the_artists_albums(the_song, terms.artist, _same_artist))
+        if chosen:
+            return _found_recordings(chosen, wanted, tried)
+        close = _on_the_artists_albums(
+            [r for r in recordings if _near(terms.artist, title, r.artist, r.title)],
+            terms.artist,
+            _near_artist,
+        )
+        if close:
+            return _found_recordings(close, wanted, tried, close=True)
+    return Found(await _browse_artist(mb, terms, tried), wanted, tuple(tried))
+
+
+async def soulseek_target(
+    mb: MusicBrainzPort, summary: ReleaseGroupSummary, wanted: Wanted
+) -> SoulseekTarget | None:
+    """The Release group's Releases, and the one to aim for; None when none fits."""
+    releases = await mb.release_group_releases(summary.id)
+    title = wanted.terms.track
+    if title:
+        releases = tuple(r for r in releases if track_on(r, wanted.recording_ids, title))
+    if not releases:
+        return None
+    # A request by fields names no edition: aim at an official one, and let ranking switch to
+    # whichever edition a folder fits.
+    target = next((r for r in releases if (r.status or "").casefold() == "official"), releases[0])
+    group = ReleaseGroup(summary.id, summary.title, summary.artist, releases)
+    track = track_on(target, wanted.recording_ids, title) if title else None
+    return SoulseekTarget(group, target, track)
+
+
+def track_on(release: Release, recording_ids: Collection[str], title: str) -> Track | None:
+    """The Track on `release` that is one of `recording_ids`, else the first with `title`."""
+    by_recording = (t for t in release.tracks if t.recording_id and t.recording_id in recording_ids)
+    by_title = (t for t in release.tracks if _same_title(t.title, title))
+    return next(by_recording, None) or next(by_title, None)
+
+
+def _found_recordings(
+    recordings: Sequence[RecordingSummary],
+    wanted: Wanted,
+    tried: list[str],
+    *,
+    close: bool = False,
+) -> Found:
+    groups = _unique(g for r in recordings for g in r.release_groups)
+    ids = frozenset(r.id for r in recordings)
+    limit = MAX_CLOSE if close else len(groups)
+    return Found(groups[:limit], Wanted(wanted.input, wanted.terms, ids), tuple(tried), close)
+
+
+def _on_the_artists_albums(
+    recordings: Iterable[RecordingSummary],
+    artist: str | None,
+    alike: Callable[[str | None, str], bool],
+) -> list[RecordingSummary]:
+    """The recordings with only their Release groups credited to `artist`; those left with
+    none are dropped."""
+    kept: list[RecordingSummary] = []
+    for r in recordings:
+        groups = tuple(g for g in r.release_groups if alike(artist, g.artist))
+        if groups:
+            kept.append(replace(r, release_groups=groups))
+    return kept
+
+
+def _most_released(recordings: Sequence[RecordingSummary]) -> list[RecordingSummary]:
+    """The plain recordings, if there are any, on the most Releases."""
+    plain_ones = [r for r in recordings if not r.disambiguation] or list(recordings)
+    if not plain_ones:
+        return []
+    most = max(r.release_count for r in plain_ones)
+    return [r for r in plain_ones if r.release_count == most]
+
+
+def _names(terms: SearchTerms, artist: str, title: str) -> bool:
+    """Whether a Release group by `artist` titled `title` is the one the terms name: each
+    named field the same, ignoring case and punctuation; for free text, the title and the
+    artist both in it (or the text just the title)."""
+    if terms.release and not _same_title(title, terms.release):
+        return False
+    if not _same_artist(terms.artist, artist):
+        return False
+    if terms.query:
+        text = _key(terms.query)
+        return _contains(text, _key(title)) and (
+            bool(terms.artist) or _contains(text, _key(artist)) or text == _key(title)
+        )
+    return True
+
+
+def _near(wanted_artist: str | None, wanted_title: str | None, artist: str, title: str) -> bool:
+    """Whether a fielded request comes close to `artist` and `title`, as a misspelling would.
+    Free text has no fields to compare, so nothing comes close to it."""
+    if not wanted_title:
+        return False
+    return _alike(wanted_title, title) and _near_artist(wanted_artist, artist)
+
+
+def _near_artist(wanted: str | None, artist: str) -> bool:
+    return wanted is None or _alike(wanted, artist)
+
+
+def _same_artist(wanted: str | None, artist: str) -> bool:
+    return wanted is None or _key(wanted) == _key(artist)
+
+
+def _leads(wanted: str | None, credit: str) -> bool:
+    """Whether `wanted` is the credit, or the first name in it ("X feat. Y", "X with Y")."""
+    if wanted is None:
+        return True
+    return f"{_key(credit)} ".startswith(f"{_key(wanted)} ")
+
+
+def _alike(a: str, b: str) -> bool:
+    return SequenceMatcher(None, _key(a), _key(b)).ratio() >= CLOSE
+
+
+def _contains(text: str, words: str) -> bool:
+    return bool(words) and f" {words} " in f" {text} "
+
+
+def _key(text: str) -> str:
+    """`text` as compared: casefolded, "&" read as "and", punctuation removed."""
+    return plain(text.casefold().replace("&", " and "))
+
+
+def _modes(terms: SearchTerms) -> list[SearchMode]:
+    fielded = terms.artist or terms.release or terms.track
+    # Without fields, the unquoted search would send the same query again.
+    return [m for m in SearchMode if fielded or m is not SearchMode.UNQUOTED]
+
+
+async def _browse_artist(
+    mb: MusicBrainzPort, terms: SearchTerms, tried: list[str]
+) -> list[ReleaseGroupSummary]:
+    """The named release among the named artist's own Release groups. Artists tied at the top
+    score are each browsed, as Release groups tied at the top are each offered."""
+    if not (terms.artist and terms.release):
+        return []
+    tried.append(_ARTIST_BROWSE)
+    artists = await mb.search_artists(terms.artist)
+    if not artists:
+        return []
+    best = artists[0].score
+    tied = [a for a in artists if a.score == best][:MAX_TIED_ARTISTS]
+    found: list[ReleaseGroupSummary] = []
+    for artist in tied:
+        groups = await mb.artist_release_groups(artist.id)
+        found += [g for g in groups if _same_title(g.title, terms.release)]
+    return _unique(found)
+
+
+def _top(groups: Sequence[ReleaseGroupSummary]) -> list[ReleaseGroupSummary]:
+    best = max(g.score for g in groups)
+    return [g for g in groups if g.score == best]
+
+
+def _unique(groups: Iterable[ReleaseGroupSummary]) -> list[ReleaseGroupSummary]:
+    seen: dict[str, ReleaseGroupSummary] = {}
+    for g in groups:
+        seen.setdefault(g.id, g)
+    return list(seen.values())
+
+
+def _same_title(a: str, b: str) -> bool:
+    return _key(a) == _key(b)

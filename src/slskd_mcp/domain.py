@@ -60,8 +60,7 @@ class Track:
 class Release:
     """One edition of a Release group, with its full tracklist.
 
-    The fields after `original_date` are for tags only; the release-group browse leaves most
-    of them unset.
+    The fields after `original_date` are for tags only.
     """
 
     id: str
@@ -114,6 +113,72 @@ class ReleaseGroup:
     title: str
     artist: str
     releases: tuple[Release, ...]
+
+
+class SearchMode(StrEnum):
+    """How strictly a MusicBrainz search reads its terms, strictest first. An empty strict
+    search doesn't prove absence; the looser ones come next."""
+
+    EXACT = "exact"
+    """Fielded and quoted: `release:"OK Computer" AND artist:"Radiohead"`."""
+    UNQUOTED = "unquoted"
+    """Fielded, unquoted: any word of each field may match."""
+    DISMAX = "dismax"
+    """Plain text through MusicBrainz's dismax parser, which forgives typos and syntax."""
+
+
+@dataclass(frozen=True)
+class SearchTerms:
+    """What a request names. `query` is free text the model couldn't split into fields."""
+
+    artist: str | None = None
+    release: str | None = None
+    track: str | None = None
+    query: str | None = None
+
+
+@dataclass(frozen=True)
+class ReleaseGroupSummary:
+    """A Release group as a search lists it, without its Releases."""
+
+    id: str
+    title: str
+    artist: str
+    first_release_date: str | None
+    """Known only for a browsed Release group: a search lists Releases, whose dates are
+    those of editions, not of the Release group."""
+    score: int
+    """MusicBrainz's search score, 0 to 100; 100 for a browsed Release group."""
+    disambiguation: str | None = None
+    """What tells Release groups of one title apart, e.g. "Blue Album"."""
+
+    @property
+    def year(self) -> str | None:
+        return self.first_release_date[:4] if self.first_release_date else None
+
+
+@dataclass(frozen=True)
+class RecordingSummary:
+    """A recording as a search lists it, with the official album Release groups it is on."""
+
+    id: str
+    title: str
+    artist: str
+    score: int
+    release_groups: tuple[ReleaseGroupSummary, ...]
+    """Each credited to its Release's artist, which for a compilation isn't the recording's."""
+    disambiguation: str | None = None
+    """What kind of recording it is when it isn't the plain one: "live, 1997-06-28: …",
+    "karaoke", "music video"."""
+    release_count: int = 0
+    """The Releases of any kind it appears on: the studio recording is on the most."""
+
+
+@dataclass(frozen=True)
+class ArtistSummary:
+    id: str
+    name: str
+    score: int
 
 
 # --- Soulseek ------------------------------------------------------------------
@@ -339,6 +404,9 @@ class Download:
     arrived: tuple[TransferStatus, ...] = ()
     """Files that succeeded in an earlier batch of this Download; `batch_id` is the latest,
     holding only the files that were retried."""
+    track: Track | None = None
+    """Set for a single Track: only its file was queued, and it files into its Release's
+    folder."""
 
 
 # --- Library -------------------------------------------------------------------

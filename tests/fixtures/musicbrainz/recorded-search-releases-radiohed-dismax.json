@@ -1,0 +1,1791 @@
+{
+ "count": 3118,
+ "offset": 0,
+ "releases": [
+  {
+   "id": "1e7c82b5-316b-44a2-8c39-98ccd6a90e46",
+   "score": 100,
+   "count": 1,
+   "title": "Ok ok ok ok ok ok ok",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "The Bombhappies",
+     "artist": {
+      "id": "6506a159-f6f3-4c5c-be43-1fd742bb038c",
+      "name": "The Bombhappies",
+      "sort-name": "Bombhappies, The"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "cda1dcdc-d187-3f31-bf90-b18e4b8db522",
+    "title": "Ok ok ok ok ok ok ok",
+    "primary-type": "Album"
+   },
+   "date": "2007-10-26",
+   "country": "SE",
+   "barcode": "7320470087473",
+   "label-info": [
+    {
+     "catalog-number": "GRR001",
+     "label": {
+      "id": "bc85ceb7-3385-4aff-9ebd-f09a518e35f1",
+      "name": "Garden Recordings"
+     }
+    }
+   ]
+  },
+  {
+   "id": "1b3229cc-d074-486b-ac0c-70a15febf566",
+   "score": 97,
+   "count": 1,
+   "title": "OK OK OK OK",
+   "status": "Official",
+   "text-representation": {
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Colony House",
+     "artist": {
+      "id": "5f3987e9-20f7-4f45-8187-7ef2102e712a",
+      "name": "Colony House",
+      "sort-name": "Colony House"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "18320316-902a-4d8f-926c-c3f7bd8d4b6d",
+    "title": "OK OK OK OK",
+    "primary-type": "EP"
+   },
+   "date": "2025-08-01",
+   "country": "XW",
+   "barcode": "193436431828",
+   "label-info": [
+    {
+     "label": {
+      "id": "bae8447e-6ea3-4206-a3ee-a94b7e5d3fc8",
+      "name": "LastDaze Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "94ce55c6-d620-4cf7-b122-429875376b98",
+   "score": 95,
+   "count": 1,
+   "title": "Ok, Ok, Ok",
+   "status": "Official",
+   "text-representation": {
+    "language": "swe",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Sista Mannen På Jorden",
+     "artist": {
+      "id": "35894127-e9eb-4fd5-8bdc-14bd3256a40e",
+      "name": "Sista Mannen På Jorden",
+      "sort-name": "Sista Mannen På Jorden"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "86463584-c258-33ed-bb64-97a9c5d28f55",
+    "title": "Ok, Ok, Ok",
+    "primary-type": "Album"
+   },
+   "date": "2001-09-03",
+   "country": "SE",
+   "barcode": "7393412010655",
+   "label-info": [
+    {
+     "catalog-number": "CDCOM12",
+     "label": {
+      "id": "e475a38f-a98e-422a-86a0-8413b07f16c9",
+      "name": "SubSpace Communications"
+     }
+    }
+   ]
+  },
+  {
+   "id": "cd0b59fa-b138-42ac-aa70-bd13479d8c52",
+   "score": 95,
+   "count": 1,
+   "title": "OK OK OK",
+   "status": "Official",
+   "artist-credit": [
+    {
+     "name": "Fitz and the Tantrums",
+     "artist": {
+      "id": "8560d4e8-05e2-4c20-980b-ad2db445dd5d",
+      "name": "Fitz and the Tantrums",
+      "sort-name": "Fitz and the Tantrums"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "08c376b4-8c2b-46d2-addc-f25f5a758679",
+    "title": "OK OK OK",
+    "primary-type": "Single"
+   },
+   "label-info": [
+    {
+     "label": {
+      "id": "50c384a2-0b44-401b-b893-8181173339c7",
+      "name": "Atlantic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "48085627-1f65-455b-80ef-e4e8d06aead0",
+   "score": 95,
+   "count": 1,
+   "title": "OK OK OK",
+   "artist-credit": [
+    {
+     "name": "Gilberto Gil",
+     "artist": {
+      "id": "cf6b70f6-2616-481c-912c-0263cabfc974",
+      "name": "Gilberto Gil",
+      "sort-name": "Gil, Gilberto"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "35556561-6ca5-412c-84eb-14161f0ed11d",
+    "title": "OK OK OK",
+    "primary-type": "Single"
+   },
+   "date": "2018-07-20",
+   "country": "BR",
+   "barcode": "8429006237876",
+   "label-info": [
+    {
+     "label": {
+      "id": "505e3af6-f678-40fb-9f0d-c49808f3e872",
+      "name": "Gege"
+     }
+    }
+   ]
+  },
+  {
+   "id": "5646f436-e0f9-4691-9801-adb2a14aa6da",
+   "score": 95,
+   "count": 1,
+   "title": "OK OK OK",
+   "status": "Official",
+   "text-representation": {
+    "language": "por",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Gilberto Gil",
+     "artist": {
+      "id": "cf6b70f6-2616-481c-912c-0263cabfc974",
+      "name": "Gilberto Gil",
+      "sort-name": "Gil, Gilberto"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "a2084174-a0be-4868-8444-3dbcd7ddafb9",
+    "title": "OK OK OK",
+    "primary-type": "Album"
+   },
+   "label-info": [
+    {
+     "catalog-number": "ALTIB0280",
+     "label": {
+      "id": "cc86d325-70d8-4896-8f03-dce7280b3a88",
+      "name": "Altafonte"
+     }
+    }
+   ]
+  },
+  {
+   "id": "81467ca4-5712-43b4-9ee9-f79aebeb093f",
+   "score": 92,
+   "count": 1,
+   "title": "OK!OK!!",
+   "status": "Official",
+   "text-representation": {
+    "language": "jpn",
+    "script": "Jpan"
+   },
+   "artist-credit": [
+    {
+     "name": "栗林みえ",
+     "artist": {
+      "id": "28b3d39f-cf8f-48de-b2eb-331732bf587b",
+      "name": "栗林みえ",
+      "sort-name": "Kuribayashi, Mie"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "43df1990-9487-4fdd-8a18-304ffad7681c",
+    "title": "OK!OK!!",
+    "primary-type": "Album"
+   },
+   "date": "1999-03-05",
+   "country": "JP",
+   "barcode": "4988003226565",
+   "label-info": [
+    {
+     "catalog-number": "KICS-7616",
+     "label": {
+      "id": "7b34fad8-fed7-4598-9ebb-8dc1054a6c53",
+      "name": "KONAMI"
+     }
+    }
+   ]
+  },
+  {
+   "id": "7cd2b8d1-a09f-4f8f-bce8-aab2bf10b4d6",
+   "score": 92,
+   "count": 1,
+   "title": "OK OK",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng"
+   },
+   "artist-credit": [
+    {
+     "name": "HOKO",
+     "artist": {
+      "id": "921fd072-f4cc-46b8-88f2-fa8732834807",
+      "name": "HOKO",
+      "sort-name": "HOKO"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "080a21ce-c301-4dac-adfc-9e6f3087ee73",
+    "title": "OK OK",
+    "primary-type": "Single"
+   }
+  },
+  {
+   "id": "36218a8b-dab7-41aa-b141-28e0d9f01ac6",
+   "score": 92,
+   "count": 1,
+   "title": "OK OK",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "HOKO",
+     "artist": {
+      "id": "921fd072-f4cc-46b8-88f2-fa8732834807",
+      "name": "HOKO",
+      "sort-name": "HOKO"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "080a21ce-c301-4dac-adfc-9e6f3087ee73",
+    "title": "OK OK",
+    "primary-type": "Single"
+   },
+   "date": "2020-02-26",
+   "country": "AF",
+   "barcode": "842812123290",
+   "label-info": [
+    {
+     "label": {
+      "id": "298cb204-7b43-4f64-b7c3-2b227842d4e1",
+      "name": "EQT Recordings"
+     }
+    }
+   ]
+  },
+  {
+   "id": "9f35329a-d6b1-4cc4-8a23-be29f8c72745",
+   "score": 92,
+   "count": 1,
+   "title": "Ok Ok",
+   "status": "Official",
+   "text-representation": {
+    "language": "fas"
+   },
+   "artist-credit": [
+    {
+     "name": "TM Bax",
+     "artist": {
+      "id": "e018cbc9-e33d-425f-a227-cdcb7f6a0205",
+      "name": "TM Bax",
+      "sort-name": "TM Bax"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "19c3dbcb-98ba-485a-a13a-e6a44d6c98b7",
+    "title": "Ok Ok",
+    "primary-type": "Single"
+   },
+   "barcode": "7316474054146",
+   "label-info": [
+    {
+     "label": {
+      "id": "1d8957e1-690c-49ec-9707-3c5ef53b49f9",
+      "name": "Radio Javan"
+     }
+    }
+   ]
+  },
+  {
+   "id": "79db99e6-f78b-42dc-abb5-2917658650cb",
+   "score": 92,
+   "count": 1,
+   "title": "Ok Ok",
+   "status": "Official",
+   "text-representation": {
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Chris Clark",
+     "artist": {
+      "id": "02049717-e7d1-4412-86d1-2f734e71786c",
+      "name": "Chris Clark",
+      "sort-name": "Clark, Chris"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "808dc02b-3a2b-42dd-b27f-5d9a5c36fe68",
+    "title": "Ok Ok",
+    "primary-type": "Single"
+   },
+   "date": "1988",
+   "country": "BE",
+   "label-info": [
+    {
+     "catalog-number": "HH 880689",
+     "label": {
+      "id": "6eb86e21-e7ab-4879-b57e-d999fb9a8ddb",
+      "name": "Holy Hole Music"
+     }
+    }
+   ]
+  },
+  {
+   "id": "491d9475-40e9-4c85-9ecc-03444a0ba6e9",
+   "score": 92,
+   "count": 1,
+   "title": "Ok Ok",
+   "status": "Official",
+   "text-representation": {
+    "language": "gsw",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "joinphrase": " feat. ",
+     "name": "MC Hero",
+     "artist": {
+      "id": "f63d548c-f9d6-45f3-8eb4-61cfc3f99390",
+      "name": "MC Hero",
+      "sort-name": "MC Hero"
+     }
+    },
+    {
+     "name": "Drini",
+     "artist": {
+      "id": "2e38671d-222f-40e3-a23a-e164dd07ba1b",
+      "name": "Drini",
+      "sort-name": "Drini"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "772837ae-a8ae-46f3-8a48-4ac26b9ef289",
+    "title": "Ok Ok",
+    "primary-type": "Single"
+   },
+   "date": "2023-02-17",
+   "country": "XW",
+   "barcode": "196589787927",
+   "label-info": [
+    {
+     "label": {
+      "id": "011d1192-6f65-45bd-85c4-0400dd45693e",
+      "name": "Columbia"
+     }
+    }
+   ]
+  },
+  {
+   "id": "80c7c54c-5eb9-468a-b9a4-2cc288be9d46",
+   "score": 92,
+   "count": 1,
+   "title": "Ok Ok",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "OT7 Quanny",
+     "artist": {
+      "id": "0aa2d50d-bbc4-4c4a-92a2-48d27e22010f",
+      "name": "OT7 Quanny",
+      "sort-name": "OT7 Quanny"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "3554956f-31e3-4b24-b571-04e19d361e8b",
+    "title": "Ok Ok",
+    "primary-type": "Single"
+   },
+   "barcode": "197511279596",
+   "label-info": [
+    {
+     "label": {
+      "id": "792c12ec-07f3-4d28-bb12-f2054c907736",
+      "name": "OT7 Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a7080ef8-aeaa-4210-8019-bcccca767abd",
+   "score": 92,
+   "count": 1,
+   "title": "OK! OK!",
+   "status": "Official",
+   "disambiguation": "remastered",
+   "text-representation": {
+    "language": "nor",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Allison",
+     "artist": {
+      "id": "cf0c7dbf-0d60-4d30-8fa9-83075216a2a7",
+      "name": "Allison",
+      "sort-name": "Allison"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "a205c5dd-f584-47d1-944b-72910ef2cc99",
+    "title": "OK! OK!",
+    "primary-type": "Album"
+   },
+   "date": "2022-06",
+   "country": "NO",
+   "barcode": "7059135212553",
+   "label-info": [
+    {
+     "catalog-number": "NACD255",
+     "label": {
+      "id": "36a73024-201f-4833-87b1-275bc609383e",
+      "name": "Norske albumklassikere"
+     }
+    }
+   ]
+  },
+  {
+   "id": "faa910a4-cf8b-42a3-abec-5569c25a3eff",
+   "score": 92,
+   "count": 1,
+   "title": "Ok Ok",
+   "status": "Official",
+   "text-representation": {
+    "language": "deu",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "joinphrase": " & ",
+     "name": "Souly",
+     "artist": {
+      "id": "b8f6a4e6-9f53-4789-bbee-2c2491928090",
+      "name": "Souly",
+      "sort-name": "Souly"
+     }
+    },
+    {
+     "name": "Gianni Suave",
+     "artist": {
+      "id": "8f5fb33c-3c03-4d2a-8eae-f450f27827a0",
+      "name": "Gianni Suave",
+      "sort-name": "Suave, Gianni"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "cf60f0b5-e568-460f-baa0-634203b8e2e7",
+    "title": "Ok Ok",
+    "primary-type": "Single"
+   },
+   "date": "2023-03-10",
+   "country": "XW",
+   "barcode": "4018939574703",
+   "label-info": [
+    {
+     "label": {
+      "id": "157afde4-4bf5-4039-8ad2-5a15acc85176",
+      "name": "[no label]"
+     }
+    }
+   ]
+  },
+  {
+   "id": "e3248b3c-fc7b-418e-8547-56c74a2614d1",
+   "score": 92,
+   "count": 1,
+   "title": "OK! OK!",
+   "status": "Official",
+   "artist-credit": [
+    {
+     "joinphrase": " & ",
+     "name": "Teto",
+     "artist": {
+      "id": "fec31aa4-14fd-4bdf-b6eb-0c833ea916eb",
+      "name": "Teto",
+      "sort-name": "Teto"
+     }
+    },
+    {
+     "name": "Brocasito",
+     "artist": {
+      "id": "6154a8f6-673e-4772-92f3-5ee470cc641d",
+      "name": "Brocasito",
+      "sort-name": "Brocasito"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "811d2e64-8a69-420c-b66a-ebcaf4ee1b25",
+    "title": "OK! OK!",
+    "primary-type": "Single"
+   },
+   "date": "2024-07-25",
+   "country": "BR",
+   "barcode": "085365041899",
+   "label-info": [
+    {
+     "label": {
+      "id": "4e065835-d8f7-4e3d-9d16-70b80585040a",
+      "name": "30PRAUM"
+     }
+    }
+   ]
+  },
+  {
+   "id": "6d6db5ed-dcb6-4661-bb0e-c5bbfe48ab1f",
+   "score": 92,
+   "count": 1,
+   "title": "OK OK",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Matt Martians",
+     "artist": {
+      "id": "1018344f-abc8-4c62-b4fd-37a30fd2dc6f",
+      "name": "Matt Martians",
+      "sort-name": "Martians, Matt"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "ca88ea7b-3863-4ad8-93d2-db7505e08955",
+    "title": "OK OK",
+    "primary-type": "Single"
+   },
+   "date": "2025-10-10",
+   "country": "XW",
+   "barcode": "199743046380",
+   "label-info": [
+    {
+     "label": {
+      "id": "6ff66ea0-6df1-4873-b0fa-eeb11bc8ca24",
+      "name": "5th Echelon Jet Repair"
+     }
+    }
+   ]
+  },
+  {
+   "id": "d7773540-bb44-4752-a090-9b0f0b5ce86e",
+   "score": 92,
+   "count": 2,
+   "title": "Ok, Ok",
+   "status": "Official",
+   "text-representation": {
+    "language": "pol",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Łzy",
+     "artist": {
+      "id": "de4c7c67-3819-4ae5-aa3f-92ff74ce9760",
+      "name": "Adam Konkol Band",
+      "sort-name": "Adam Konkol Band"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "2641446e-f19f-4c2b-ad72-e29647d6b872",
+    "title": "Ok, Ok",
+    "primary-type": "Album"
+   },
+   "date": "2023-06-16",
+   "country": "PL",
+   "barcode": "5054197642487",
+   "label-info": [
+    {
+     "catalog-number": "50541 9 76424 8 7",
+     "label": {
+      "id": "c1f482be-0995-43ad-a769-40b4edb1499e",
+      "name": "Konkol Music"
+     }
+    }
+   ]
+  },
+  {
+   "id": "4e56eb2a-52cb-4a8a-a8ba-7aa432d89a82",
+   "score": 92,
+   "count": 1,
+   "title": "OK/OK",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "l󠀱oopcinema",
+     "artist": {
+      "id": "d0244090-f8a4-4615-86d6-ad85e6dfd448",
+      "name": "l󠀱oopcinema",
+      "sort-name": "l󠀱oopcinema."
+     }
+    }
+   ],
+   "release-group": {
+    "id": "e0842f53-16d7-494e-9f4e-92319bfe90d6",
+    "title": "OK/OK",
+    "primary-type": "Single"
+   },
+   "date": "2023-12-29",
+   "country": "XW",
+   "barcode": "",
+   "label-info": [
+    {
+     "label": {
+      "id": "157afde4-4bf5-4039-8ad2-5a15acc85176",
+      "name": "[no label]"
+     }
+    }
+   ]
+  },
+  {
+   "id": "6391dff0-bb16-46f1-859e-5a1eac00e387",
+   "score": 92,
+   "count": 1,
+   "title": "ok ok",
+   "status": "Official",
+   "text-representation": {
+    "language": "dan",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Hvem",
+     "artist": {
+      "id": "3d6aeb87-6df3-4c9a-982d-63bbf90c41e0",
+      "name": "Hvem",
+      "sort-name": "Hvem"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "344bbf5f-62df-43d3-9eb4-7055f2977053",
+    "title": "ok ok",
+    "primary-type": "Single"
+   },
+   "date": "2025-01-17",
+   "country": "DK",
+   "label-info": [
+    {
+     "label": {
+      "id": "d94a20aa-0835-46ca-a4d5-2f608146f567",
+      "name": "Ambivolume"
+     }
+    }
+   ]
+  },
+  {
+   "id": "480e9b40-ad95-43ba-b17f-fa05fe28504b",
+   "score": 92,
+   "count": 1,
+   "title": "ok ok?",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "half•alive",
+     "artist": {
+      "id": "00d0f0fa-a48c-416d-b4ff-25a290ce82d8",
+      "name": "half•alive",
+      "sort-name": "half alive"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "7cd5d710-9fca-4c25-919c-52f5172cce2b",
+    "title": "ok ok?",
+    "primary-type": "Single"
+   },
+   "date": "2019-07-31",
+   "country": "XW",
+   "barcode": "886447865682",
+   "label-info": [
+    {
+     "label": {
+      "id": "1ca5ed29-e00b-4ea5-b817-0bcca0e04946",
+      "name": "RCA"
+     }
+    }
+   ]
+  },
+  {
+   "id": "1b1f8459-0aa6-4683-aab4-64027f0a6e53",
+   "score": 92,
+   "count": 1,
+   "title": "ok ok?",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "half•alive",
+     "artist": {
+      "id": "00d0f0fa-a48c-416d-b4ff-25a290ce82d8",
+      "name": "half•alive",
+      "sort-name": "half alive"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "7cd5d710-9fca-4c25-919c-52f5172cce2b",
+    "title": "ok ok?",
+    "primary-type": "Single"
+   },
+   "date": "2019-07-31",
+   "country": "XW",
+   "barcode": "886447865705",
+   "label-info": [
+    {
+     "label": {
+      "id": "1ca5ed29-e00b-4ea5-b817-0bcca0e04946",
+      "name": "RCA"
+     }
+    }
+   ]
+  },
+  {
+   "id": "c1c6e076-a1c0-46cf-b358-5be0f5893be3",
+   "score": 89,
+   "count": 1,
+   "title": "Radiohedonistycznie",
+   "status": "Official",
+   "artist-credit": [
+    {
+     "name": "Monika Borzym",
+     "artist": {
+      "id": "38bf5a90-a6d9-4eef-96d5-77de603bd703",
+      "name": "Monika Borzym",
+      "sort-name": "Borzym, Monika"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "f76938c5-3e66-42fb-9c46-951b9dc74ff7",
+    "title": "Radiohedonistycznie",
+    "primary-type": "Album"
+   },
+   "date": "2018-11-18",
+   "country": "PL",
+   "barcode": "5902643882225",
+   "label-info": [
+    {
+     "catalog-number": "MYSTCD 350",
+     "label": {
+      "id": "877b9aa7-2944-4144-93c3-ab74ac400875",
+      "name": "Mystic Production"
+     }
+    }
+   ]
+  },
+  {
+   "id": "6af246c9-82d8-4ed8-b883-7f350355accb",
+   "score": 87,
+   "count": 1,
+   "title": "Computron EP",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Reso",
+     "artist": {
+      "id": "3bac288d-281b-4b74-922d-147b73d69acf",
+      "name": "Reso",
+      "sort-name": "Reso"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "69b21daa-1ee7-4f8b-a17f-f629b3c795e9",
+    "title": "Computron EP",
+    "primary-type": "EP"
+   },
+   "date": "2020-11-06",
+   "country": "XW"
+  },
+  {
+   "id": "53ac0bcc-bf4e-41d1-be7f-ab6d5eb99e72",
+   "score": 87,
+   "count": 1,
+   "title": "Computrfnk",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Vector Lovers",
+     "artist": {
+      "id": "721b028f-aa1f-4aad-ab4d-4e6efed277ca",
+      "name": "Vector Lovers",
+      "sort-name": "Vector Lovers"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "203b3619-44f0-3e55-b0dd-ab852de8a4c1",
+    "title": "Computrfnk",
+    "primary-type": "EP"
+   },
+   "date": "2005-03-07",
+   "country": "GB",
+   "label-info": [
+    {
+     "catalog-number": "SOMA 166",
+     "label": {
+      "id": "dcd9689f-3dee-4765-8a1e-3f79956ce6e0",
+      "name": "Soma Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "0dad9b2b-53ec-4783-8ed6-2bb808c0c9ab",
+   "score": 84,
+   "count": 1,
+   "title": "OK Maybe OK",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Mega Emotion",
+     "artist": {
+      "id": "66357a1a-1bf4-4712-b11d-05332e3b550b",
+      "name": "Mega Emotion",
+      "sort-name": "Mega Emotion"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "76635c9b-8934-48f8-8f47-2575d7c4d755",
+    "title": "OK Maybe OK",
+    "primary-type": "Single"
+   },
+   "date": "2017-01-13",
+   "country": "GB",
+   "barcode": ""
+  },
+  {
+   "id": "1eb80998-f65b-47f8-83cc-0c931b453690",
+   "score": 84,
+   "count": 1,
+   "title": "OK baby OK",
+   "status": "Official",
+   "text-representation": {
+    "language": "swe",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Ulf Lundell",
+     "artist": {
+      "id": "8612924d-2946-49e1-970f-ef1c36517428",
+      "name": "Ulf Lundell",
+      "sort-name": "Lundell, Ulf"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "f3ceb2ed-8e5d-3ad0-b38c-87821491291e",
+    "title": "OK baby OK",
+    "primary-type": "Album"
+   },
+   "date": "2004",
+   "country": "SE",
+   "barcode": "724386347220",
+   "label-info": [
+    {
+     "catalog-number": "7243 8634722 0",
+     "label": {
+      "id": "abea2d3e-eabf-4480-ab24-9382dd642c73",
+      "name": "Capitol Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "4560a107-1514-46bc-8503-012e0c3e964d",
+   "score": 84,
+   "count": 1,
+   "title": "Ok Ok EP",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "joinphrase": " & ",
+     "name": "John Gelato",
+     "artist": {
+      "id": "6bc4b53c-72cd-4208-96b8-acc2238fc1fa",
+      "name": "John Gelato",
+      "sort-name": "Gelato, John"
+     }
+    },
+    {
+     "name": "Sergio Cognac",
+     "artist": {
+      "id": "541af862-1c91-460c-9eee-d44fdf217278",
+      "name": "Sergio Cognac",
+      "sort-name": "Cognac, Sergio"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "a0d9b5fc-6781-4b09-a723-bb3459cce236",
+    "title": "Ok Ok EP",
+    "primary-type": "EP"
+   },
+   "date": "2023-07-21",
+   "country": "XW",
+   "barcode": "197189072185",
+   "label-info": [
+    {
+     "label": {
+      "id": "b0de0ea6-feda-415a-aa68-6300fcee1a6a",
+      "name": "casual low grind"
+     }
+    }
+   ]
+  },
+  {
+   "id": "6da13c6a-c00d-4c4f-9d95-1d204ba19acc",
+   "score": 84,
+   "count": 1,
+   "title": "Ok Shine Ok",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "The Tammy Shine",
+     "artist": {
+      "id": "855981d4-19b1-4224-850f-faeb8aa7c30d",
+      "name": "Tammy Ealom",
+      "sort-name": "Ealom, Tammy"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "a991d252-7261-4461-8d5d-f787b9e36eeb",
+    "title": "Ok Shine Ok",
+    "primary-type": "Album"
+   },
+   "date": "2026-02-20",
+   "country": "XW",
+   "label-info": [
+    {
+     "label": {
+      "id": "899afdc4-6e84-4374-99f7-1a9f841f77b2",
+      "name": "Happy Happy Birthday to Me Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "14c1c3a9-bad6-40bc-a1b9-061941f2f385",
+   "score": 84,
+   "count": 1,
+   "title": "Ok ok now",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Noah Hill",
+     "artist": {
+      "id": "3c2801df-00aa-4642-938a-f8a0e895837c",
+      "name": "Noah Hill",
+      "sort-name": "Hill, Noah"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "c1ec7c74-01eb-4a6a-918b-92eb7e790826",
+    "title": "Ok ok now",
+    "primary-type": "Album"
+   },
+   "date": "2026-09-04",
+   "country": "XW"
+  },
+  {
+   "id": "193c2da8-7204-4467-a77d-4d1f8a81f56c",
+   "score": 83,
+   "count": 1,
+   "title": "OK",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Talvin Singh",
+     "artist": {
+      "id": "4fafdd2b-4cd0-4cc7-a338-cd94cfceeea4",
+      "name": "Talvin Singh",
+      "sort-name": "Singh, Talvin"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "bf7e01c0-e093-3d0a-aa03-9f55703c5274",
+    "title": "OK",
+    "primary-type": "Single"
+   },
+   "date": "1998",
+   "country": "GB",
+   "barcode": "731457245422",
+   "label-info": [
+    {
+     "catalog-number": "CID 724",
+     "label": {
+      "id": "dfd92cd3-4888-46d2-b968-328b1feb2642",
+      "name": "Island"
+     }
+    }
+   ]
+  },
+  {
+   "id": "761098e1-c92d-40ea-88fb-88f9ceee01a3",
+   "score": 83,
+   "count": 1,
+   "title": "OK",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "The Fall of Troy",
+     "artist": {
+      "id": "8d3ee4ba-be21-470c-bb7c-4c124c3eb989",
+      "name": "The Fall of Troy",
+      "sort-name": "Fall of Troy, The"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "35622e70-c899-4011-909e-0704cd02b909",
+    "title": "OK",
+    "primary-type": "Album"
+   },
+   "date": "2016-04-20",
+   "country": "XW",
+   "barcode": "",
+   "label-info": [
+    {
+     "label": {
+      "id": "157afde4-4bf5-4039-8ad2-5a15acc85176",
+      "name": "[no label]"
+     }
+    }
+   ]
+  },
+  {
+   "id": "4b124322-c119-43e1-a83b-cecf8d6a4c84",
+   "score": 83,
+   "count": 1,
+   "title": "\"Ok\"",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Umfang",
+     "artist": {
+      "id": "5b4bb41e-0847-4b03-86a5-40ce51c5281c",
+      "name": "Umfang",
+      "sort-name": "Umfang"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "89762518-e340-472a-8b89-4de11f205256",
+    "title": "\"Ok\"",
+    "primary-type": "Album"
+   },
+   "date": "2015-08-04",
+   "country": "XW",
+   "label-info": [
+    {
+     "label": {
+      "id": "fe185075-ee37-468c-86a5-3b4f7c8cd996",
+      "name": "1080p"
+     }
+    }
+   ]
+  },
+  {
+   "id": "4c1d2579-26e1-474b-b68e-9b2f07227315",
+   "score": 83,
+   "count": 1,
+   "title": "OK",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Honey Hahs",
+     "artist": {
+      "id": "36b9ab0a-b9c3-439a-967e-051e251b499f",
+      "name": "Honey Hahs",
+      "sort-name": "Honey Hahs"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "ed9c9ef0-cfe3-4a50-bffd-4fa2ca25b2f3",
+    "title": "OK",
+    "primary-type": "Single"
+   },
+   "date": "2017-07-06",
+   "country": "US",
+   "label-info": [
+    {
+     "label": {
+      "id": "2276f06e-f65a-4d61-9dee-9f95ff4b775c",
+      "name": "Rough Trade"
+     }
+    }
+   ]
+  },
+  {
+   "id": "c4b1f347-2f37-4357-863c-06ce9cf635a6",
+   "score": 83,
+   "count": 1,
+   "title": "OK?!",
+   "status": "Official",
+   "artist-credit": [
+    {
+     "name": "Dance party. Dance! Dance!",
+     "artist": {
+      "id": "c05c0521-f887-4a2c-94cf-8a3e04585b15",
+      "name": "Dance party. Dance! Dance!",
+      "sort-name": "Dance party. Dance! Dance!"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "585d658e-6668-4403-8227-e952c1f600e6",
+    "title": "OK?!",
+    "primary-type": "EP"
+   },
+   "date": "2010",
+   "country": "XW"
+  },
+  {
+   "id": "bd7514d4-c20c-4f0a-a02e-8f8b39b9da38",
+   "score": 83,
+   "count": 1,
+   "title": "OK",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Otherkin",
+     "artist": {
+      "id": "1d22a17d-439c-4fa8-80b2-1ddbc9496e70",
+      "name": "Otherkin",
+      "sort-name": "Otherkin"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "4a280042-2f19-42e0-999d-762eee84fd20",
+    "title": "OK",
+    "primary-type": "Album"
+   },
+   "date": "2017-09-29",
+   "country": "XW",
+   "label-info": [
+    {
+     "label": {
+      "id": "3903dba0-ee52-4989-b835-6ad8c0a5b7d5",
+      "name": "Rubyworks"
+     }
+    }
+   ]
+  },
+  {
+   "id": "f5269809-b1f5-4a18-9b07-ca65860792fe",
+   "score": 83,
+   "count": 1,
+   "title": "OK",
+   "status": "Official",
+   "text-representation": {
+    "language": "dan",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Thøger Dixgaard",
+     "artist": {
+      "id": "10eaa005-c92f-45b7-8edb-ad17b616c9b6",
+      "name": "Thøger Dixgaard",
+      "sort-name": "Dixgaard, Thøger"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "dfacacb7-d480-409d-b655-effeab6d4351",
+    "title": "OK",
+    "primary-type": "EP"
+   },
+   "date": "2015-04-13",
+   "country": "DK"
+  },
+  {
+   "id": "a0f70485-4af7-495e-a94c-c8a3df9f163b",
+   "score": 83,
+   "count": 1,
+   "title": "O.K.",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Gabby’s World",
+     "artist": {
+      "id": "e3a057c1-4d92-4993-8244-e2a4a68fa1be",
+      "name": "Gabby’s World",
+      "sort-name": "Gabby’s World"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "5d152a3b-bdda-4425-9c81-e390402554e3",
+    "title": "O.K.",
+    "primary-type": "Album"
+   },
+   "date": "2015-05-12",
+   "country": "XW",
+   "barcode": ""
+  },
+  {
+   "id": "848c32da-dee2-48d3-af87-65e227b0fb16",
+   "score": 83,
+   "count": 1,
+   "title": "OK",
+   "artist-credit": [
+    {
+     "name": "Janne Schra",
+     "artist": {
+      "id": "bc07d65e-8a67-4106-88d2-81ca9380763c",
+      "name": "Janne Schra",
+      "sort-name": "Schra, Janne"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "a4e012c4-ee94-42ad-83e1-875f9795a233",
+    "title": "OK",
+    "primary-type": "Album"
+   },
+   "date": "2018-06-21",
+   "country": "NL",
+   "barcode": "5000232241016",
+   "label-info": [
+    {
+     "catalog-number": "Schr006"
+    }
+   ]
+  },
+  {
+   "id": "2097deff-b927-4ef8-bc0d-7a7c5cce144b",
+   "score": 83,
+   "count": 1,
+   "title": "OK",
+   "artist-credit": [
+    {
+     "name": "James PM",
+     "artist": {
+      "id": "fd17bb68-755d-4e7b-a78b-0cfd3756f6ce",
+      "name": "James PM",
+      "sort-name": "James PM"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "b084c0e9-318f-4685-9fc8-8b985ae98bc9",
+    "title": "OK"
+   },
+   "label-info": [
+    {
+     "label": {
+      "id": "ac89d23e-5398-4baf-bcb1-b89c3278bea2",
+      "name": "Cosmic Trash Productions"
+     }
+    }
+   ]
+  },
+  {
+   "id": "875370c9-eba7-4b52-bf1a-1e77dcb896cb",
+   "score": 83,
+   "count": 1,
+   "title": "OK!",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "joinphrase": " × ",
+     "name": "Jauz",
+     "artist": {
+      "id": "2b996e5c-7941-4619-9840-9021c6756954",
+      "name": "Jauz",
+      "sort-name": "Jauz"
+     }
+    },
+    {
+     "name": "San Holo",
+     "artist": {
+      "id": "23101701-cecf-4c9b-9b4c-d6a249eac118",
+      "name": "San Holo",
+      "sort-name": "San Holo"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "ea16844f-e05f-4b29-90a5-0b2ba064f7fd",
+    "title": "OK!",
+    "primary-type": "Single"
+   },
+   "date": "2016-10-10",
+   "country": "XW",
+   "barcode": "859718310471",
+   "label-info": [
+    {
+     "catalog-number": "MCS496",
+     "label": {
+      "id": "e979fa51-f704-4a15-bd1f-1f9a1d4e4f0b",
+      "name": "Monstercat"
+     }
+    }
+   ]
+  },
+  {
+   "id": "522a9cd9-6b1b-45fd-87a3-0434b4441361",
+   "score": 83,
+   "count": 1,
+   "title": "OK",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Big Brovaz",
+     "artist": {
+      "id": "49174736-2f92-48a1-841b-dff2ed74b835",
+      "name": "Big Brovaz",
+      "sort-name": "Big Brovaz"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "8cb040ea-e978-3030-b831-1f4b8a4a000a",
+    "title": "OK",
+    "primary-type": "Single"
+   },
+   "date": "2003",
+   "country": "AU",
+   "barcode": "9399700111675",
+   "label-info": [
+    {
+     "catalog-number": "674191 2",
+     "label": {
+      "id": "8f638ddb-131a-4cc3-b3d4-7ebdac201b55",
+      "name": "Epic"
+     }
+    }
+   ]
+  },
+  {
+   "id": "9689bb1b-cdc4-4180-b799-455f607e2bc1",
+   "score": 83,
+   "count": 1,
+   "title": "OK",
+   "status": "Official",
+   "text-representation": {
+    "language": "fin",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Aivovuoto",
+     "artist": {
+      "id": "b0d4daae-84e0-4007-8fb8-3af2d428d35c",
+      "name": "Aivovuoto",
+      "sort-name": "Aivovuoto"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "173e386f-ea93-4277-aeb9-b437b0147a6b",
+    "title": "OK",
+    "primary-type": "Single"
+   },
+   "date": "2013-11-01",
+   "country": "FI",
+   "label-info": [
+    {
+     "label": {
+      "id": "1c43987a-20f0-4d3b-9120-904afdfc0f45",
+      "name": "Monsp Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "04773714-c873-4f75-9794-50173c392cf0",
+   "score": 83,
+   "count": 1,
+   "title": "O.K.",
+   "status": "Official",
+   "text-representation": {
+    "language": "fin",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Katja Lukin",
+     "artist": {
+      "id": "be8db9f2-e034-4063-a70f-7249e190d62d",
+      "name": "Katja Lukin",
+      "sort-name": "Lukin, Katja"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "5d230086-9b95-428a-b792-39ebd291681d",
+    "title": "O.K.",
+    "primary-type": "Single"
+   },
+   "date": "2006-10-17",
+   "country": "FI",
+   "label-info": [
+    {
+     "label": {
+      "id": "ca461806-3a27-4fd3-b022-7ca9fc1748a2",
+      "name": "Poptori"
+     }
+    }
+   ]
+  },
+  {
+   "id": "25a0df5c-890e-4819-99be-db7d7ea23609",
+   "score": 83,
+   "count": 1,
+   "title": "OK!!",
+   "status": "Official",
+   "text-representation": {
+    "language": "ind",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "T2",
+     "artist": {
+      "id": "32c7cba1-e4b1-4071-a44c-b6c6c9f33a38",
+      "name": "T2",
+      "sort-name": "T2"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "a9a0b71f-9f9c-48cd-9855-7f46f5d1c217",
+    "title": "OK!!",
+    "primary-type": "Album"
+   },
+   "date": "2007-06-25",
+   "country": "ID",
+   "label-info": [
+    {
+     "label": {
+      "id": "7317bdc0-2d15-41d5-af11-e24f50e8e637",
+      "name": "Nagaswara"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a3e294b7-22a3-4c84-a75e-80df07f17ef9",
+   "score": 83,
+   "count": 2,
+   "title": "OK",
+   "status": "Official",
+   "text-representation": {
+    "language": "msa",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Malique",
+     "artist": {
+      "id": "ae085b2d-7e84-4dc1-a9a0-19c048d6a0b0",
+      "name": "Malique",
+      "sort-name": "Malique"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "c05cc239-1cd8-413c-b46c-a495ddcb8b32",
+    "title": "OK",
+    "primary-type": "Album"
+   },
+   "date": "2008-07-06",
+   "country": "MY",
+   "label-info": [
+    {
+     "label": {
+      "id": "8f88665e-9c15-4b18-88ac-ab1c3fe2a4e6",
+      "name": "Qarma Musiq"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ffbb2d00-560f-4ce0-a194-06744de1c3ea",
+   "score": 83,
+   "count": 1,
+   "title": "OK",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Shitdisco",
+     "artist": {
+      "id": "16f82d52-3c6f-409c-a5f5-f991f3abbff8",
+      "name": "Shitdisco",
+      "sort-name": "Shitdisco"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "37bfd28a-61cc-3037-962a-20275de90134",
+    "title": "OK",
+    "primary-type": "Single"
+   },
+   "date": "2007-04-23",
+   "country": "GB",
+   "barcode": "5020422299962",
+   "label-info": [
+    {
+     "catalog-number": "NING199T",
+     "label": {
+      "id": "ddc72240-faa5-4e81-a381-6cb4e3335d81",
+      "name": "Fierce Panda Records"
+     }
+    }
+   ]
+  },
+  {
+   "id": "f32dad5c-078f-4c78-9106-7d741ffd9c58",
+   "score": 83,
+   "count": 2,
+   "title": "OK",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Talvin Singh",
+     "artist": {
+      "id": "4fafdd2b-4cd0-4cc7-a338-cd94cfceeea4",
+      "name": "Talvin Singh",
+      "sort-name": "Singh, Talvin"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "1a203a3e-4663-3a09-a9d1-b3673f8949e5",
+    "title": "OK",
+    "primary-type": "Album"
+   },
+   "date": "2009",
+   "country": "GB",
+   "barcode": "600753225141",
+   "label-info": [
+    {
+     "catalog-number": "5322514",
+     "label": {
+      "id": "dfd92cd3-4888-46d2-b968-328b1feb2642",
+      "name": "Island"
+     }
+    }
+   ]
+  },
+  {
+   "id": "12efd935-b26d-4832-a195-c19089d7b645",
+   "score": 83,
+   "count": 1,
+   "title": "OK",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Talvin Singh",
+     "artist": {
+      "id": "4fafdd2b-4cd0-4cc7-a338-cd94cfceeea4",
+      "name": "Talvin Singh",
+      "sort-name": "Singh, Talvin"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "1a203a3e-4663-3a09-a9d1-b3673f8949e5",
+    "title": "OK",
+    "primary-type": "Album"
+   },
+   "date": "1998-10-14",
+   "country": "JP",
+   "label-info": [
+    {
+     "label": {
+      "id": "2f8bfb05-9ad0-427e-b783-c48cb97b2676",
+      "name": "Island Music"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ba28e58b-56bf-4b11-ba65-1272e58f67a5",
+   "score": 83,
+   "count": 1,
+   "title": "OK",
+   "status": "Official",
+   "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+   },
+   "artist-credit": [
+    {
+     "name": "Shitdisco",
+     "artist": {
+      "id": "16f82d52-3c6f-409c-a5f5-f991f3abbff8",
+      "name": "Shitdisco",
+      "sort-name": "Shitdisco"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "37bfd28a-61cc-3037-962a-20275de90134",
+    "title": "OK",
+    "primary-type": "Single"
+   },
+   "date": "2007-04-23",
+   "country": "GB",
+   "barcode": "5020422299979",
+   "label-info": [
+    {
+     "catalog-number": "NING199",
+     "label": {
+      "id": "ddc72240-faa5-4e81-a381-6cb4e3335d81",
+      "name": "Fierce Panda Records"
+     }
+    }
+   ]
+  }
+ ]
+}
