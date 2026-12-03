@@ -395,7 +395,7 @@ class Flow:
         name = then.release.display_name
         if not unclear.genres:
             question = f"No source lists a genre for {name}. Which Top-level genre fits it?"
-        elif unclear.unmapped:
+        elif not unclear.tied:
             question = (
                 f"{name} is listed as {', '.join(unclear.genres)}, which no Top-level genre "
                 "covers clearly. Which one fits?"
@@ -528,7 +528,7 @@ class Flow:
             case _GenreChosen(top_genre, unclear, then):
                 if remember:
                     LearnedGenres.in_folder(s.config.data_folder).remember(
-                        dict.fromkeys(unclear.unmapped, top_genre)
+                        unclear.fits(top_genre)
                     )
                 return await self._with_genre(s, choice_id, unclear.settle(top_genre), then)
             case _ChooseEach(choice_ids):

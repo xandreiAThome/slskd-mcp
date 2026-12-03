@@ -176,3 +176,32 @@ def test_the_default_table_maps_common_genres():
     assert mapping.top_level_of("alternative rock") == "Rock"
     assert mapping.top_level_of("techno") == "Electronic"
     assert mapping.top_level_of("hip hop") == "Hip Hop"
+
+
+def test_choosing_a_fit_when_nothing_mapped_learns_the_unmapped_genres():
+    unclear = decide(
+        GenreSources(release_group=mb(("hyperpop", 7), ("bubblegum bass", 3))),
+        GenreMapping(TABLE),
+        thin_votes=2,
+    )
+    assert isinstance(unclear, Unclear)
+
+    assert unclear.fits("Electronic") == {"hyperpop": "Electronic", "bubblegum bass": "Electronic"}
+
+
+def test_breaking_a_tie_learns_nothing_about_the_unmapped_genres():
+    unclear = decide(
+        GenreSources(release_group=mb(("techno", 3), ("art rock", 3), ("hyperpop", 2))),
+        GenreMapping(TABLE),
+        thin_votes=2,
+    )
+    assert isinstance(unclear, Unclear)
+
+    assert unclear.fits("Rock") == {}
+
+
+def test_the_models_own_suggested_genres_are_never_learned():
+    unclear = decide(GenreSources(suggested=("hyperpop",)), GenreMapping(TABLE), thin_votes=2)
+    assert isinstance(unclear, Unclear)
+
+    assert unclear.fits("Electronic") == {}

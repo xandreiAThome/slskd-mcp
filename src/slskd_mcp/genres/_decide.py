@@ -55,11 +55,21 @@ class Unclear:
     """The tied Top-level genres, or every one when nothing mapped."""
     genres: tuple[str, ...]
     unmapped: tuple[str, ...]
-    """The source's specific genres the mapping doesn't cover: what `remember` learns."""
+    """The source's specific genres the mapping doesn't cover."""
     source: Source | None
+    tied: bool = False
+    """Some genres mapped, and Top-level genres tied; else nothing mapped."""
 
     def settle(self, top_genre: str) -> Decided:
         return Decided(top_genre, self.genres, self.source)
+
+    def fits(self, top_genre: str) -> dict[str, str]:
+        """The learned mappings choosing `top_genre` confirms: the unmapped genres, when
+        nothing mapped and they came from a real source. Breaking a tie says nothing about
+        the unmapped genres, and the model's own suggestions are never learned."""
+        if self.tied or self.source == "suggestion":
+            return {}
+        return dict.fromkeys(self.unmapped, top_genre)
 
 
 GenreDecision = Decided | Unclear
@@ -100,7 +110,7 @@ def decide(sources: GenreSources, mapping: GenreMapping, *, thin_votes: int) -> 
     winners = tuple(t for t in mapping.top_levels if votes.get(t) == best)
     winner, *tied = winners
     if tied:
-        return Unclear(winners, tag, unmapped, source)
+        return Unclear(winners, tag, unmapped, source, tied=True)
     return Decided(winner, tag, source)
 
 
