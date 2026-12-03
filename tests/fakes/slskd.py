@@ -158,6 +158,9 @@ class FakeSlskd:
         self.probed.append((subdirectory, filename))
         return (self.sees_downloads_dir / subdirectory / filename).is_file()
 
+    async def downloads_directory(self) -> str | None:
+        return str(self.sees_downloads_dir)
+
     async def search(self, text: str) -> list[UserResponse]:
         self.searches.append(text)
         words = [w.lower() for w in text.split()]

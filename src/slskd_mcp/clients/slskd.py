@@ -164,6 +164,19 @@ class Slskd:
             return False
         return filename in _file_names(response.json())
 
+    async def downloads_directory(self) -> str | None:
+        """The downloads directory slskd reports, or None if it can't be read."""
+        try:
+            response = await self._request("GET", "/files/downloads")
+        except (ServiceUnavailable, AuthRejected):
+            return None
+        data = response.json()
+        if isinstance(data, dict):
+            full_name = cast(dict[str, Any], data).get("fullName")
+            if isinstance(full_name, str) and full_name:
+                return full_name
+        return None
+
     # --- Plumbing ---------------------------------------------------------------
 
     async def _request(
