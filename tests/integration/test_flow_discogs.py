@@ -15,6 +15,7 @@ from slskd_mcp.flow import (
     NeedsChoice,
     NeedsGenreChoice,
     RequestItem,
+    UnavailableItem,
 )
 from tests.fakes.releases import US, ok_computer
 from tests.integration.test_flow import World, share_flac, world
@@ -99,6 +100,20 @@ async def test_a_discogs_master_linked_in_musicbrainz_raises_no_flag(tmp_path: P
     assert isinstance(result, NeedsChoice)
     assert result.release.release_group_id == RG
     assert w.flow.list_pending().flags == ()
+
+
+async def test_a_discogs_linked_release_unavailable_on_soulseek_keeps_the_discogs_url(
+    tmp_path: Path,
+):
+    w = world(tmp_path, discogs_token="tok")
+    w.discogs.add("Radiohead", "OK Kompooter", OK_COMPUTER_ON_DISCOGS)
+    w.mb.links[OK_COMPUTER_ON_DISCOGS.url] = UrlLinks(release_ids=(US,))
+
+    [result] = await w.flow.request([RequestItem(artist="Radiohead", release="OK Kompooter")])
+
+    assert isinstance(result, UnavailableItem)
+    [unavailable] = w.flow.list_pending().unavailables
+    assert unavailable.discogs_url == OK_COMPUTER_ON_DISCOGS.url
 
 
 async def test_nothing_on_discogs_either_is_flagged_with_a_web_search_hint(tmp_path: Path):

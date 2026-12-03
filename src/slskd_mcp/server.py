@@ -771,6 +771,7 @@ class UnavailableEntryOut(BaseModel):
     first_seen: datetime
     last_tried: datetime
     attempts: int
+    discogs_url: str | None
 
 
 class GenreOverrideOut(BaseModel):
@@ -1252,6 +1253,7 @@ def _unavailable_entry(u: Unavailable) -> UnavailableEntryOut:
         first_seen=u.first_seen,
         last_tried=u.last_tried,
         attempts=u.attempts,
+        discogs_url=u.discogs_url,
     )
 
 
