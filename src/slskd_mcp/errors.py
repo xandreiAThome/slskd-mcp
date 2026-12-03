@@ -55,6 +55,23 @@ class FilingFailed(SlskdMcpError):
         self.leftovers = leftovers
 
 
+class LearnedGenresUnreadable(SlskdMcpError):
+    """The learned-mappings file can't be read; its mappings are not used, and it is left
+    alone."""
+
+
+class LearnedGenresTooNew(LearnedGenresUnreadable):
+    """The learned-mappings file has a `version` this build doesn't know: a newer slskd-mcp
+    wrote it."""
+
+    def __init__(self, version: object) -> None:
+        super().__init__(
+            f"the learned genre mappings were written by a newer slskd-mcp (version {version}); "
+            "they are not used, and the file is left alone"
+        )
+        self.version = version
+
+
 class StateTooNew(SlskdMcpError):
     """state.db is at an Alembic revision this build doesn't know: a newer slskd-mcp wrote it."""
 

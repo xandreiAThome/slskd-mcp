@@ -8,7 +8,7 @@ from slskd_mcp.clients.slskd import Access
 from slskd_mcp.config import Config, PathsConfig, SlskdConfig
 from slskd_mcp.errors import AuthRejected, ConfigError, ServiceUnavailable
 from slskd_mcp.health import Check, check_setup
-from slskd_mcp.state import Store
+from slskd_mcp.state import LearnedGenres, Store
 from tests.fakes.clock import FakeClock
 from tests.fakes.migrations import add_revision, copy_of_migrations
 from tests.fakes.slskd import FakeSlskd
@@ -40,6 +40,7 @@ async def test_a_working_setup_passes_every_check(tmp_path: Path):
         "config": "ok",
         "data.folder": "ok",
         "data.state_db": "ok",
+        "data.learned_genres": "ok",
         "slskd.api_key": "ok",
         "slskd.reachable": "ok",
         "slskd.key_role": "ok",
@@ -212,3 +213,27 @@ async def test_a_data_folder_that_cant_be_written_fails(tmp_path: Path):
     assert str(config.data_folder) in folder.reason
     assert folder.fix is not None and "data_dir" in folder.fix
     assert checks["slskd.probe_file"].status == "ok", "the other checks still run"
+
+
+async def test_learned_genre_mappings_at_a_newer_version_fail_and_are_left_alone(tmp_path: Path):
+    config, slskd = setup(tmp_path)
+    learned = LearnedGenres.in_folder(config.data_folder)
+    learned.path.parent.mkdir(parents=True)
+    learned.path.write_text("version = 2\n", encoding="utf-8")
+
+    checks = by_name(await check_setup(config, lambda _: slskd))
+
+    check = checks["data.learned_genres"]
+    assert check.status == "fail"
+    assert "newer" in check.reason
+    assert check.fix
+    assert learned.path.read_text(encoding="utf-8") == "version = 2\n"
+
+
+async def test_learned_genre_mappings_at_this_version_pass(tmp_path: Path):
+    config, slskd = setup(tmp_path)
+    LearnedGenres.in_folder(config.data_folder).remember({"hyperpop": "Electronic"})
+
+    checks = by_name(await check_setup(config, lambda _: slskd))
+
+    assert checks["data.learned_genres"].status == "ok"

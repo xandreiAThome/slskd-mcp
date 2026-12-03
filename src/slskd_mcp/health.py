@@ -11,8 +11,15 @@ from typing import Literal, Protocol
 
 from slskd_mcp.clients.slskd import Access
 from slskd_mcp.config import Config
-from slskd_mcp.errors import AuthRejected, ConfigError, ServiceUnavailable, StateTooNew
-from slskd_mcp.state import check_openable
+from slskd_mcp.errors import (
+    AuthRejected,
+    ConfigError,
+    LearnedGenresTooNew,
+    LearnedGenresUnreadable,
+    ServiceUnavailable,
+    StateTooNew,
+)
+from slskd_mcp.state import LearnedGenres, check_openable
 
 Status = Literal["ok", "warn", "fail"]
 
@@ -43,7 +50,12 @@ async def check_setup(
                 "fix the config file, or run `slskd-mcp setup`",
             )
         ]
-    checks = [Check("config", "ok", "loaded"), _check_data_folder(config), _check_state_db(config)]
+    checks = [
+        Check("config", "ok", "loaded"),
+        _check_data_folder(config),
+        _check_state_db(config),
+        _check_learned_genres(config),
+    ]
     checks.append(Check("slskd.api_key", "ok", "set"))
     checks.extend(await _check_slskd(config, slskd(config)))
     return checks
@@ -87,6 +99,27 @@ def _check_state_db(config: Config) -> Check:
     if not config.state_db.exists():
         return Check("data.state_db", "ok", f"{config.state_db}: created when the server starts")
     return Check("data.state_db", "ok", f"{config.state_db}: at a revision this build knows")
+
+
+def _check_learned_genres(config: Config) -> Check:
+    learned = LearnedGenres.in_folder(config.data_folder)
+    try:
+        mappings = learned.read()
+    except LearnedGenresTooNew as e:
+        return Check(
+            "data.learned_genres",
+            "fail",
+            str(e),
+            f"upgrade slskd-mcp, or move {learned.path} aside",
+        )
+    except LearnedGenresUnreadable as e:
+        return Check(
+            "data.learned_genres",
+            "fail",
+            f"{e}; the learned mappings are not used, and the file is left alone",
+            f"fix or move {learned.path} aside",
+        )
+    return Check("data.learned_genres", "ok", f"{len(mappings)} learned genre mapping(s)")
 
 
 async def _check_slskd(config: Config, slskd: SlskdHealthPort) -> list[Check]:
