@@ -416,6 +416,12 @@ async def test_a_503_waits_at_least_as_long_as_retry_after_asks():
 
 
 async def test_user_agent_names_the_project_and_appends_the_contact():
+    import tomllib
+    from pathlib import Path
+
+    pyproject = tomllib.loads((Path(__file__).parents[2] / "pyproject.toml").read_text())
+    expected_version = pyproject["project"]["version"]
+
     clock = FakeClock()
     body = fixture("musicbrainz", "release-ok-computer-us")
     server = Server(clock, {f"/ws/2/release/{US}": [(200, body)]})
@@ -423,9 +429,10 @@ async def test_user_agent_names_the_project_and_appends_the_contact():
     await client(server, clock, contact="me@example.org").lookup_release(US)
 
     agent = server.requests[0][1].headers["user-agent"]
-    assert agent.startswith("slskd-mcp/")
-    assert "( https://github.com/xandreiAThome/slskd-mcp )" in agent
-    assert agent.endswith("me@example.org")
+    assert agent == (
+        f"slskd-mcp/{expected_version} ( https://github.com/xandreiAThome/slskd-mcp ) "
+        "me@example.org"
+    )
 
 
 # --- Search ---------------------------------------------------------------------------

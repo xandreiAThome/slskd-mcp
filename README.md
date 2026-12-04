@@ -112,6 +112,35 @@ Before upgrading across minor versions, check **Upgrade notes** in `CHANGELOG.md
 
 `state.db` is backed up automatically before schema migrations. If you downgrade to an older version that does not understand a newer `state.db` schema, the server refuses to start; restore the automatic backup from your data directory to complete the downgrade.
 
+## Local development
+
+This project uses `uv` to manage Python dependencies and run development tools. Run all commands below from the repository root.
+
+1. Install the runtime and development dependencies:
+
+```bash
+uv sync
+```
+
+2. Run the lint, format, type, import, and test commands:
+
+```bash
+uv run ruff check
+uv run ruff format --check
+uv run pyright
+uv run lint-imports
+uv run pytest
+```
+
+3. Run the server or setup wizard from your local checkout with the `--config` flag:
+
+```bash
+uv run slskd-mcp --config /path/to/config.toml
+uv run slskd-mcp setup --config /path/to/config.toml
+```
+
+No test reaches the network. Read [docs/code-organization.md](docs/code-organization.md) for the package layout, dependency rules, and Alembic migration commands.
+
 ## Attribution
 
 When Discogs lookup is enabled, release verification data is provided by [Discogs](https://www.discogs.com) ("Data provided by Discogs").

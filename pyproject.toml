@@ -2,6 +2,9 @@
 name = "slskd-mcp"
 version = "0.1.0"
 description = "MCP server that finds Releases on Soulseek through slskd, tags them from MusicBrainz and files them into a music Library"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     { name = "Ellexandrei Esponilla" }
 ]
@@ -18,6 +21,12 @@ dependencies = [
     "sqlalchemy>=2.1.9",
     "tomlkit>=0.15.3",
 ]
+
+[project.urls]
+Homepage = "https://github.com/xandreiAThome/slskd-mcp"
+Repository = "https://github.com/xandreiAThome/slskd-mcp"
+Issues = "https://github.com/xandreiAThome/slskd-mcp/issues"
+Changelog = "https://github.com/xandreiAThome/slskd-mcp/blob/main/CHANGELOG.md"
 
 [project.scripts]
 slskd-mcp = "slskd_mcp.__main__:main"

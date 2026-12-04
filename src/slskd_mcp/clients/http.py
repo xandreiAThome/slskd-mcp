@@ -5,20 +5,11 @@ from __future__ import annotations
 import anyio
 import httpx
 
+from slskd_mcp import version
 from slskd_mcp.domain import Clock
 
 PROJECT_URL = "https://github.com/xandreiAThome/slskd-mcp"
 TIMEOUT = httpx.Timeout(30.0, connect=10.0)
-
-
-def version() -> str:
-    from importlib.metadata import PackageNotFoundError
-    from importlib.metadata import version as package_version
-
-    try:
-        return package_version("slskd-mcp")
-    except PackageNotFoundError:
-        return "0.0.0"
 
 
 def user_agent(contact: str = "") -> str:
