@@ -94,13 +94,13 @@ async def test_uvx_launch_mirrors_uvx_and_omits_default_config(tmp_path: Path) -
 
 
 @pytest.mark.anyio
-async def test_all_cli_clients_vscode_codex_gemini(tmp_path: Path) -> None:
+async def test_all_cli_clients_vscode_codex_agy(tmp_path: Path) -> None:
     home = tmp_path / "home"
     home.mkdir()
     ran: list[list[str]] = []
 
     def fake_which(name: str) -> str | None:
-        if name in {"code", "codex", "gemini"}:
+        if name in {"code", "codex", "agy"}:
             return f"/usr/bin/{name}"
         return None
 
@@ -108,7 +108,7 @@ async def test_all_cli_clients_vscode_codex_gemini(tmp_path: Path) -> None:
         ran.append(list(cmd))
         return CommandResult(returncode=0)
 
-    io = FakeSetupIO(checkboxes=[["VS Code", "Codex", "Gemini CLI"]], confirms=[True, True, True])
+    io = FakeSetupIO(checkboxes=[["VS Code", "Codex", "Antigravity"]], confirms=[True, True, True])
     await default_register_clients(
         config_path=home / "config.toml",
         is_default_config=True,
@@ -134,8 +134,8 @@ async def test_all_cli_clients_vscode_codex_gemini(tmp_path: Path) -> None:
     assert ran[1:] == [
         ["codex", "mcp", "remove", "slskd-mcp"],
         ["codex", "mcp", "add", "slskd-mcp", "--", "/opt/bin/slskd-mcp"],
-        ["gemini", "mcp", "remove", "--scope", "user", "slskd-mcp"],
-        ["gemini", "mcp", "add", "--scope", "user", "slskd-mcp", "--", "/opt/bin/slskd-mcp"],
+        ["agy", "mcp", "remove", "slskd-mcp"],
+        ["agy", "mcp", "add", "slskd-mcp", "--", "/opt/bin/slskd-mcp"],
     ]
 
 

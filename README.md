@@ -46,7 +46,7 @@ The interactive wizard walks you through configuration and client registration:
 - **Ready folder:** configures `paths.ready` (defaulting to `<slskd_downloads>/ready`) and checks that it does not overlap the **Staging folder**.
 - **Quality and behavior:** lets you pick a quality preset (Best available, CD-quality lossless first, Lossless only, or Space-saving), choose whether to enable `auto_download`, and optionally set a Discogs token or MusicBrainz contact string.
 - **Safe config file:** writes the config file atomically with `0600` permissions (or leaves secrets out of the file if you prefer environment variables: `SLSKD_API_KEY`, `OPENSUBSONIC_PASSWORD` / `OPENSUBSONIC_TOKEN`, `DISCOGS_TOKEN`).
-- **MCP client registration:** detects installed MCP clients and registers `slskd-mcp` into any you select, supporting **Claude Code**, **Claude Desktop**, **VS Code**, **Cursor**, **Windsurf**, **Codex**, **Gemini CLI**, and **opencode**.
+- **MCP client registration:** detects installed MCP clients and registers `slskd-mcp` into any you select, supporting **Claude Code**, **Claude Desktop**, **VS Code**, **Cursor**, **Windsurf**, **Codex**, **Antigravity (`agy`)**, and **opencode**.
 
 `slskd-mcp setup` is re-runnable as an editor: running it again loads your existing config so you can tweak settings or register additional clients without starting over.
 

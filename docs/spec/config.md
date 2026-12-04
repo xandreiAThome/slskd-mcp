@@ -117,9 +117,9 @@ Then a **summary** and "Change anything?", which opens the advanced steps: `auto
 
 **Client registration:**
 
-- Detects Claude Code, Claude Desktop, VS Code, Cursor, Windsurf, Codex, Gemini CLI and opencode.
+- Detects Claude Code, Claude Desktop, VS Code, Cursor, Windsurf, Codex, Antigravity (`agy`) and opencode.
 - Shows the exact change and asks before writing.
-- Uses the client's own CLI where one exists (`claude mcp add`, `code --add-mcp`, `codex mcp add`, `gemini mcp add`). Otherwise merges into the client's JSON/JSONC file (opencode's `mcp` key, keeping comments) after writing a `.bak`; if that fails, prints the snippet.
+- Uses the client's own CLI where one exists (`claude mcp add`, `code --add-mcp`, `codex mcp add`, `agy mcp add`). Otherwise merges into the client's JSON/JSONC file (opencode's `mcp` key, keeping comments) after writing a `.bak`; if that fails, prints the snippet.
 - Updates our existing entry rather than adding a second one.
 - The registered command mirrors how setup was launched (`uvx slskd-mcp`, or the absolute path of a `uv tool` / `pipx` install), plus `--config` only when it isn't the default.
 - Secrets stay in our config, never in a client's `env` block.

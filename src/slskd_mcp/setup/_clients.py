@@ -182,10 +182,10 @@ def _client_specs(home: Path, platform: str, appdata: Path | None) -> list[_Clie
             entry_style="codex",
         ),
         _ClientSpec(
-            name="Gemini CLI",
-            cli_binary="gemini",
-            config_path=home / ".gemini" / "settings.json",
-            detect_dirs=(home / ".gemini",),
+            name="Antigravity",
+            cli_binary="agy",
+            config_path=home / ".gemini" / "config" / "mcp_config.json",
+            detect_dirs=(home / ".gemini" / "antigravity-cli",),
             format_kind="json",
             section_key="mcpServers",
             entry_style="standard",
@@ -264,20 +264,10 @@ def _cli_commands(
             ["codex", "mcp", "remove", SERVER_NAME],
             ["codex", "mcp", "add", SERVER_NAME, "--", launch.command, *launch.args],
         )
-    if spec.cli_binary == "gemini":
+    if spec.cli_binary == "agy":
         return (
-            ["gemini", "mcp", "remove", "--scope", "user", SERVER_NAME],
-            [
-                "gemini",
-                "mcp",
-                "add",
-                "--scope",
-                "user",
-                SERVER_NAME,
-                "--",
-                launch.command,
-                *launch.args,
-            ],
+            ["agy", "mcp", "remove", SERVER_NAME],
+            ["agy", "mcp", "add", SERVER_NAME, "--", launch.command, *launch.args],
         )
     raise ValueError(f"Unsupported CLI client: {spec.name}")
 
