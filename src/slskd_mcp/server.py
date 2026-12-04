@@ -110,11 +110,12 @@ searches Soulseek and ranks the folders it finds.
 2. A `needs_choice` result asks something. kind `release_group`: more than one Release group \
 fits, or MusicBrainz has only close matches; ask which one and pass its `choice_id` to \
 choose, which continues the request. kind \
-`candidate`: the Soulseek folders, recommended first; show the choice (quality, completeness, \
-uploader) and the `target` folder in a compact table, ask, then call choose with the chosen \
-`choice_id`. With several \
+`candidate`: the Soulseek folders, recommended first; show the choice (numbered rows with \
+quality, completeness, uploader) and the `target` folder in a compact table so the user only \
+needs to type the row number, ask, then call choose with the chosen `choice_id`. With several \
 items, `table` holds one row per Release (its recommended Candidate) with the Unavailables \
-below: show that one table and let the user confirm all rows or swap some. To swap a row, \
+below: show that one numbered table and let the user confirm all rows or swap rows by row \
+number. To swap a row, \
 choose another `choice_id` from that item's own result; then choose the table's `confirm_id` \
 to queue every row not yet decided, in one call. Expand a Release's full shortlist only when \
 asked. Choices expire \
