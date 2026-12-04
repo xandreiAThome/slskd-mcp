@@ -3,6 +3,9 @@ Downloads, and manage_download. See docs/spec/downloads.md."""
 
 from __future__ import annotations
 
+import errno
+import os
+import shutil
 from pathlib import Path
 
 import anyio
@@ -422,6 +425,177 @@ async def test_cancel_cancels_the_transfers_and_deletes_the_folder_and_record(tm
     assert w.slskd.cancelled == [("first", f"{batch}/1")], "only the unfinished transfer"
     assert not (w.staging / FOLDER).exists()
     assert await w.flow.check_downloads() == []
+
+
+async def test_cancel_revalidates_staging_parent_when_folder_looks_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    w = world(tmp_path)
+    share_flac(w, "first")
+    dl = await queued_from(w, "first")
+    batch = list(w.slskd.queued)[-1]
+    w.slskd.complete(batch)
+    folder = w.staging / FOLDER
+    assert folder.is_dir()
+
+    real_is_dir = Path.is_dir
+    real_listdir = os.listdir
+    revalidated = False
+
+    def stale_is_dir(self: Path) -> bool:
+        if self == folder and not revalidated:
+            return False
+        return real_is_dir(self)
+
+    def revalidating_listdir(path: str | os.PathLike[str] = ".") -> list[str]:
+        nonlocal revalidated
+        if Path(path) == folder.parent:
+            revalidated = True
+        return real_listdir(path)
+
+    monkeypatch.setattr(Path, "is_dir", stale_is_dir)
+    monkeypatch.setattr(os, "listdir", revalidating_listdir)
+
+    result = await w.flow.manage_download(dl, "cancel")
+
+    assert revalidated
+    assert result == Cancelled(dl, folder)
+    assert not folder.exists()
+    assert await w.flow.check_downloads() == []
+
+
+async def test_cancel_keeps_download_record_when_staging_removal_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    w = world(tmp_path)
+    share_flac(w, "first")
+    dl = await queued_from(w, "first")
+    batch = list(w.slskd.queued)[-1]
+    w.slskd.complete(batch)
+    folder = w.staging / FOLDER
+    assert folder.is_dir()
+
+    def busy_rmtree(path: object, *args: object, **kwargs: object) -> None:
+        raise OSError(errno.EBUSY, "Device or resource busy", str(path))
+
+    monkeypatch.setattr(shutil, "rmtree", busy_rmtree)
+
+    with pytest.raises(OSError, match="Device or resource busy"):
+        await w.flow.manage_download(dl, "cancel")
+
+    assert w.services.store.download(dl) is not None
+    assert folder.is_dir()
+
+
+async def test_cancel_handles_staging_folder_disappearing_before_rmtree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    w = world(tmp_path)
+    share_flac(w, "first")
+    dl = await queued_from(w, "first")
+    batch = list(w.slskd.queued)[-1]
+    w.slskd.complete(batch)
+    folder = w.staging / FOLDER
+    assert folder.is_dir()
+
+    real_is_dir = Path.is_dir
+    removed_concurrently = False
+
+    def vanishing_is_dir(self: Path) -> bool:
+        nonlocal removed_concurrently
+        if self == folder and not removed_concurrently:
+            removed_concurrently = True
+            shutil.rmtree(folder)
+            return True
+        return real_is_dir(self)
+
+    monkeypatch.setattr(Path, "is_dir", vanishing_is_dir)
+
+    result = await w.flow.manage_download(dl, "cancel")
+
+    assert result == Cancelled(dl, None)
+    assert w.services.store.download(dl) is None
+
+
+async def test_cancel_finishes_removal_when_child_file_vanishes_mid_walk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    w = world(tmp_path)
+    share_flac(w, "first")
+    dl = await queued_from(w, "first")
+    batch = list(w.slskd.queued)[-1]
+    w.slskd.complete(batch)
+    folder = w.staging / FOLDER
+    assert len(list(folder.iterdir())) == 3
+
+    real_unlink = os.unlink
+    vanished = False
+
+    def racing_unlink(path: str | os.PathLike[str], *, dir_fd: int | None = None) -> None:
+        nonlocal vanished
+        if not vanished and Path(path).name.endswith(".flac"):
+            vanished = True
+            real_unlink(path, dir_fd=dir_fd)
+        real_unlink(path, dir_fd=dir_fd)
+
+    monkeypatch.setattr(os, "unlink", racing_unlink)
+
+    result = await w.flow.manage_download(dl, "cancel")
+
+    assert vanished
+    assert result == Cancelled(dl, folder)
+    assert not folder.exists()
+    assert w.services.store.download(dl) is None
+
+
+async def test_fallback_queue_leaves_no_split_brain_when_old_staging_removal_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    w = world(tmp_path)
+    share_flac(w, "first")
+    share_flac(w, "second", queue=3)
+    dl = await queued_from(w, "first")
+    batch = list(w.slskd.queued)[-1]
+    w.slskd.complete(batch)
+    offer = await w.flow.manage_download(dl, "switch")
+    assert isinstance(offer, NeedsChoice)
+    assert (w.staging / FOLDER).is_dir()
+
+    def busy_rmtree(path: object, *args: object, **kwargs: object) -> None:
+        raise OSError(errno.EBUSY, "Device or resource busy", str(path))
+
+    monkeypatch.setattr(shutil, "rmtree", busy_rmtree)
+
+    with pytest.raises(OSError, match="Device or resource busy"):
+        await w.flow.choose(offer.choices[0].choice_id)
+
+    assert [d.id for d in w.services.store.downloads()] == [dl]
+    assert (w.staging / FOLDER).is_dir()
+    assert any(user == "second" for user, _ in w.slskd.cancelled)
+
+
+async def test_marking_unavailable_leaves_no_split_brain_when_staging_removal_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    w = world(tmp_path)
+    share_flac(w, "first")
+    dl = await queued_from(w, "first")
+    batch = list(w.slskd.queued)[-1]
+    w.slskd.complete(batch)
+    fail_latest(w)
+    assert (w.staging / FOLDER).is_dir()
+
+    def busy_rmtree(path: object, *args: object, **kwargs: object) -> None:
+        raise OSError(errno.EBUSY, "Device or resource busy", str(path))
+
+    monkeypatch.setattr(shutil, "rmtree", busy_rmtree)
+
+    with pytest.raises(OSError, match="Device or resource busy"):
+        await w.flow.check_downloads()
+
+    assert [d.id for d in w.services.store.downloads()] == [dl]
+    assert w.flow.list_pending().unavailables == ()
+    assert (w.staging / FOLDER).is_dir()
 
 
 async def test_switch_cancels_and_offers_a_fallback_shortlist(tmp_path: Path):

@@ -541,6 +541,8 @@ class Flow:
         """Nothing qualifies: save the Unavailable, counting each Candidate that failed, and
         drop the failed Download this was a fallback for."""
         release, track, tried = search.release, search.track, search.tried
+        if tried.replaces is not None:
+            self._drop_download(s, tried.replaces)
         now = s.clock.now()
         entry = s.store.save_unavailable(
             Unavailable(
@@ -554,8 +556,6 @@ class Flow:
                 discogs_url=search.discogs_url,
             )
         )
-        if tried.replaces is not None:
-            self._drop_download(s, tried.replaces)
         return UnavailableItem(release, near_miss, searched, entry.id, track)
 
     async def _queue_or_fall_back(
@@ -735,10 +735,16 @@ class Flow:
             excluded_uploaders=tried.excluded,
             allow_duplicate=allow_duplicate,
         )
-        s.store.save_download(download)
         if tried.replaces is not None:
-            # One Download per Candidate: the failed one goes once its fallback is queued.
-            self._drop_download(s, tried.replaces)
+            # One Download per Candidate: drop the replaced Download before saving the new one
+            # so a failed Staging removal never leaves both records in state.db.
+            try:
+                self._drop_download(s, tried.replaces)
+            except OSError:
+                with suppress(Exception):
+                    await self._cancel_transfers(s, download)
+                raise
+        s.store.save_download(download)
         if missing_flag_id is None:
             s.store.clear_unavailables(release.release_group_id, track)
         if genre is None:
@@ -747,9 +753,14 @@ class Flow:
 
     def _staging_subfolder(self, s: Services, release: Release) -> str:
         base = _safe_folder_name(release.display_name)
-        taken = s.store.staging_subfolders()
+        taken = set(s.store.staging_subfolders())
+        # Snapshot Staging via `os.listdir` instead of probing candidate names with `.exists()`:
+        # on NFS, `.exists()` caches a negative dentry for the chosen name, which would hide the
+        # subfolder from later checks until `acdirmin` expires.
+        with suppress(OSError):
+            taken.update(os.listdir(s.config.staging))
         name, n = base, 1
-        while name in taken or (s.config.staging / name).exists():
+        while name in taken:
             n += 1
             name = f"{base} ({n})"
         return name
@@ -1046,19 +1057,17 @@ class Flow:
                 await s.slskd.cancel(d.candidate.username, t.transfer_id)
 
     def _drop_download(self, s: Services, download_id: str) -> Path | None:
-        """Delete a Download's record and its Staging folder (with any partial files);
+        """Delete a Download's Staging folder (with any partial files) and its record;
         return the folder if it was there."""
         d = s.store.download(download_id)
-        self._fallbacks.pop(download_id, None)
         if d is None:
+            self._fallbacks.pop(download_id, None)
             return None
+        deleted = _remove_staging_dir(s.config.staging / d.staging_subfolder)
+        self._fallbacks.pop(download_id, None)
         self._staging_rechecked.discard(d.batch_id)
         s.store.delete_download(download_id)
-        folder = s.config.staging / d.staging_subfolder
-        if not folder.is_dir():
-            return None
-        shutil.rmtree(folder)
-        return folder
+        return deleted
 
     # --- Failures, step 1: retry from the same Candidate -------------------------
 
@@ -1140,6 +1149,7 @@ class Flow:
             if same:
                 return _hold_duplicate(s, d, folder, same)
         release, track = await _enrich_release(s, d.release, d.track)
+        _staging_dir_exists(folder)
         try:
             outcome = await s.filer.file(
                 ToFile(
@@ -1325,14 +1335,13 @@ class Flow:
         if isinstance(target, Unavailable):
             s.store.delete_unavailable(target.id)
             return Dismissed(target.id)
+        deleted = (
+            _remove_staging_dir(s.config.staging / target.staging_subfolder)
+            if delete_files and target.blocking and target.staging_subfolder
+            else None
+        )
         s.store.delete_flag(target.id)
-        if not (delete_files and target.blocking and target.staging_subfolder):
-            return Dismissed(target.id)
-        folder = s.config.staging / target.staging_subfolder
-        if not folder.is_dir():
-            return Dismissed(target.id)
-        shutil.rmtree(folder)
-        return Dismissed(target.id, deleted=folder)
+        return Dismissed(target.id, deleted=deleted)
 
     async def _retry_entry(
         self, s: Services, target: Flag | Unavailable, mbid: str | None
@@ -1466,6 +1475,7 @@ class Flow:
         folder = s.config.staging / flag.staging_subfolder
         async with self._filing:
             enriched_release, enriched_track = await _enrich_release(s, release, track)
+            _staging_dir_exists(folder)
             try:
                 outcome = await s.filer.file(
                     ToFile(
@@ -1711,16 +1721,43 @@ def _settled(
     )
 
 
+def _staging_dir_exists(folder: Path) -> bool:
+    """Whether `folder` exists as a directory, revalidating its parent on NFS if it appears
+    absent."""
+    if folder.is_dir():
+        return True
+    # On NFS, an earlier lookup can cache a negative dentry for `folder` (often for
+    # `acdirmin=30s`). Reading `folder.parent` triggers close-to-open revalidation so a
+    # newly created subfolder becomes visible immediately.
+    with suppress(OSError):
+        os.listdir(folder.parent)
+    return folder.is_dir()
+
+
+def _remove_staging_dir(folder: Path) -> Path | None:
+    """Remove `folder` if present (revalidating on NFS); return it if it was removed."""
+    if not _staging_dir_exists(folder):
+        return None
+    root_missing = False
+
+    def _on_error(_func: Callable[..., object], path: str, exc: BaseException) -> None:
+        nonlocal root_missing
+        if isinstance(exc, FileNotFoundError):
+            if Path(path) == folder:
+                root_missing = True
+            return
+        raise exc
+
+    shutil.rmtree(folder, onexc=_on_error)
+    return None if root_missing else folder
+
+
 def _missing(folder: Path, names: Sequence[str]) -> list[str]:
     """Expected basenames not in `folder`. When two discs share a basename, slskd renames the
     later one (appending a number), so a name expected twice needs that many lookalikes."""
-    if not folder.is_dir():
-        # On NFS, an earlier `.exists()` / `.is_dir()` check caches a negative dentry for
-        # `folder` (often for `acdirmin=30s`). Reading `folder.parent` triggers close-to-open
-        # revalidation so a newly created subfolder becomes visible immediately.
-        with suppress(OSError):
-            os.listdir(folder.parent)
-    present = [p.name for p in folder.iterdir() if p.is_file()] if folder.is_dir() else []
+    present = (
+        [p.name for p in folder.iterdir() if p.is_file()] if _staging_dir_exists(folder) else []
+    )
     missing: list[str] = []
     for name in dict.fromkeys(names):
         stem, dot, ext = name.rpartition(".")

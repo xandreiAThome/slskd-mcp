@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import errno
+import os
+import shutil
 from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
@@ -210,6 +213,94 @@ async def test_dismissing_with_delete_files_removes_the_staged_folder(tmp_path: 
     folder = w.staging / "Radiohead - OK Computer (1997)"
     assert result.deleted == folder
     assert not folder.exists()
+
+
+async def test_dismissing_with_delete_files_revalidates_staging_parent_when_folder_looks_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    w = world(tmp_path)
+    flag_id = await weak_match(w)
+    folder = w.staging / "Radiohead - OK Computer (1997)"
+    assert folder.is_dir()
+
+    real_is_dir = Path.is_dir
+    real_listdir = os.listdir
+    revalidated = False
+
+    def stale_is_dir(self: Path) -> bool:
+        if self == folder and not revalidated:
+            return False
+        return real_is_dir(self)
+
+    def revalidating_listdir(path: str | os.PathLike[str] = ".") -> list[str]:
+        nonlocal revalidated
+        if Path(path) == folder.parent:
+            revalidated = True
+        return real_listdir(path)
+
+    monkeypatch.setattr(Path, "is_dir", stale_is_dir)
+    monkeypatch.setattr(os, "listdir", revalidating_listdir)
+
+    [(_, result)] = await w.flow.manage_pending("dismiss", ids=[flag_id], delete_files=True)
+
+    assert revalidated
+    assert result == Dismissed(flag_id, deleted=folder)
+    assert not folder.exists()
+    assert w.flow.list_pending().flags == ()
+
+
+async def test_dismissing_with_delete_files_keeps_flag_when_staging_removal_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    w = world(tmp_path)
+    flag_id = await weak_match(w)
+    folder = w.staging / "Radiohead - OK Computer (1997)"
+    assert folder.is_dir()
+
+    def busy_rmtree(path: object, *args: object, **kwargs: object) -> None:
+        raise OSError(errno.EBUSY, "Device or resource busy", str(path))
+
+    monkeypatch.setattr(shutil, "rmtree", busy_rmtree)
+
+    with pytest.raises(OSError, match="Device or resource busy"):
+        await w.flow.manage_pending("dismiss", ids=[flag_id], delete_files=True)
+
+    assert [f.id for f in w.flow.list_pending().flags] == [flag_id]
+    assert folder.is_dir()
+
+
+async def test_retrying_weak_match_revalidates_staging_parent_when_folder_looks_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    w = world(tmp_path)
+    flag_id = await weak_match(w)
+    w.filer.match()
+    folder = w.staging / "Radiohead - OK Computer (1997)"
+    assert folder.is_dir()
+
+    real_is_dir = Path.is_dir
+    real_listdir = os.listdir
+    revalidated = False
+
+    def stale_is_dir(self: Path) -> bool:
+        if self == folder and not revalidated:
+            return False
+        return real_is_dir(self)
+
+    def revalidating_listdir(path: str | os.PathLike[str] = ".") -> list[str]:
+        nonlocal revalidated
+        if Path(path) == folder.parent:
+            revalidated = True
+        return real_listdir(path)
+
+    monkeypatch.setattr(Path, "is_dir", stale_is_dir)
+    monkeypatch.setattr(os, "listdir", revalidating_listdir)
+
+    [(_, result)] = await w.flow.manage_pending("retry", ids=[flag_id])
+
+    assert revalidated
+    assert isinstance(result, FiledItem)
+    assert w.flow.list_pending().flags == ()
 
 
 async def test_filing_another_copy_of_a_release_keeps_the_flag_on_its_other_staged_folder(

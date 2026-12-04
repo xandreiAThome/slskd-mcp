@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -324,6 +325,38 @@ async def test_two_downloads_of_one_release_get_separate_staging_folders(tmp_pat
 
     assert isinstance(first, Queued) and isinstance(second, Queued)
     assert first.download.staging_subfolder != second.download.staging_subfolder
+
+
+async def test_staging_subfolder_avoids_existing_dirs_via_listdir_without_probing_exists(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    w = world(tmp_path, auto_download=True)
+    share_flac(w, "u")
+    (w.staging / "Radiohead - OK Computer (1997)").mkdir(parents=True)
+
+    real_listdir = os.listdir
+    real_exists = Path.exists
+    listed: list[Path] = []
+    probed_children: list[Path] = []
+
+    def spy_listdir(path: str | os.PathLike[str] = ".") -> list[str]:
+        listed.append(Path(path))
+        return real_listdir(path)
+
+    def spy_exists(self: Path, *, follow_symlinks: bool = True) -> bool:
+        if self.parent == w.staging:
+            probed_children.append(self)
+        return real_exists(self, follow_symlinks=follow_symlinks)
+
+    monkeypatch.setattr(os, "listdir", spy_listdir)
+    monkeypatch.setattr(Path, "exists", spy_exists)
+
+    [result] = await w.flow.request([RequestItem(mbid=US)])
+
+    assert isinstance(result, Queued)
+    assert result.download.staging_subfolder == "Radiohead - OK Computer (1997) (2)"
+    assert w.staging in listed
+    assert probed_children == []
 
 
 # --- check_downloads ------------------------------------------------------------------

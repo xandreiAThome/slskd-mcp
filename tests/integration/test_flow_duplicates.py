@@ -3,6 +3,7 @@ docs/spec/duplicates.md."""
 
 from __future__ import annotations
 
+import os
 from dataclasses import replace
 from pathlib import Path
 
@@ -198,6 +199,40 @@ async def test_file_anyway_files_it_beside_the_existing_copy(tmp_path: Path):
     assert outcome.state == "filed"
     assert len(w.filer.calls) == 1
     assert await w.flow.check_downloads() == []
+
+
+async def test_file_anyway_revalidates_staging_parent_when_folder_looks_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    w = world(tmp_path)
+    report = await held_as_duplicate(w)
+    folder = w.staging / FOLDER
+    assert folder.is_dir()
+
+    real_is_dir = Path.is_dir
+    real_listdir = os.listdir
+    revalidated = False
+
+    def stale_is_dir(self: Path) -> bool:
+        if self == folder and not revalidated:
+            return False
+        return real_is_dir(self)
+
+    def revalidating_listdir(path: str | os.PathLike[str] = ".") -> list[str]:
+        nonlocal revalidated
+        if Path(path) == folder.parent:
+            revalidated = True
+        return real_listdir(path)
+
+    monkeypatch.setattr(Path, "is_dir", stale_is_dir)
+    monkeypatch.setattr(os, "listdir", revalidating_listdir)
+
+    outcome = await w.flow.manage_download(report.download.id, "file_anyway")
+
+    assert revalidated
+    assert isinstance(outcome, DownloadReport)
+    assert outcome.state == "filed"
+    assert len(w.filer.calls) == 1
 
 
 async def test_a_release_requested_with_allow_duplicate_is_filed_without_asking(
