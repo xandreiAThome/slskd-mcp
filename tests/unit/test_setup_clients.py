@@ -6,11 +6,14 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
+import pytest
+
 from slskd_mcp.setup import CommandResult, default_register_clients
 from tests.fakes.setup import FakeSetupIO
 
 
-def test_claude_code_cli_registration_and_command_mirroring(tmp_path: Path) -> None:
+@pytest.mark.anyio
+async def test_claude_code_cli_registration_and_command_mirroring(tmp_path: Path) -> None:
     home = tmp_path / "home"
     home.mkdir()
     config_path = tmp_path / "custom.toml"
@@ -27,8 +30,8 @@ def test_claude_code_cli_registration_and_command_mirroring(tmp_path: Path) -> N
         ran.append(list(cmd))
         return CommandResult(returncode=0)
 
-    io = FakeSetupIO(confirms=[True])
-    default_register_clients(
+    io = FakeSetupIO(checkboxes=[["Claude Code"]], confirms=[True])
+    await default_register_clients(
         config_path=config_path,
         is_default_config=False,
         io=io,
@@ -58,7 +61,8 @@ def test_claude_code_cli_registration_and_command_mirroring(tmp_path: Path) -> N
     assert any("Claude Code" in p for p in io.prompts)
 
 
-def test_uvx_launch_mirrors_uvx_and_omits_default_config(tmp_path: Path) -> None:
+@pytest.mark.anyio
+async def test_uvx_launch_mirrors_uvx_and_omits_default_config(tmp_path: Path) -> None:
     home = tmp_path / "home"
     home.mkdir()
     ran: list[list[str]] = []
@@ -70,8 +74,8 @@ def test_uvx_launch_mirrors_uvx_and_omits_default_config(tmp_path: Path) -> None
         ran.append(list(cmd))
         return CommandResult(returncode=0)
 
-    io = FakeSetupIO(confirms=[True])
-    default_register_clients(
+    io = FakeSetupIO(checkboxes=[["Claude Code"]], confirms=[True])
+    await default_register_clients(
         config_path=home / ".config/slskd-mcp/config.toml",
         is_default_config=True,
         io=io,
@@ -89,7 +93,8 @@ def test_uvx_launch_mirrors_uvx_and_omits_default_config(tmp_path: Path) -> None
     ]
 
 
-def test_all_cli_clients_vscode_codex_gemini(tmp_path: Path) -> None:
+@pytest.mark.anyio
+async def test_all_cli_clients_vscode_codex_gemini(tmp_path: Path) -> None:
     home = tmp_path / "home"
     home.mkdir()
     ran: list[list[str]] = []
@@ -103,8 +108,8 @@ def test_all_cli_clients_vscode_codex_gemini(tmp_path: Path) -> None:
         ran.append(list(cmd))
         return CommandResult(returncode=0)
 
-    io = FakeSetupIO(confirms=[True, True, True])
-    default_register_clients(
+    io = FakeSetupIO(checkboxes=[["VS Code", "Codex", "Gemini CLI"]], confirms=[True, True, True])
+    await default_register_clients(
         config_path=home / "config.toml",
         is_default_config=True,
         io=io,
@@ -134,7 +139,8 @@ def test_all_cli_clients_vscode_codex_gemini(tmp_path: Path) -> None:
     ]
 
 
-def test_declining_confirmation_makes_no_changes(tmp_path: Path) -> None:
+@pytest.mark.anyio
+async def test_declining_confirmation_makes_no_changes(tmp_path: Path) -> None:
     home = tmp_path / "home"
     cursor_cfg = home / ".cursor" / "mcp.json"
     cursor_cfg.parent.mkdir(parents=True)
@@ -142,8 +148,8 @@ def test_declining_confirmation_makes_no_changes(tmp_path: Path) -> None:
     cursor_cfg.write_text(original, encoding="utf-8")
     ran: list[list[str]] = []
 
-    io = FakeSetupIO(confirms=[False, False])
-    default_register_clients(
+    io = FakeSetupIO(checkboxes=[["Claude Code", "Cursor"]], confirms=[False, False])
+    await default_register_clients(
         config_path=home / "config.toml",
         is_default_config=True,
         io=io,
@@ -157,10 +163,11 @@ def test_declining_confirmation_makes_no_changes(tmp_path: Path) -> None:
 
     assert ran == []
     assert cursor_cfg.read_text(encoding="utf-8") == original
-    assert not Path(f"{cursor_cfg}.bak").exists()
+    assert not Path(f"{cursor_cfg}.bak").exists()  # noqa: ASYNC240
 
 
-def test_claude_desktop_cursor_windsurf_merge_backup_and_idempotency(tmp_path: Path) -> None:
+@pytest.mark.anyio
+async def test_claude_desktop_cursor_windsurf_merge_backup_and_idempotency(tmp_path: Path) -> None:
     home = tmp_path / "home"
     claude_cfg = home / ".config" / "Claude" / "claude_desktop_config.json"
     cursor_cfg = home / ".cursor" / "mcp.json"
@@ -176,8 +183,11 @@ def test_claude_desktop_cursor_windsurf_merge_backup_and_idempotency(tmp_path: P
     windsurf_cfg.write_text('{"mcpServers": {}}\n', encoding="utf-8")
 
     # First registration
-    io = FakeSetupIO(confirms=[True, True, True])
-    default_register_clients(
+    io = FakeSetupIO(
+        checkboxes=[["Claude Desktop", "Cursor", "Windsurf"]],
+        confirms=[True, True, True],
+    )
+    await default_register_clients(
         config_path=home / "config.toml",
         is_default_config=True,
         io=io,
@@ -189,7 +199,7 @@ def test_claude_desktop_cursor_windsurf_merge_backup_and_idempotency(tmp_path: P
     )
 
     # Backup created with original contents
-    assert Path(f"{claude_cfg}.bak").read_text(encoding="utf-8") == original_claude
+    assert Path(f"{claude_cfg}.bak").read_text(encoding="utf-8") == original_claude  # noqa: ASYNC240
 
     for cfg in (claude_cfg, cursor_cfg, windsurf_cfg):
         data = json.loads(cfg.read_text(encoding="utf-8"))
@@ -205,7 +215,7 @@ def test_claude_desktop_cursor_windsurf_merge_backup_and_idempotency(tmp_path: P
     # Registering a second time with a different --config updates in place without duplicating
     custom_cfg = tmp_path / "alt.toml"
     io2 = FakeSetupIO(confirms=[True, True, True])
-    default_register_clients(
+    await default_register_clients(
         config_path=custom_cfg,
         is_default_config=False,
         io=io2,
@@ -225,7 +235,8 @@ def test_claude_desktop_cursor_windsurf_merge_backup_and_idempotency(tmp_path: P
     }
 
 
-def test_opencode_jsonc_preserves_comments_and_updates_in_place(tmp_path: Path) -> None:
+@pytest.mark.anyio
+async def test_opencode_jsonc_preserves_comments_and_updates_in_place(tmp_path: Path) -> None:
     home = tmp_path / "home"
     oc_cfg = home / ".config" / "opencode" / "opencode.jsonc"
     oc_cfg.parent.mkdir(parents=True)
@@ -245,8 +256,8 @@ def test_opencode_jsonc_preserves_comments_and_updates_in_place(tmp_path: Path) 
     )
     oc_cfg.write_text(original, encoding="utf-8")
 
-    io = FakeSetupIO(confirms=[True])
-    default_register_clients(
+    io = FakeSetupIO(checkboxes=[["opencode"]], confirms=[True])
+    await default_register_clients(
         config_path=home / "config.toml",
         is_default_config=True,
         io=io,
@@ -263,12 +274,12 @@ def test_opencode_jsonc_preserves_comments_and_updates_in_place(tmp_path: Path) 
     assert "// Keep this server" in merged
     assert '"type": "local"' in merged
     assert '[\n      "/opt/bin/slskd-mcp"\n    ]' in merged or '"/opt/bin/slskd-mcp"' in merged
-    assert Path(f"{oc_cfg}.bak").read_text(encoding="utf-8") == original
+    assert Path(f"{oc_cfg}.bak").read_text(encoding="utf-8") == original  # noqa: ASYNC240
 
     # Second run updates in place and keeps comments
     custom_cfg = tmp_path / "custom.toml"
     io2 = FakeSetupIO(confirms=[True])
-    default_register_clients(
+    await default_register_clients(
         config_path=custom_cfg,
         is_default_config=False,
         io=io2,
@@ -286,7 +297,8 @@ def test_opencode_jsonc_preserves_comments_and_updates_in_place(tmp_path: Path) 
     assert '"environment"' not in merged2
 
 
-def test_vscode_cli_failure_falls_back_to_jsonc_merge(tmp_path: Path) -> None:
+@pytest.mark.anyio
+async def test_vscode_cli_failure_falls_back_to_jsonc_merge(tmp_path: Path) -> None:
     home = tmp_path / "home"
     vscode_cfg = home / "Library" / "Application Support" / "Code" / "User" / "mcp.json"
     vscode_cfg.parent.mkdir(parents=True)
@@ -295,8 +307,8 @@ def test_vscode_cli_failure_falls_back_to_jsonc_merge(tmp_path: Path) -> None:
         encoding="utf-8",
     )
 
-    io = FakeSetupIO(confirms=[True, True])
-    default_register_clients(
+    io = FakeSetupIO(checkboxes=[["VS Code"]], confirms=[True, True])
+    await default_register_clients(
         config_path=home / "config.toml",
         is_default_config=True,
         io=io,
@@ -312,19 +324,20 @@ def test_vscode_cli_failure_falls_back_to_jsonc_merge(tmp_path: Path) -> None:
     assert "// VS Code MCP servers" in merged
     assert '"slskd-mcp"' in merged
     assert '"type": "stdio"' in merged
-    assert Path(f"{vscode_cfg}.bak").exists()
-    assert len(io.prompts) == 2
+    assert Path(f"{vscode_cfg}.bak").exists()  # noqa: ASYNC240
+    assert len(io.prompts) == 3
 
 
-def test_cli_fallback_declined_does_not_write_file(tmp_path: Path) -> None:
+@pytest.mark.anyio
+async def test_cli_fallback_declined_does_not_write_file(tmp_path: Path) -> None:
     home = tmp_path / "home"
     vscode_cfg = home / "Library" / "Application Support" / "Code" / "User" / "mcp.json"
     vscode_cfg.parent.mkdir(parents=True)
     original = '{\n  // VS Code MCP servers\n  "servers": {}\n}\n'
     vscode_cfg.write_text(original, encoding="utf-8")
 
-    io = FakeSetupIO(confirms=[True, False])
-    default_register_clients(
+    io = FakeSetupIO(checkboxes=[["VS Code"]], confirms=[True, False])
+    await default_register_clients(
         config_path=home / "config.toml",
         is_default_config=True,
         io=io,
@@ -337,19 +350,20 @@ def test_cli_fallback_declined_does_not_write_file(tmp_path: Path) -> None:
     )
 
     assert vscode_cfg.read_text(encoding="utf-8") == original
-    assert not Path(f"{vscode_cfg}.bak").exists()
-    assert len(io.prompts) == 2
+    assert not Path(f"{vscode_cfg}.bak").exists()  # noqa: ASYNC240
+    assert len(io.prompts) == 3
 
 
-def test_malformed_jsonc_prints_snippet_without_corrupting_file(tmp_path: Path) -> None:
+@pytest.mark.anyio
+async def test_malformed_jsonc_prints_snippet_without_corrupting_file(tmp_path: Path) -> None:
     home = tmp_path / "home"
     cursor_cfg = home / ".cursor" / "mcp.json"
     cursor_cfg.parent.mkdir(parents=True)
     broken = "{ not valid json !!!"
     cursor_cfg.write_text(broken, encoding="utf-8")
 
-    io = FakeSetupIO(confirms=[True])
-    default_register_clients(
+    io = FakeSetupIO(checkboxes=[["Cursor"]], confirms=[True])
+    await default_register_clients(
         config_path=home / "config.toml",
         is_default_config=True,
         io=io,
@@ -361,18 +375,19 @@ def test_malformed_jsonc_prints_snippet_without_corrupting_file(tmp_path: Path) 
     )
 
     assert cursor_cfg.read_text(encoding="utf-8") == broken
-    assert not Path(f"{cursor_cfg}.bak").exists()
+    assert not Path(f"{cursor_cfg}.bak").exists()  # noqa: ASYNC240
     output = "\n".join(io.lines)
     assert "slskd-mcp" in output
     assert "manually" in output.lower()
 
 
-def test_codex_without_cli_prints_toml_snippet(tmp_path: Path) -> None:
+@pytest.mark.anyio
+async def test_codex_without_cli_prints_toml_snippet(tmp_path: Path) -> None:
     home = tmp_path / "home"
     (home / ".codex").mkdir(parents=True)
 
-    io = FakeSetupIO()
-    default_register_clients(
+    io = FakeSetupIO(checkboxes=[["Codex"]])
+    await default_register_clients(
         config_path=home / "config.toml",
         is_default_config=True,
         io=io,
@@ -388,12 +403,13 @@ def test_codex_without_cli_prints_toml_snippet(tmp_path: Path) -> None:
     assert 'command = "/opt/bin/slskd-mcp"' in output
 
 
-def test_no_clients_detected_says_so(tmp_path: Path) -> None:
+@pytest.mark.anyio
+async def test_no_clients_detected_says_so(tmp_path: Path) -> None:
     home = tmp_path / "empty-home"
     home.mkdir()
     io = FakeSetupIO()
 
-    default_register_clients(
+    await default_register_clients(
         config_path=home / "config.toml",
         is_default_config=True,
         io=io,
@@ -405,3 +421,57 @@ def test_no_clients_detected_says_so(tmp_path: Path) -> None:
     )
 
     assert any("no supported" in line.lower() for line in io.lines)
+
+
+@pytest.mark.anyio
+async def test_checkbox_lists_detected_clients_labels_already_registered_and_skips_unselected(
+    tmp_path: Path,
+) -> None:
+    home = tmp_path / "home"
+    cursor_cfg = home / ".cursor" / "mcp.json"
+    cursor_cfg.parent.mkdir(parents=True)
+    cursor_cfg.write_text(
+        '{"mcpServers": {"slskd-mcp": {"command": "/old/slskd-mcp", "args": []}}}\n',
+        encoding="utf-8",
+    )
+    windsurf_cfg = home / ".codeium" / "windsurf" / "mcp_config.json"
+    windsurf_cfg.parent.mkdir(parents=True)
+    original_windsurf = '{"mcpServers": {}}\n'
+    windsurf_cfg.write_text(original_windsurf, encoding="utf-8")
+
+    seen_choices: list[list[str]] = []
+    seen_defaults: list[list[str]] = []
+
+    class _RecordingIO(FakeSetupIO):
+        async def checkbox(
+            self,
+            prompt: str,
+            choices: Sequence[str],
+            *,
+            default: Sequence[str] = (),
+        ) -> list[str]:
+            seen_choices.append(list(choices))
+            seen_defaults.append(list(default))
+            return await super().checkbox(prompt, choices, default=default)
+
+    # Select only Cursor (default), leave Windsurf unselected
+    io = _RecordingIO(checkboxes=[["Cursor (already registered)"]], confirms=[True])
+    await default_register_clients(
+        config_path=home / "config.toml",
+        is_default_config=True,
+        io=io,
+        home=home,
+        platform="linux",
+        which=lambda _: None,
+        argv0="/opt/bin/slskd-mcp",
+        executable="/usr/bin/python3",
+    )
+
+    assert seen_choices == [["Cursor (already registered)", "Windsurf"]]
+    assert seen_defaults == [["Cursor (already registered)"]]
+    # Cursor updated, Windsurf untouched
+    assert json.loads(cursor_cfg.read_text(encoding="utf-8"))["mcpServers"]["slskd-mcp"] == {
+        "command": "/opt/bin/slskd-mcp",
+        "args": [],
+    }
+    assert windsurf_cfg.read_text(encoding="utf-8") == original_windsurf

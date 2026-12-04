@@ -26,14 +26,13 @@ from slskd_mcp.domain import (
     ReleaseGroupSummary,
     SearchTerms,
     SharedFile,
-    TopLevelGenre,
     Track,
     TransferStatus,
     Unavailable,
     remote_basename,
 )
 from slskd_mcp.duplicates import check as check_duplicates
-from slskd_mcp.duplicates import in_library
+from slskd_mcp.duplicates import in_library, in_ready
 from slskd_mcp.errors import (
     AuthRejected,
     FilingFailed,
@@ -41,19 +40,17 @@ from slskd_mcp.errors import (
     NotFound,
     ServiceUnavailable,
 )
-from slskd_mcp.filing import AlreadyFiled, Filed, ToFile, WeakMatch, target_folder
+from slskd_mcp.filing import Filed, ToFile, WeakMatch, target_folder
 from slskd_mcp.flow._elsewhere import check_elsewhere, set_elsewhere_url
 from slskd_mcp.flow._genre import (
     GenreFit,
     attach_to_thin_genre,
     decide_genre,
-    fit,
     override_genres,
     queued_under,
     raise_thin_genre,
     remove_overrides,
     retry_thin_genre,
-    suggested_top_genre,
     thin_genre,
 )
 from slskd_mcp.flow._resolve import (
@@ -83,14 +80,12 @@ from slskd_mcp.flow._results import (
     FilingFailedItem,
     FilingNote,
     Flagged,
-    GenreChoice,
     ItemError,
     ItemResult,
     ManageAction,
     ManageDownloadOutcome,
     NeedsChoice,
     NeedsDuplicateChoice,
-    NeedsGenreChoice,
     NeedsOverrideChoice,
     NeedsReleaseGroupChoice,
     NotFoundItem,
@@ -109,7 +104,7 @@ from slskd_mcp.flow._results import (
 )
 from slskd_mcp.flow._services import Services
 from slskd_mcp.flow._text import UUID, is_mbid, plain
-from slskd_mcp.genres import Decided, Unclear
+from slskd_mcp.genres import Decided
 from slskd_mcp.ids import new_id
 from slskd_mcp.ranking import rank, track_file, unaccepted_tier, unchecked
 
@@ -162,8 +157,6 @@ class _UploaderUnreachable:
 class _Suggestion:
     """The model's genre suggestion for one request item: the last genre source."""
 
-    top_genre: TopLevelGenre | None = None
-    """Taken under auto_download when the fit is unclear."""
     genres: tuple[str, ...] = ()
 
 
@@ -228,22 +221,6 @@ class _SearchAnyway:
 
 
 @dataclass(frozen=True)
-class _FileStagedWithGenre:
-    """After the genre choice: file a retried missing-release Flag's staged folder."""
-
-    flag_id: str
-    release: Release
-    track: Track | None
-
-
-@dataclass(frozen=True)
-class _GenreChosen:
-    top_genre: TopLevelGenre
-    unclear: Unclear
-    then: _Search | _FileStagedWithGenre
-
-
-@dataclass(frozen=True)
 class _ChooseEach:
     """Make each of these choices that is still open."""
 
@@ -269,7 +246,6 @@ _OnChoose = (
     _QueueCandidate
     | _ContinueWithGroup
     | _SearchAnyway
-    | _GenreChosen
     | _ChooseEach
     | _SearchForOverride
     | _QueueOverride
@@ -329,7 +305,7 @@ class Flow:
     async def _request_one(
         self, s: Services, item: RequestItem, auto: bool, allow_duplicate: bool = False
     ) -> ItemResult:
-        suggestion = _Suggestion(suggested_top_genre(s, item.genre), item.genres)
+        suggestion = _Suggestion(item.genres)
         if item.mbid:
             return await self._request_by_mbid(s, item.mbid, auto, suggestion, allow_duplicate)
         wanted = Wanted(item.describe(), item.terms)
@@ -367,7 +343,6 @@ class Flow:
                     raised_at=s.clock.now(),
                     request=item.terms,
                     # The model's suggestion, for an override download filed once it resolves.
-                    top_genre=suggestion.top_genre,
                     genres=suggestion.genres,
                     # Only the ID and URL are kept (Discogs' API terms).
                     discogs_id=hit.release_id if hit else None,
@@ -449,18 +424,20 @@ class Flow:
         self, s: Services, search: _Search, suggestion: _Suggestion
     ) -> ItemResult:
         # 2. Genre: decided before anything downloads.
-        decision = await decide_genre(s, search.release, suggestion.genres)
-        genre = fit(decision, suggestion.top_genre if search.auto else None)
-        if isinstance(genre, Unclear):
-            return self._offer_genres(s, genre, search)
+        genre = await decide_genre(s, search.release, suggestion.genres)
         return await self._unless_duplicate(s, search, genre)
 
     async def _unless_duplicate(self, s: Services, search: _Search, genre: GenreFit) -> ItemResult:
-        """3. The duplicate check, then search Soulseek. The Release in the Library stops the
-        item; any other Duplicate is put to the user first."""
+        """3. The duplicate check, then search Soulseek. The Release in the Library or Ready
+        folder stops the item; any other Duplicate is put to the user first."""
         if not search.allow_duplicate:
             found = await check_duplicates(
-                s.library_index, s.store, search.release, search.group, search.track
+                s.library_index,
+                s.store,
+                search.release,
+                search.group,
+                search.track,
+                ready=s.config.ready,
             )
             if any(d.kind == "same-release" for d in found):
                 return DuplicateStopped(search.release, tuple(found), search.track)
@@ -482,35 +459,12 @@ class Flow:
             )
         else:
             question = (
-                f"{name} may already be in the Library, on its way, or held in the Staging "
-                "folder (see duplicates). Download it anyway?"
+                f"{name} may already be in the Library, Ready folder, on its way, or held in the "
+                "Staging folder (see duplicates). Download it anyway?"
             )
         return NeedsDuplicateChoice(
             search.release, question, (DuplicateChoice(choice_id),), tuple(found), search.track
         )
-
-    def _offer_genres(
-        self, s: Services, unclear: Unclear, then: _Search | _FileStagedWithGenre
-    ) -> NeedsGenreChoice:
-        """Ask which Top-level genre fits; choosing one continues with `then`."""
-        held = self._hold(s, [_GenreChosen(top, unclear, then) for top in unclear.top_genres])
-        choices = tuple(
-            GenreChoice(c, top) for c, top in zip(held, unclear.top_genres, strict=True)
-        )
-        name = then.release.display_name
-        if not unclear.genres:
-            question = f"No source lists a genre for {name}. Which Top-level genre fits it?"
-        elif not unclear.tied:
-            question = (
-                f"{name} is listed as {', '.join(unclear.genres)}, which no Top-level genre "
-                "covers clearly. Which one fits?"
-            )
-        else:
-            question = (
-                f"{name} is listed as {', '.join(unclear.genres)}, which fits "
-                f"{' and '.join(unclear.top_genres)} equally. Which one should it be filed under?"
-            )
-        return NeedsGenreChoice(then.release, question, choices, unclear.genres, then.track)
 
     async def _find_on_soulseek(self, s: Services, search: _Search, genre: GenreFit) -> ItemResult:
         """Search, rank, then offer the shortlist or (under auto_download) queue the top
@@ -563,14 +517,11 @@ class Flow:
             CandidateChoice(choice_id, c, recommended=i == 0)
             for i, (choice_id, c) in enumerate(zip(held, shortlist, strict=True))
         )
-        custom = s.config.layout_custom.format if s.config.layout_custom else None
-        top_genre = genre.decided.top_genre
-        target = target_folder(s.config.layout, release, top_genre, custom)
+        target = target_folder(release)
         return NeedsChoice(
             release,
             _question(release, track, fallback=tried.is_fallback),
             choices,
-            top_genre,
             target,
             track,
             genre.thin,
@@ -593,7 +544,6 @@ class Flow:
             Unavailable(
                 id=new_id("un"),
                 release=release,
-                top_genre=genre.decided.top_genre,
                 near_miss=near_miss,
                 first_seen=now,
                 last_tried=now,
@@ -664,9 +614,8 @@ class Flow:
 
     # --- choose ------------------------------------------------------------------
 
-    async def choose(self, choice_id: str, remember: bool = True) -> ChooseOutcome:
-        """Continue where the choice was offered. For a genre choice, `remember` saves the
-        chosen fit of the specific genres the table didn't cover, as learned mappings."""
+    async def choose(self, choice_id: str) -> ChooseOutcome:
+        """Continue where the choice was offered."""
         s = self._services()
         self._drop_expired(s)
         pending = self._choices.get(choice_id)
@@ -686,10 +635,6 @@ class Flow:
                 )
             case _SearchAnyway(search, genre):
                 return await self._find_on_soulseek(s, search, genre)
-            case _GenreChosen(top_genre, unclear, then):
-                if remember:
-                    s.learned_genres.remember(unclear.fits(top_genre))
-                return await self._with_genre(s, choice_id, unclear.settle(top_genre), then)
             case _ChooseEach(choice_ids):
                 return await self._choose_each(choice_id, choice_ids)
             case _SearchForOverride():
@@ -698,22 +643,6 @@ class Flow:
                 if s.store.flag(flag_id) is None:
                     return ChoiceExpired(choice_id)
                 return await self._queue(s, candidate, missing_flag_id=flag_id)
-
-    async def _with_genre(
-        self,
-        s: Services,
-        choice_id: str,
-        genre: Decided,
-        then: _Search | _FileStagedWithGenre,
-    ) -> ChooseOutcome:
-        match then:
-            case _Search():
-                return await self._unless_duplicate(s, then, GenreFit(genre))
-            case _FileStagedWithGenre(flag_id, release, track):
-                flag = s.store.flag(flag_id)
-                if flag is None or flag.staging_subfolder is None:
-                    return ChoiceExpired(choice_id)
-                return await self._file_resolved(s, flag, release, track, genre)
 
     async def _offer_override(
         self, s: Services, search: _SearchForOverride
@@ -797,7 +726,6 @@ class Flow:
             staging_subfolder=subfolder,
             enqueue_failures=batch.failures,
             queued_at=s.clock.now(),
-            top_genre=genre.decided.top_genre if genre else None,
             genres=genre.decided.genres if genre else (),
             track=track,
             missing_flag_id=missing_flag_id,
@@ -813,7 +741,7 @@ class Flow:
             s.store.clear_unavailables(release.release_group_id, track)
         if genre is None:
             return Queued(download)
-        return Queued(download, genre.suggested, await queued_under(s, release, genre))
+        return Queued(download, await queued_under(s, release, genre))
 
     def _staging_subfolder(self, s: Services, release: Release) -> str:
         base = _safe_folder_name(release.display_name)
@@ -1035,7 +963,6 @@ class Flow:
     async def _fallback_search(self, s: Services, d: Download, auto: bool) -> ItemResult:
         """A fresh search for `d`'s Release (the edition it was queued as), leaving out every
         uploader that failed for it. A shortlist keeps `d` awaiting its choice."""
-        assert d.top_genre is not None  # an override download gets no fallback
         tried = _Tried(
             excluded=(*d.excluded_uploaders, d.candidate.username)
             if d.candidate.username not in d.excluded_uploaders
@@ -1055,7 +982,7 @@ class Flow:
             tried=tried,
             allow_duplicate=d.allow_duplicate,
         )
-        genre = GenreFit(Decided(d.top_genre, d.genres, None))
+        genre = GenreFit(Decided(d.genres, None))
         result = await self._find_on_soulseek(s, search, genre)
         if isinstance(result, NeedsChoice):
             s.store.save_download(replace(d, awaiting_fallback=True))
@@ -1193,18 +1120,18 @@ class Flow:
             return report
 
     async def _file_unlocked(self, s: Services, d: Download, folder: Path) -> DownloadReport:
-        # Only a missing-release override download has no genre, and it is held, not filed.
-        assert d.top_genre is not None
         current = s.store.download(d.id)
         if current is not None and current.duplicate_of:  # held by an overlapping check
             return _duplicate_report(current, folder)
         if not d.allow_duplicate:
-            # The duplicate check again: the Release may have been filed since it was queued.
+            # The duplicate check again: the Release may have been filed or tagged since it was
+            # queued.
             try:
                 found = await in_library(s.library_index, d.release, track=d.track)
             except (ServiceUnavailable, AuthRejected) as e:
                 failed = FilingFailed(f"the Library index could not be checked for duplicates: {e}")
                 return self._filing_failed(s, d, folder, failed)
+            found += await in_ready(s.config.ready, d.release, track=d.track)
             same = tuple(x for x in found if x.kind == "same-release")
             if same:
                 return _hold_duplicate(s, d, folder, same)
@@ -1213,10 +1140,8 @@ class Flow:
                 ToFile(
                     release=d.release,
                     folder=folder,
-                    top_genre=d.top_genre,
                     genres=d.genres,
                     track=d.track,
-                    allow_duplicate=d.allow_duplicate,
                 )
             )
         except FilingFailed as e:
@@ -1230,18 +1155,9 @@ class Flow:
                 d,
                 folder,
                 "filing_failed",
-                detail=f"{e}. Not tried again: the undo left {stuck} in the Library; "
+                detail=f"{e}. Not tried again: the undo left {stuck} in the Ready folder; "
                 "remove them by hand, then re-request the Release",
             )
-        if isinstance(outcome, AlreadyFiled):
-            # beets.db already has the Release.
-            existing = tuple(
-                Duplicate(
-                    "same-release", d.release.artist, d.release.title, d.release.id, path=str(p)
-                )
-                for p in outcome.existing
-            )
-            return _hold_duplicate(s, d, folder, existing)
         # Its record is deleted once filed, or once held as a weak match: the Flag follows the
         # staged folder from then on, and the Download is reported once.
         s.store.delete_download(d.id)
@@ -1419,13 +1335,10 @@ class Flow:
                 releases if any(r.id == release.id for r in releases) else (release, *releases)
             )
             group = ReleaseGroup(release.release_group_id, release.title, release.artist, editions)
-            # The saved Top-level genre is reused; the tag's genres come from the source
-            # chain again.
-            decision = await decide_genre(s, release)
-            genre = Decided(target.top_genre, decision.genres, decision.source)
+            genre = await decide_genre(s, release)
             auto = s.config.auto_download
             search = _Search(group, release, target.track, auto, exact_edition=False)
-            return await self._unless_duplicate(s, search, GenreFit(genre))
+            return await self._unless_duplicate(s, search, genre)
         outcome = await self._retry_flag(s, target, mbid)
         if (still := s.store.flag(target.id)) is not None:
             s.store.save_flag(replace(still, last_tried=s.clock.now(), attempts=still.attempts + 1))
@@ -1444,9 +1357,7 @@ class Flow:
                         track = track_on(release, {track.recording_id}, track.title)
                 if release is None or flag.staging_subfolder is None:
                     return NotFoundItem(flag.subject, "this Flag has no staged Release to file")
-                if flag.top_genre is None:
-                    return await self._file_deciding_genre(s, flag, release, track)
-                genre = Decided(flag.top_genre, flag.genres, None)
+                genre = Decided(flag.genres, None)
                 return await self._file_staged(s, flag, release, track, genre)
             case "missing-release" if flag.staging_subfolder is not None:
                 # An override download is staged: import it once MusicBrainz has the Release,
@@ -1517,21 +1428,17 @@ class Flow:
 
     async def _file_deciding_genre(
         self, s: Services, flag: Flag, release: Release, track: Track | None
-    ) -> FiledItem | FilingFailedItem | Flagged | NeedsGenreChoice:
-        """Decide the genre of a staged folder filed with none (an override download), the
-        model's suggestion saved on its Flag taken under auto_download; an unclear fit asks
-        first."""
-        decision = await decide_genre(s, release, flag.genres)
-        genre = fit(decision, flag.top_genre if s.config.auto_download else None)
-        if isinstance(genre, Unclear):
-            return self._offer_genres(s, genre, _FileStagedWithGenre(flag.id, release, track))
+    ) -> FiledItem | FilingFailedItem | Flagged:
+        """Decide the specific genres of a staged folder filed with none (an override download)."""
+        genre = await decide_genre(s, release, flag.genres)
         return await self._file_resolved(s, flag, release, track, genre.decided)
 
     async def _file_resolved(
         self, s: Services, flag: Flag, release: Release, track: Track | None, genre: Decided
     ) -> FiledItem | FilingFailedItem | Flagged:
-        """File an override download's staged folder, its genre decided now that its Release
-        resolved: the thin-genre Flag is raised here, as when a Download is queued."""
+        """Tag an override download's staged folder into the Ready folder, its genres decided now
+        that its Release resolved: the thin-genre Flag is raised here, as when a Download is
+        queued."""
         thin = thin_genre(s, release, genre)
         if thin is not None:
             raise_thin_genre(s, release, thin)
@@ -1542,8 +1449,18 @@ class Flow:
     ) -> FiledItem | FilingFailedItem | Flagged:
         """Import a Flag's staged folder as `release`, under `genre`. Filing clears its
         blocking Flags; a weak match leaves (or turns it into) a weak-match Flag on the
-        folder, which keeps the genre."""
+        folder, which keeps the genres."""
         assert flag.staging_subfolder is not None
+        existing = [
+            d
+            for d in await in_ready(s.config.ready, release, track=track)
+            if d.kind == "same-release"
+        ]
+        if existing:
+            where = ", ".join(d.path or d.title for d in existing)
+            reason = f"{release.display_name} is already in the Ready folder, at {where}"
+            s.store.save_flag(replace(flag, reason=reason))
+            return Flagged(flag.subject, reason, ALREADY_FILED_HINT, flag.id, flag.kind)
         folder = s.config.staging / flag.staging_subfolder
         async with self._filing:
             try:
@@ -1551,7 +1468,6 @@ class Flow:
                     ToFile(
                         release=release,
                         folder=folder,
-                        top_genre=genre.top_genre,
                         genres=genre.genres,
                         track=track,
                     )
@@ -1564,7 +1480,7 @@ class Flow:
                     stuck = ", ".join(str(p) for p in e.leftovers)
                     return FilingFailedItem(
                         flag.subject,
-                        f"{e}. Not tried again: the undo left {stuck} in the Library; remove "
+                        f"{e}. Not tried again: the undo left {stuck} in the Ready folder; remove "
                         "them by hand, then re-request the Release",
                         e.leftovers,
                     )
@@ -1593,17 +1509,10 @@ class Flow:
                         release=release,
                         track=track,
                         request=None,
-                        top_genre=genre.top_genre,
                         genres=genre.genres,
                     )
                 )
                 return Flagged(flag.subject, outcome.reason, RETRY_HINT, weak.id, "weak-match")
-            case AlreadyFiled():
-                # A staged folder held under a Flag files only as a new Release: the Flag stays.
-                where = ", ".join(str(p) for p in outcome.existing)
-                reason = f"{release.display_name} is already in the Library, at {where}"
-                s.store.save_flag(replace(flag, reason=reason))
-                return Flagged(flag.subject, reason, ALREADY_FILED_HINT, flag.id, flag.kind)
 
 
 def _targets(
@@ -1631,7 +1540,6 @@ def _request_item(flag: Flag) -> RequestItem:
         release=terms.release,
         track=terms.track,
         query=terms.query,
-        genre=flag.top_genre,
         genres=flag.genres,
     )
 
@@ -1674,7 +1582,6 @@ def _hold_staged(
             release=d.release,
             track=d.track,
             staging_subfolder=d.staging_subfolder,
-            top_genre=d.top_genre,
             genres=d.genres,
         )
     )

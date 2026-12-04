@@ -25,7 +25,7 @@ from slskd_mcp.flow import (
     Services,
     UnavailableItem,
 )
-from slskd_mcp.state import LearnedGenres, Store
+from slskd_mcp.state import Store
 from tests.fakes.clock import FakeClock
 from tests.fakes.filer import FakeFiler
 from tests.fakes.slskd import FakeSlskd
@@ -101,7 +101,7 @@ async def request_asking(
     clock = FakeClock()
     downloads = tmp_path / "downloads"
     downloads.mkdir(parents=True)
-    filer = FakeFiler(tmp_path / "library")
+    filer = FakeFiler(tmp_path / "ready")
     # A browse lists no genres for these Releases, so the artist's are looked up; any clear
     # fit lets the request go on to Soulseek.
     server = RecordedMusicBrainz({"artist genres": ARTIST_GENRES, **answers})
@@ -110,7 +110,7 @@ async def request_asking(
         slskd=SlskdConfig(url="http://slskd", api_key="k"),
         opensubsonic=OpenSubsonicConfig(url="http://navidrome", user="u", password="p"),
         data_dir=str(tmp_path / "data"),
-        paths=PathsConfig(slskd_downloads=str(downloads), library=str(filer.library)),
+        paths=PathsConfig(slskd_downloads=str(downloads), ready=str(filer.ready)),
         download=DownloadConfig(),
     )
     services = Services(
@@ -120,7 +120,6 @@ async def request_asking(
         filer=filer,
         clock=clock,
         store=Store.open(config.state_db),
-        learned_genres=LearnedGenres.in_folder(config.data_folder),
         library_index=FakeSubsonic(),
     )
     [result] = await Flow(lambda: services).request([item])

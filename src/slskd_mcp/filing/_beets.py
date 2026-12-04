@@ -9,21 +9,21 @@ from __future__ import annotations
 
 import contextlib
 import os
+import tempfile
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import anyio.to_thread
 import beets
 import beets.metadata_plugins
 import beets.plugins
 from beets.autotag import AlbumInfo, Recommendation, TrackInfo
 from beets.autotag.match import AlbumMatch, TrackMatch
-from beets.dbcore.query import PathQuery
 from beets.importer import (
     Action,
-    DuplicateAction,
     ImportSession,
     ImportTask,
     SingletonImportTask,
@@ -39,16 +39,22 @@ from mediafile import (  # pyright: ignore[reportMissingTypeStubs]
     UnreadableFileError,
 )
 
-from slskd_mcp.domain import ArtistCredit, Layout, Release, TopLevelGenre, Track
+from slskd_mcp.domain import (
+    ArtistCredit,
+    IndexedRelease,
+    IndexedTrack,
+    IndexHits,
+    Release,
+    Track,
+)
 from slskd_mcp.errors import FilingFailed
 from slskd_mcp.filing._layout import (
     DISC_PREFIX_FIELD,
     LAYOUT_SETTINGS,
-    TOP_GENRE_FIELD,
+    READY_PATH_FORMAT,
     paths_config,
 )
 from slskd_mcp.filing._results import (
-    AlreadyFiled,
     Filed,
     FiledFile,
     PathCollision,
@@ -56,7 +62,6 @@ from slskd_mcp.filing._results import (
     WeakMatch,
 )
 
-BEETS_VERSION: str = beets.__version__
 PLUGINS = ("fetchart", "embedart")
 """All genre plugins (`lastgenre`, MusicBrainz `genres`) stay off: genres come from us."""
 DATA_SOURCE = "MusicBrainz"
@@ -66,17 +71,12 @@ _lock = threading.Lock()
 
 def generated_config(
     *,
-    data_dir: Path,
-    library: Path,
-    paths: Mapping[str, str],
+    ready: Path,
     passthrough: Mapping[str, Any],
 ) -> dict[str, Any]:
     """The private beets config: ours first, then the `[beets]` passthrough merged over it."""
     ours: dict[str, Any] = {
-        "library": str(data_dir / "beets.db"),
-        "directory": str(library),
-        "statefile": str(data_dir / "beets-state.pickle"),
-        # Backups on a beets upgrade are ours: see the version marker.
+        "directory": str(ready),
         "create_backup_before_migrations": False,
         "threaded": False,
         **LAYOUT_SETTINGS,
@@ -91,12 +91,6 @@ def generated_config(
             "quiet_fallback": "skip",
             "resume": False,
             "incremental": False,
-            # beets' own duplicate detection, keyed on the Release ID: the same Release (or
-            # the same Track of it) already in beets.db is skipped and reported, unless
-            # `allow_duplicate`; then `%aunique{}` keeps the copies apart. Another edition is
-            # another Release ID, so it is never a duplicate here.
-            "duplicate_action": "skip",
-            "duplicate_keys": {"album": ["mb_albumid"], "item": ["mb_albumid", "mb_trackid"]},
             "log": None,
         },
         "fetchart": {
@@ -105,7 +99,7 @@ def generated_config(
         # The import is pinned to the Release by MBID, so the edition is already chosen: a rip
         # tagged with another edition's label, catalogue number or media is no weaker a match.
         "match": {"distance_weights": {"label": 0.0, "catalognum": 0.0, "media": 0.0}},
-        "paths": dict(paths),
+        "paths": paths_config(),
     }
     return _merged(ours, passthrough)
 
@@ -120,17 +114,24 @@ def _merged(base: Mapping[str, Any], over: Mapping[str, Any]) -> dict[str, Any]:
     return merged
 
 
-def file_release(config: Mapping[str, Any], to_file: ToFile) -> Filed | WeakMatch | AlreadyFiled:
-    """Import the staged folder pinned to its Release. Blocking: run it in a worker thread.
+def file_release(config: Mapping[str, Any], to_file: ToFile) -> Filed | WeakMatch:
+    """Import the staged folder pinned to its Release into the Ready folder, using a fresh
+    ephemeral beets DB for this run. Blocking: run it in a worker thread.
 
-    Any failure undoes the import (copied files and beets.db rows) before `FilingFailed`. Once
-    the whole Release is in, the imported files leave Staging, and the folder too if emptied.
+    Any failure undoes the copied files before `FilingFailed`. Once the whole Release is in,
+    the imported files leave Staging, and the folder too if emptied.
     """
-    with _lock:
+    with _lock, tempfile.TemporaryDirectory(prefix="slskd-mcp-beets-") as tmp:
+        ephemeral = Path(tmp)
+        run_config = {
+            **config,
+            "library": str(ephemeral / "beets.db"),
+            "statefile": str(ephemeral / "beets-state.pickle"),
+        }
         folder = to_file.folder
         run = _Run(to_file)
-        _reset_beets(config, run)
-        lib = _Library(str(config["library"]), str(config["directory"]))
+        _reset_beets(run_config, run)
+        lib = _Library(str(run_config["library"]), str(run_config["directory"]))
         try:
             session = _Session(lib, run, [str(folder).encode()])
             session.run()
@@ -146,30 +147,79 @@ def file_release(config: Mapping[str, Any], to_file: ToFile) -> Filed | WeakMatc
     return run.outcome(folder, left)
 
 
-def retag_genre(config: Mapping[str, Any], paths: Sequence[Path], genres: Sequence[str]) -> None:
-    """Rewrite only the `genre` tag of filed files, and their rows in beets.db. Nothing else
-    is written and nothing moves. Blocking: run it in a worker thread.
+def retag_genre(paths: Sequence[Path], genres: Sequence[str]) -> None:
+    """Rewrite only the `genre` tag of files in place. Nothing else is written and nothing
+    moves. Blocking: run it in a worker thread.
 
     Raises FilingFailed naming the first file that couldn't be rewritten; those before it
     keep their new genres."""
-    with _lock:
-        beets.config.clear()
-        beets.config.read(user=False, defaults=True)
-        beets.config.set(dict(config))
-        lib = Library(str(config["library"]), str(config["directory"]))
+    for path in paths:
         try:
-            for path in paths:
-                try:
-                    tags = MediaFile(os.fsencode(path))
-                    tags.genres = list(genres)
-                    tags.save()  # pyright: ignore[reportUnknownMemberType]
-                except (OSError, UnreadableFileError) as e:
-                    raise FilingFailed(f"could not rewrite the genre tag of {path}: {e}") from e
-                for item in lib.items(PathQuery("path", os.fsencode(path))):
-                    item.genres = list(genres)
-                    item.store()
-        finally:
-            lib._close()  # pyright: ignore[reportPrivateUsage]
+            tags = MediaFile(os.fsencode(path))
+            tags.genres = list(genres)
+            tags.save()  # pyright: ignore[reportUnknownMemberType]
+        except (OSError, UnreadableFileError) as e:
+            raise FilingFailed(f"could not rewrite the genre tag of {path}: {e}") from e
+
+
+async def scan_ready(ready: Path) -> IndexHits:
+    """Read audio tags of Releases currently sitting in the Ready folder, for duplicate
+    detection. Unreadable or non-audio files are skipped."""
+    return await anyio.to_thread.run_sync(_scan_ready_sync, ready)
+
+
+def _scan_ready_sync(ready: Path) -> IndexHits:
+    if not ready.is_dir():
+        return IndexHits()
+    releases: dict[str, IndexedRelease] = {}
+    tracks: list[IndexedTrack] = []
+    for root, _, filenames in os.walk(ready):
+        folder = Path(root)
+        folder_key = str(folder)
+        for name in sorted(filenames):
+            path = folder / name
+            try:
+                tags: Any = MediaFile(os.fsencode(path))
+            except (OSError, UnreadableFileError):
+                continue
+            album = str(tags.album or "")
+            albumartist = str(tags.albumartist or tags.artist or "")
+            artist = str(tags.artist or albumartist)
+            title = str(tags.title or path.stem)
+            release_id = str(tags.mb_albumid) if tags.mb_albumid else None
+            recording_id = str(tags.mb_trackid) if tags.mb_trackid else None
+            year = int(tags.year) if tags.year else None
+            if folder_key not in releases:
+                releases[folder_key] = IndexedRelease(
+                    id=folder_key,
+                    title=album or folder.name,
+                    artist=albumartist,
+                    release_id=release_id,
+                    year=year,
+                    path=folder_key,
+                )
+            elif releases[folder_key].release_id is None and release_id is not None:
+                prev = releases[folder_key]
+                releases[folder_key] = IndexedRelease(
+                    id=prev.id,
+                    title=prev.title,
+                    artist=prev.artist,
+                    release_id=release_id,
+                    year=prev.year,
+                    path=prev.path,
+                )
+            tracks.append(
+                IndexedTrack(
+                    id=str(path),
+                    title=title,
+                    artist=artist,
+                    album_id=folder_key,
+                    album=album or folder.name,
+                    recording_id=recording_id,
+                    path=str(path),
+                )
+            )
+    return IndexHits(releases=tuple(releases.values()), tracks=tuple(tracks))
 
 
 # --- One import ------------------------------------------------------------------------
@@ -183,22 +233,16 @@ class _Run:
     files: list[FiledFile] = field(default_factory=lambda: list[FiledFile]())
     collisions: list[PathCollision] = field(default_factory=lambda: list[PathCollision]())
     weak_reason: str | None = None
-    already_filed: tuple[Path, ...] | None = None
-    """The folders of the copies beets.db already has, when it found the Release there."""
     copied: list[tuple[Path, Path]] = field(default_factory=lambda: list[tuple[Path, Path]]())
-    """(Staging source, Library destination) of every file copied so far."""
+    """(Staging source, Ready destination) of every file copied so far."""
     written: set[Path] = field(default_factory=lambda: set[Path]())
-    """Library files whose tags beets wrote."""
+    """Ready files whose tags beets wrote."""
     art: Path | None = None
-    """The cover art this import wrote into the Library."""
+    """The cover art this import wrote into the Ready folder."""
     task: ImportTask | None = None
     source: _ReleaseSource | None = None
 
-    def outcome(
-        self, folder: Path, left_in_staging: tuple[Path, ...]
-    ) -> Filed | WeakMatch | AlreadyFiled:
-        if self.already_filed is not None:
-            return AlreadyFiled(folder, self.already_filed)
+    def outcome(self, folder: Path, left_in_staging: tuple[Path, ...]) -> Filed | WeakMatch:
         if self.weak_reason is not None or not self.files:
             return WeakMatch(folder, self.weak_reason or "beets imported nothing from the folder")
         return Filed(tuple(self.files), tuple(self.collisions), left_in_staging)
@@ -250,7 +294,6 @@ class _Run:
             task.item.update(self.source.single_track_fields(task.match.info))
         for item in task.items:
             item.genres = list(self.to_file.genres)
-            item[TOP_GENRE_FIELD] = self.to_file.top_genre
 
     def on_copied(self, item: Item, source: bytes, destination: bytes) -> None:
         self.copied.append((_path(source), _path(destination)))
@@ -333,18 +376,6 @@ class _Session(ImportSession):
             return candidates[0]
         self._run.weak_reason = _weak_reason(candidates)
         return Action.SKIP
-
-    def get_duplicate_action(
-        self, task: ImportTask, found_duplicates: list[Album | Item]
-    ) -> DuplicateAction:
-        if self._run.to_file.allow_duplicate:
-            return DuplicateAction.KEEP
-        folders = [
-            _path(d.item_dir() if isinstance(d, Album) else os.path.dirname(d.path))
-            for d in found_duplicates
-        ]
-        self._run.already_filed = tuple(dict.fromkeys(folders))
-        return DuplicateAction.SKIP
 
     def choose_item(self, task: SingletonImportTask) -> TrackMatch | Action:
         candidates: Sequence[TrackMatch] = task.candidates  # type: ignore[assignment]
@@ -442,48 +473,13 @@ class _ReleaseSource(MetadataSourcePlugin):
 _DATE_FIELDS = ("year", "month", "day", "original_year", "original_month", "original_day")
 
 
-def target_folder(
-    layout: Layout, release: Release, top_genre: TopLevelGenre, custom_format: str | None = None
-) -> str:
-    """The Library folder, relative to the Library, the Layout puts `release` in: what the
-    Candidate choice shows before anything is downloaded.
-
-    Rendered from the Release alone, so `%aunique{}` adds nothing, and a field only files
-    carry (such as `$format`) shows as written."""
-    path_format = paths_config(layout, custom_format)["default"]
-    return _render(path_format.rpartition("/")[0], release, top_genre, None)
+def target_folder(release: Release) -> str:
+    """The Ready-folder subfolder `release` lands in: what the Candidate choice shows before
+    anything is downloaded."""
+    return _render(READY_PATH_FORMAT.rpartition("/")[0], release)
 
 
-def example_paths(
-    layout: Layout,
-    release: Release,
-    top_genre: TopLevelGenre,
-    custom_format: str | None = None,
-    extension: str = "flac",
-) -> tuple[str, ...]:
-    """Where the Layout files the first Track of each disc of `release`, relative to the
-    Library: what `preview_layout` shows. Rendered as `target_folder` is.
-
-    Raises ValueError when a `custom` format is blank or a template function in it fails
-    (wrong arguments), where beets would write the error into the path instead."""
-    path_format = paths_config(layout, custom_format)["default"]
-    firsts: dict[int, Track] = {}
-    for t in release.tracks:
-        firsts.setdefault(t.medium, t)
-    return tuple(
-        f"{_render(path_format, release, top_genre, t, strict=True)}.{extension}"
-        for t in firsts.values()
-    )
-
-
-def _render(
-    path_format: str,
-    release: Release,
-    top_genre: TopLevelGenre,
-    track: Track | None,
-    *,
-    strict: bool = False,
-) -> str:
+def _render(path_format: str, release: Release) -> str:
     info = _album_info(release)
     values: dict[str, str] = {"albumartist": info.artist or ""}
     # beets renders an unknown year (or month, day) as 0, which `%if` reads as false.
@@ -491,45 +487,11 @@ def _render(
     for key, value in info.items():
         if value is not None and not isinstance(value, list):
             values[key] = str(value)  # pyright: ignore[reportUnknownArgumentType]
-    values[TOP_GENRE_FIELD] = top_genre
-    if track is not None:
-        # beets pads the track and disc numbers to two digits; the disc prefix is unpadded.
-        discs = release.medium_count or len({t.medium for t in release.tracks})
-        credit = track.credit or release.credit
-        values.update(
-            title=track.title,
-            artist=credit.name if credit else release.artist,
-            track=f"{track.position:02d}",
-            disc=f"{track.medium:02d}",
-            disctotal=f"{discs:02d}",
-        )
-        values[DISC_PREFIX_FIELD] = f"{track.medium}-" if discs > 1 else ""
     # Values never add folder levels: as beets does, a separator inside one is replaced.
     values = {k: v.replace("/", "_").replace(os.sep, "_") for k, v in values.items()}
     functions = DefaultTemplateFunctions(Album(), None).functions()
-    functions["aunique"] = lambda *_: ""
-    failures: list[str] = []
-    if strict:
-        functions = {name: _noting(name, f, failures) for name, f in functions.items()}
     rendered = Template(path_format).substitute(values, functions)
-    if failures:
-        raise ValueError(f"the format doesn't render: {failures[0]}")
     return sanitize_path(rendered)
-
-
-def _noting(
-    name: str, function: Callable[..., object], failures: list[str]
-) -> Callable[..., object]:
-    """`function`, noting in `failures` an error that beets would render into the path."""
-
-    def call(*args: str) -> object:
-        try:
-            return function(*args)
-        except Exception as e:
-            failures.append(f"%{name}{{}}: {e}")
-            raise
-
-    return call
 
 
 def _album_info(release: Release) -> AlbumInfo:

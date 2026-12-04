@@ -13,7 +13,7 @@ from slskd_mcp.domain import DiscogsHit, Genre, IndexedRelease, TransferPhase
 from slskd_mcp.errors import ConfigError, ServiceUnavailable
 from slskd_mcp.flow import Services
 from slskd_mcp.server import App, build_server, create_app
-from slskd_mcp.state import LearnedGenres, Store
+from slskd_mcp.state import Store
 from tests.fakes.clock import FakeClock
 from tests.fakes.config import save_config
 from tests.fakes.discogs import FakeDiscogs
@@ -44,7 +44,7 @@ class Fakes:
         self.subsonic.add(KID_A_IN_LIBRARY)
         self.mb = FakeMusicBrainz()
         self.mb.add(ok_computer())
-        self.filer = FakeFiler(tmp_path / "library")
+        self.filer = FakeFiler(tmp_path / "ready")
         self.discogs = FakeDiscogs()
         self.config: Config | ConfigError = Config(
             data_dir=str(tmp_path / "data"),
@@ -52,7 +52,7 @@ class Fakes:
             opensubsonic=OpenSubsonicConfig(
                 url="http://navidrome", user="u", password="sekrit-pass"
             ),
-            paths=PathsConfig(slskd_downloads=str(self.downloads), library=str(self.filer.library)),
+            paths=PathsConfig(slskd_downloads=str(self.downloads), ready=str(self.filer.ready)),
         )
 
     def app(self) -> App:
@@ -65,7 +65,6 @@ class Fakes:
                 self.filer,
                 self.clock,
                 Store.open(c.state_db),
-                LearnedGenres.in_folder(c.data_folder),
                 self.subsonic,
                 self.discogs,
             ),
@@ -99,12 +98,10 @@ async def test_request_choose_and_watch_a_download_get_filed(tmp_path: Path):
         assert choice["uploader"]["username"] == "flacfan"
         assert choice["quality"] == "FLAC 16-bit / 44.1 kHz"
         assert choice["completeness"]["tracks"] == "3/3"
-        assert item["top_genre"] == "Rock"
-        assert item["target"] == "Rock/Radiohead/OK Computer"
+        assert item["target"] == "Radiohead - OK Computer"
 
         chosen = await call(client, "choose", {"choice_id": choice["choice_id"]})
         assert chosen["result"]["status"] == "queued"
-        assert chosen["result"]["download"]["top_genre"] == "Rock"
         assert chosen["result"]["download"]["genres"] == [
             "alternative rock",
             "art rock",
@@ -126,7 +123,7 @@ async def test_request_choose_and_watch_a_download_get_filed(tmp_path: Path):
         assert report["staging_folder"] == str(
             fakes.downloads / "slskd-mcp" / "Radiohead - OK Computer (1997)"
         )
-        album = fakes.filer.library / "Rock" / "Radiohead" / "OK Computer"
+        album = fakes.filer.ready / "Radiohead - OK Computer"
         assert report["library_paths"][0] == str(album / "01 Airbag.flac")
         assert report["notes"] == []
         assert report["flag"] is None
@@ -561,7 +558,6 @@ async def test_a_data_folder_that_cannot_be_written_is_the_shared_error_shape(tm
         "[slskd]\nurl = 'http://slskd'\napi_key = 'k'\n"
         "[opensubsonic]\nurl = 'http://navidrome'\nuser = 'u'\npassword = 'p'\n"
         f"[paths]\nslskd_downloads = '{tmp_path / 'downloads'}'\n"
-        f"library = '{tmp_path / 'library'}'\n"
     )
 
     async with Client(build_server(create_app(config))) as client:
@@ -662,7 +658,6 @@ async def test_tools_publish_output_schemas_and_annotations(tmp_path: Path):
         "list_pending",
         "manage_pending",
         "manage_download",
-        "preview_layout",
     }
     assert all(t.output_schema for t in tools.values())
     assert all(t.annotations is not None for t in tools.values())
@@ -671,8 +666,6 @@ async def test_tools_publish_output_schemas_and_annotations(tmp_path: Path):
     assert tools["list_pending"].annotations.read_only_hint is True  # type: ignore[union-attr]
     assert tools["manage_pending"].annotations.destructive_hint is True  # type: ignore[union-attr]
     assert tools["manage_download"].annotations.destructive_hint is True  # type: ignore[union-attr]
-    assert tools["preview_layout"].annotations.read_only_hint is False  # type: ignore[union-attr]
-    assert tools["preview_layout"].annotations.destructive_hint is False  # type: ignore[union-attr]
 
 
 async def test_a_per_item_error_never_echoes_the_secret(tmp_path: Path):
@@ -719,7 +712,6 @@ def write_config(tmp_path: Path) -> Path:
         "[slskd]\nurl = 'http://slskd'\napi_key = 'k'\n"
         "[opensubsonic]\nurl = 'http://navidrome'\nuser = 'u'\npassword = 'p'\n"
         f"[paths]\nslskd_downloads = '{tmp_path / 'downloads'}'\n"
-        f"library = '{tmp_path / 'library'}'\n"
     )
     return config
 
@@ -764,53 +756,6 @@ async def test_check_setup_fails_a_state_db_from_a_newer_build(tmp_path: Path):
     [state] = [c for c in setup["checks"] if c["name"] == "data.state_db"]
     assert state["status"] == "fail"
     assert "newer slskd-mcp" in state["reason"]
-
-
-async def test_an_unclear_genre_is_asked_and_the_choice_is_remembered(tmp_path: Path):
-    fakes = Fakes(tmp_path)
-    fakes.mb.add(replace(ok_computer(), release_group_genres=(Genre("hyperpop", 7),)))
-    fakes.slskd.share(
-        "flacfan", folder_of(*TRACKS, folder="@@flacfan\\Radiohead\\OK Computer (1997)")
-    )
-
-    async with Client(build_server(fakes.app())) as client:
-        requested = await call(client, "request_release", {"items": [{"mbid": US}]})
-        [item] = requested["results"]
-        assert item["status"] == "needs_choice"
-        assert item["kind"] == "genre"
-        assert item["genres"] == ["hyperpop"]
-        assert item["release"]["title"] == "OK Computer"
-        electronic = next(c for c in item["choices"] if c["top_genre"] == "Electronic")
-
-        chosen = await call(
-            client, "choose", {"choice_id": electronic["choice_id"], "remember": True}
-        )
-        assert chosen["result"]["kind"] == "candidate"
-        assert chosen["result"]["target"] == "Electronic/Radiohead/OK Computer"
-
-        again = await call(client, "request_release", {"items": [{"mbid": US}]})
-        assert again["results"][0]["top_genre"] == "Electronic"
-
-
-async def test_auto_download_says_when_it_took_the_suggested_genre(tmp_path: Path):
-    fakes = Fakes(tmp_path)
-    fakes.mb.add(replace(ok_computer(), release_group_genres=(Genre("hyperpop", 7),)))
-    fakes.slskd.share(
-        "flacfan", folder_of(*TRACKS, folder="@@flacfan\\Radiohead\\OK Computer (1997)")
-    )
-
-    async with Client(build_server(fakes.app())) as client:
-        result = await client.call_tool(
-            "request_release",
-            {"items": [{"mbid": US, "genre": "Electronic"}], "auto_download": True},
-        )
-
-    assert isinstance(result.structured_content, dict)
-    [item] = result.structured_content["results"]
-    assert item["status"] == "queued"
-    assert item["genre_suggested"] is True
-    assert item["download"]["top_genre"] == "Electronic"
-    assert "suggested" in str(result.content)
 
 
 async def test_a_thin_genre_is_shown_listed_overridden_and_the_override_removed(tmp_path: Path):
@@ -1062,125 +1007,12 @@ async def test_a_duplicate_download_can_be_filed_anyway(tmp_path: Path):
     assert filed["result"]["library_paths"]
 
 
-def layout_config(tmp_path: Path, layout: str = "artist-album") -> Path:
-    """A real config file, for the one tool that writes it."""
-    (tmp_path / "library").mkdir(exist_ok=True)
-    config = tmp_path / "config.toml"
-    config.write_text(
-        "# hand-written; keep this comment\n"
-        f"data_dir = '{tmp_path / 'data'}'\n"
-        f"layout = '{layout}'  # the Library's shape\n"
-        "[slskd]\nurl = 'http://127.0.0.1:9'\napi_key = 'sekrit-key'\n"
-        "[opensubsonic]\nurl = 'http://127.0.0.1:9'\nuser = 'u'\npassword = 'sekrit-pass'\n"
-        f"[paths]\nslskd_downloads = '{tmp_path / 'downloads'}'\n"
-        f"library = '{tmp_path / 'library'}'\n"
-    )
-    return config
-
-
-async def test_preview_layout_renders_each_preset_and_suggests_one_from_the_library(
-    tmp_path: Path,
-):
-    config = layout_config(tmp_path)
-    for folder in ("Rock/Radiohead/OK Computer (1997)", "Electronic/Aphex Twin/Drukqs (2001)"):
-        (tmp_path / "library" / folder).mkdir(parents=True)
-
-    async with Client(build_server(create_app(config))) as client:
-        preview = await call(client, "preview_layout")
-
-    assert {p["layout"]: p["example_paths"] for p in preview["presets"]} == {
-        "genre-artist-album-year": ["Rock/Radiohead/OK Computer (1997)/01 Airbag.flac"],
-        "genre-artist-album": ["Rock/Radiohead/OK Computer/01 Airbag.flac"],
-        "artist-album-year": ["Radiohead/OK Computer (1997)/01 Airbag.flac"],
-        "artist-album": ["Radiohead/OK Computer/01 Airbag.flac"],
-    }
-    assert preview["current"]["layout"] == "artist-album"
-    assert preview["suggestion"]["layout"] == "genre-artist-album-year"
-    assert preview["suggestion"]["example_paths"] == [
-        "Rock/Radiohead/OK Computer (1997)/01 Airbag.flac"
-    ]
-    assert preview["beets_config"]["paths"]["default"] == (
-        "$albumartist/$album%aunique{}/$disc_prefix$track $title"
-    ), "the current Layout's, when nothing is chosen"
-    assert preview["applied"] is False
-
-
-async def test_preview_layout_renders_a_custom_format_without_writing_it(tmp_path: Path):
-    config = layout_config(tmp_path)
-    before = config.read_text()
-
-    async with Client(build_server(create_app(config))) as client:
-        preview = await call(client, "preview_layout", {"custom": "$albumartist - $album/$title"})
-
-    assert preview["custom"]["example_paths"] == ["Radiohead - OK Computer/Airbag.flac"]
-    assert preview["beets_config"]["paths"]["default"] == "$albumartist - $album/$title"
-    assert preview["suggestion"] is None, "the Library is empty"
-    assert config.read_text() == before
-
-
-async def test_preview_layout_apply_writes_the_layout_and_keeps_the_comments(tmp_path: Path):
-    config = layout_config(tmp_path)
-
-    async with Client(build_server(create_app(config))) as client:
-        applied = await call(
-            client, "preview_layout", {"preset": "genre-artist-album-year", "apply": True}
-        )
-        after = await call(client, "preview_layout")
-
-    assert applied["applied"] is True
-    assert applied["current"]["layout"] == "genre-artist-album-year"
-    assert after["current"]["layout"] == "genre-artist-album-year", "the config reloads"
-    written = config.read_text()
-    assert "# hand-written; keep this comment" in written
-    assert "layout = 'genre-artist-album-year'  # the Library's shape" in written
-    assert "sekrit" not in str(applied)
-
-
-async def test_preview_layout_apply_needs_a_choice_and_refuses_an_empty_custom_format(
-    tmp_path: Path,
-):
-    config = layout_config(tmp_path)
-    before = config.read_text()
-
-    async with Client(build_server(create_app(config))) as client:
-        nothing = await client.call_tool("preview_layout", {"apply": True})
-        empty = await client.call_tool("preview_layout", {"custom": " ", "apply": True})
-        both = await client.call_tool(
-            "preview_layout", {"preset": "artist-album", "custom": "$album/$title"}
-        )
-
-    assert nothing.is_error
-    assert empty.is_error
-    assert isinstance(empty.structured_content, dict)
-    assert empty.structured_content["error"]["kind"] == "error", "a bad argument, not the config"
-    assert both.is_error
-    assert config.read_text() == before
-
-
-async def test_preview_layout_apply_refuses_a_custom_format_that_does_not_render(
-    tmp_path: Path,
-):
-    config = layout_config(tmp_path)
-    before = config.read_text()
-
-    async with Client(build_server(create_app(config))) as client:
-        refused = await client.call_tool(
-            "preview_layout", {"custom": "$albumartist/%left{$album}/$title", "apply": True}
-        )
-
-    assert refused.is_error
-    assert isinstance(refused.structured_content, dict)
-    assert "%left" in refused.structured_content["error"]["message"]
-    assert config.read_text() == before
-
-
 def config_file(tmp_path: Path, extra: str = "") -> str:
     return (
         extra + f"data_dir = '{tmp_path / 'data'}'\n"
         "[slskd]\nurl = 'http://slskd'\napi_key = 'sekrit-key'\n"
         "[opensubsonic]\nurl = 'http://navidrome'\nuser = 'u'\npassword = 'sekrit-pass'\n"
         f"[paths]\nslskd_downloads = '{tmp_path / 'downloads'}'\n"
-        f"library = '{tmp_path / 'library'}'\n"
     )
 
 
@@ -1229,7 +1061,6 @@ EVERY_TOOL: dict[str, dict[str, Any]] = {
     "check_setup": {},
     "list_pending": {},
     "manage_pending": {"action": "retry", "kind": "unavailable"},
-    "preview_layout": {"preset": "artist-album", "apply": True},
 }
 
 

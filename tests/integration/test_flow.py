@@ -27,7 +27,7 @@ from slskd_mcp.flow import (
     Services,
     UnavailableItem,
 )
-from slskd_mcp.state import LearnedGenres, Store
+from slskd_mcp.state import Store
 from tests.fakes.clock import FakeClock
 from tests.fakes.discogs import FakeDiscogs
 from tests.fakes.filer import FakeFiler
@@ -71,7 +71,6 @@ def world(
     retry_failed_files: int = 1,
     max_fallbacks: int = 3,
     quality: tuple[QualityTier, ...] = (QualityTier.FLAC, QualityTier.MP3_320),
-    genres: dict[str, list[str]] | None = None,
     discogs_token: str = "",
 ) -> World:
     clock = FakeClock()
@@ -80,20 +79,19 @@ def world(
     slskd = FakeSlskd(downloads, clock)
     mb = FakeMusicBrainz()
     mb.add(ok_computer())
-    filer = FakeFiler(tmp_path / "library")
+    filer = FakeFiler(downloads / "ready")
     config = Config(
         auto_download=auto_download,
         slskd=SlskdConfig(url="http://slskd", api_key="k"),
         opensubsonic=OpenSubsonicConfig(url="http://navidrome", user="u", password="p"),
         data_dir=str(tmp_path / "data"),
-        paths=PathsConfig(slskd_downloads=str(downloads), library=str(filer.library)),
+        paths=PathsConfig(slskd_downloads=str(downloads), ready=str(filer.ready)),
         download=DownloadConfig(
             quality=quality,
             shortlist_size=shortlist_size,
             retry_failed_files=retry_failed_files,
             max_fallbacks=max_fallbacks,
         ),
-        genres=genres,
         discogs=DiscogsConfig(token=discogs_token),
     )
     discogs = FakeDiscogs()
@@ -105,7 +103,6 @@ def world(
         filer=filer,
         clock=clock,
         store=Store.open(config.state_db),
-        learned_genres=LearnedGenres.in_folder(config.data_folder),
         library_index=library,
         discogs=discogs,
     )
@@ -375,9 +372,8 @@ async def test_a_succeeded_download_is_filed_in_the_same_call(tmp_path: Path):
     [call] = w.filer.calls
     assert call.folder == w.staging / "Radiohead - OK Computer (1997)"
     assert call.release.id == US
-    assert call.top_genre == "Rock"
     assert report.library_paths == tuple(
-        w.filer.library / call.top_genre / "Radiohead" / "OK Computer" / name
+        w.filer.ready / "Radiohead - OK Computer" / name
         for name in (
             "01 Airbag.flac",
             "02 Paranoid Android.flac",
@@ -558,7 +554,7 @@ async def test_a_filing_failure_keeps_the_download_to_try_again(tmp_path: Path):
 async def test_a_filing_failure_that_left_files_in_the_library_is_not_retried(tmp_path: Path):
     w = world(tmp_path)
     dl = await settled(w)
-    leftover = w.filer.library / "Rock/Radiohead/OK Computer/01 Airbag.flac"
+    leftover = w.filer.ready / "Radiohead/OK Computer/01 Airbag.flac"
     w.filer.fail("beets could not file the Release: disk full", leftovers=(leftover,))
 
     [report] = await w.flow.check_downloads()

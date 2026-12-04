@@ -7,7 +7,7 @@ import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Literal, NewType, Protocol
+from typing import Literal, Protocol
 
 # --- MusicBrainz ---------------------------------------------------------------
 
@@ -56,11 +56,6 @@ class Track:
     """The format of the Track's medium: `CD`, `12" Vinyl`, `Digital Media`…"""
 
 
-TopLevelGenre = NewType("TopLevelGenre", str)
-"""One of the configured Top-level genres (e.g. "Rock"): the folder level in a genre Layout.
-Only the genre mapping makes one, so a value of this type is always a configured name."""
-
-
 @dataclass(frozen=True)
 class Genre:
     """A specific genre (e.g. "art rock") with the votes it has; a source without votes gives
@@ -86,7 +81,7 @@ class Release:
     medium_count: int
     tracks: tuple[Track, ...]
     original_date: str | None = None
-    """The Release group's first release date: what a Layout's year shows."""
+    """The Release group's first release date: what the Ready folder's year shows."""
     credit: ArtistCredit | None = None
     label: str | None = None
     catalog_number: str | None = None
@@ -472,9 +467,6 @@ class Download:
     """Relative to the Staging root."""
     enqueue_failures: tuple[EnqueueFailure, ...]
     queued_at: datetime
-    top_genre: TopLevelGenre | None
-    """The Top-level genre: the first folder level when the Layout includes genre. None for a
-    missing-release override download, whose genre is decided once its Release resolves."""
     genres: tuple[str, ...] = ()
     """Up to three specific genres, written to the files' genre tag."""
     retries: int = 0
@@ -544,7 +536,6 @@ class Flag:
     """Set when files are held in Staging for this Flag."""
     request: SearchTerms | None = None
     """For a missing Release: the original request, so a retry can resolve it again."""
-    top_genre: TopLevelGenre | None = None
     genres: tuple[str, ...] = ()
     """The genres it is filed with; for `thin-genre`, the suggested genres to vote for; for
     `missing-release`, the model's suggestion, used once the Release resolves."""
@@ -585,8 +576,6 @@ class Unavailable:
 
     id: str
     release: Release
-    top_genre: TopLevelGenre
-    """The Top-level genre decided at resolve time, reused on retry."""
     near_miss: NearMiss | None
     first_seen: datetime
     last_tried: datetime
@@ -617,24 +606,6 @@ class GenreOverride:
     name: str
     """The Release group as the user knows it: `Artist - Title`."""
     saved_at: datetime
-
-
-# --- Library -------------------------------------------------------------------
-
-
-class Layout(StrEnum):
-    """How the Library's folders and filenames are arranged."""
-
-    GENRE_ARTIST_ALBUM_YEAR = "genre-artist-album-year"
-    GENRE_ARTIST_ALBUM = "genre-artist-album"
-    ARTIST_ALBUM_YEAR = "artist-album-year"
-    ARTIST_ALBUM = "artist-album"
-    CUSTOM = "custom"
-
-    @classmethod
-    def presets(cls) -> tuple[Layout, ...]:
-        """The named Layouts: every one but `custom`, the user's own beets format."""
-        return tuple(layout for layout in cls if layout is not cls.CUSTOM)
 
 
 # --- Library index (the OpenSubsonic server) ------------------------------------

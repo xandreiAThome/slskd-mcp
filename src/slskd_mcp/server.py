@@ -11,7 +11,7 @@ import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated, Any, Literal, Protocol, get_args
+from typing import Annotated, Literal, Protocol
 
 import anyio
 from mcp.server.mcpserver import MCPServer
@@ -37,7 +37,6 @@ from slskd_mcp.domain import (
     GenreOverride,
     IndexCapabilities,
     IndexMode,
-    Layout,
     NearMiss,
     Release,
     ReleaseGroupSummary,
@@ -77,7 +76,6 @@ from slskd_mcp.flow import (
     ManageDownloadOutcome,
     NeedsChoice,
     NeedsDuplicateChoice,
-    NeedsGenreChoice,
     NeedsOverrideChoice,
     NeedsReleaseGroupChoice,
     NoteKind,
@@ -89,7 +87,6 @@ from slskd_mcp.flow import (
     PendingOutcome,
     Queued,
     QueueFailed,
-    RenderedLayout,
     RequestItem,
     Retagged,
     Services,
@@ -97,12 +94,12 @@ from slskd_mcp.flow import (
     ThinGenre,
     UnavailableItem,
 )
-from slskd_mcp.flow import preview_layout as flow_preview_layout
-from slskd_mcp.state import LearnedGenres, Store
+from slskd_mcp.state import Store
 
 INSTRUCTIONS = """\
 slskd-mcp finds Releases on Soulseek (through slskd), downloads them into a Staging folder, then \
-tags and files them into the Library.
+tags and normalizes filenames into a Ready folder (`Artist - Album (Year)/01 Title.ext`). Moving \
+tagged Releases from the Ready folder into the Library is the user's responsibility.
 
 Flow:
 1. request_release with up to 20 items. Clean the user's words into fields first: `artist` and \
@@ -112,9 +109,7 @@ URL. Use `query` only for text you can't split. The server resolves each item in
 searches Soulseek and ranks the folders it finds.
 2. A `needs_choice` result asks something. kind `release_group`: more than one Release group \
 fits, or MusicBrainz has only close matches; ask which one and pass its `choice_id` to \
-choose, which continues the request. kind `genre`: the Release's Top-level genre (its folder \
-in the Library) is unclear; suggest the best fit from its specific genres, ask, and choose it \
-(remember, on by default, saves the fit for next time). kind \
+choose, which continues the request. kind \
 `candidate`: the Soulseek folders, recommended first; show the choice (quality, completeness, \
 uploader) and the `target` folder in a compact table, ask, then call choose with the chosen \
 `choice_id`. With several \
@@ -122,17 +117,16 @@ items, `table` holds one row per Release (its recommended Candidate) with the Un
 below: show that one table and let the user confirm all rows or swap some. To swap a row, \
 choose another `choice_id` from that item's own result; then choose the table's `confirm_id` \
 to queue every row not yet decided, in one call. Expand a Release's full shortlist only when \
-asked. Under auto_download, pass your suggested Top-level genre as each item's `genre`: it is \
-taken when the fit is unclear, and the result says so (`genre_suggested`). Choices expire \
+asked. Choices expire \
 after about 30 minutes; if one has expired, run the request again. A single Track downloads \
-only its file, filed into its Release's folder.
+only its file, tagged into its Release's folder in the Ready folder.
 Before searching Soulseek, each item is checked for duplicates: the Library (through the \
-OpenSubsonic server), Downloads and the Staging folder. `duplicate_stopped`: the Release itself \
-is already in the Library, so nothing was downloaded; tell the user where (`duplicates`), and \
-request it again with allow_duplicate only if they want a second copy. kind `duplicate`: \
-another edition, the same Track on another Release, a possible match by name, a Download \
-under way, or a Release held in the Staging folder; show `duplicates`, ask, and choose \
-`download_anyway` only if the user wants it. When a `held` duplicate is the same Release, \
+OpenSubsonic server), the Ready folder, Downloads and the Staging folder. `duplicate_stopped`: \
+the Release itself is already in the Library or Ready folder, so nothing was downloaded; tell the \
+user where (`duplicates`), and request it again with allow_duplicate only if they want a second \
+copy. kind `duplicate`: another edition, the same Track on another Release, a possible match by \
+name, a Download under way, or a Release held in the Staging folder; show `duplicates`, ask, and \
+choose `download_anyway` only if the user wants it. When a `held` duplicate is the same Release, \
 suggest resolving its Flag (manage_pending) instead.
 `flagged` (missing-release): MusicBrainz has no such Release, so nothing was downloaded; \
 follow the hint. With a `discogs` release, show its link with the attribution "Data provided \
@@ -143,38 +137,37 @@ user wants it anyway, offer the missing-release override: choose its \
 folder. `unavailable`: nobody shares it completely; it is saved to retry later.
 3. check_downloads reports progress. Pass wait_seconds (up to 30) to wait for something to \
 finish. Call it again later, or in a later conversation, to follow a Download. A finished \
-Download is tagged and filed in the same call, with no second confirmation: report the Library \
-paths and any notes. `flagged` (weak-match) means beets couldn't match the files to the Release \
-confidently, so they were left in the Staging folder for the user to look at. `flagged` \
-(filing-failed) means filing failed 3 times in a row (the Library isn't writable, the disk is \
-full): it is no longer tried automatically and the files stay in the Staging folder. \
+Download is tagged and moved into the Ready folder in the same call, with no second confirmation: \
+report the Ready paths and any notes. `flagged` (weak-match) means beets couldn't match the files \
+to the Release confidently, so they were left in the Staging folder for the user to look at. \
+`flagged` (filing-failed) means tagging failed 3 times in a row (the Ready folder isn't writable, \
+the disk is full): it is no longer tried automatically and the files stay in the Staging folder. \
 `awaiting_fallback` means the download failed: show its `fallback` shortlist (other uploaders' \
 folders, kind `fallback`) and choose one like a Candidate. Under auto_download the next folder \
 is queued instead, reported with `replaces`. `unavailable` means nothing else qualifies, or 3 \
 folders failed. `stalled` means no bytes are moving; nothing happens automatically: ask whether \
 to wait, cancel or switch (manage_download), and act only on the user's answer. `duplicate` \
-means the Release reached the Library meanwhile (`duplicates` shows the existing copy): the \
-files are held in the Staging folder until the user picks manage_download `discard` (delete \
-them) or `file_anyway` (file a second copy). Never pick either without asking.
+means the Release reached the Library or Ready folder meanwhile (`duplicates` shows the existing \
+copy): the files are held in the Staging folder until the user picks manage_download `discard` \
+(delete them) or `file_anyway` (tag a second copy into the Ready folder). Never pick either \
+without asking.
 4. Flags and Unavailables are saved. list_pending lists them; manage_pending retries or \
 dismisses them, only when the user asks. A retry returns results like request_release. A \
 weak-match or a staged missing-release can be retried with the right MusicBrainz Release ID \
 (`mbid`); a filing-failed Flag is retried once the user has fixed the cause. Dismissing keeps \
 staged files unless delete_files is passed. Responses end with "N Flags, M Unavailables \
 waiting" while anything is.
-A `thin_genre` on a Candidate choice, a queued Download or a filed one is advisory, never a \
+A `thin_genre` on a Candidate choice, a queued Download or a tagged Release is advisory, never a \
 choice: MusicBrainz has too few genre votes for the Release group. Mention the `voting_url` and \
 the `suggested_genres` to vote for. It is saved as a thin-genre Flag; retrying it fetches the \
-votes again and, once there are enough, rewrites only the files' genre tag. If the user is \
-happy with the genres as they are, manage_pending `override_genre` on the Flag (or on the \
-Release group MBID, flagged or not) clears it and stops it being raised again for that Release \
-group; `remove_override` (by Release group MBID) undoes that.
+votes again and, once there are enough, rewrites only the files' genre tag if the Release is \
+still in the Ready folder (otherwise it reports the updated genres and clears the Flag without \
+touching the Library). If the user is happy with the genres as they are, manage_pending \
+`override_genre` on the Flag (or on the Release group MBID, flagged or not) clears it and stops \
+it being raised again for that Release group; `remove_override` (by Release group MBID) undoes \
+that.
 
 check_setup diagnoses the setup and works even when the config is broken.
-preview_layout shows how each Layout would arrange the Library, suggests one from the existing \
-Library's folders, and gives the beets `paths:` config for laying out existing music with the \
-user's own beets. Pass apply only after the user agrees in chat to change the Layout; it \
-applies to Releases filed afterwards, never moving filed ones.
 """
 
 
@@ -203,11 +196,8 @@ class App:
         health_slskd: Callable[[Config], health.SlskdHealthPort],
         subsonic: Callable[[Config], LibraryIndexPort],
         close: Callable[[], None] = lambda: None,
-        config_path: Path | None = None,
     ) -> None:
         self._load_config = load_config
-        self.config_path = config_path
-        """The config file preview_layout writes; None when the config isn't a file."""
         self._close = close
         self._build_services = build_services
         self.health_slskd = health_slskd
@@ -323,12 +313,8 @@ def create_app(config_path: Path) -> App:
         # state.db first: a newer one must stop the server before anything writes to the data
         # folder.
         store = store_for(config)
-        # A new Filer on every config load regenerates the private beets config.
         filer = Filer.create(
-            data_dir=config.data_folder,
-            library=config.library,
-            layout=config.layout,
-            custom_format=config.layout_custom.format if config.layout_custom else None,
+            ready=config.ready,
             passthrough=config.beets,
         )
         return Services(
@@ -338,7 +324,6 @@ def create_app(config_path: Path) -> App:
             filer=filer,
             clock=clock,
             store=store,
-            learned_genres=LearnedGenres.in_folder(config.data_folder),
             library_index=subsonic_for(config),
             discogs=discogs_for(config),
         )
@@ -355,7 +340,6 @@ def create_app(config_path: Path) -> App:
         slskd_for,
         subsonic_for,
         close,
-        config_path=config_path,
     )
 
 
@@ -421,10 +405,6 @@ class DownloadOut(BaseModel):
     uploader: str
     quality: str
     staging_subfolder: str
-    top_genre: str | None = Field(
-        description="The Top-level genre: its first folder in the Library. None for a "
-        "missing-release override download, decided once its Release resolves"
-    )
     genres: list[str] = Field(description="Specific genres, for the files' genre tag")
 
 
@@ -454,10 +434,8 @@ class NeedsChoiceOut(BaseModel):
         description="Set for a single Track: only its file is downloaded from the chosen "
         "folder, and it is filed into the Release's folder"
     )
-    top_genre: str = Field(description="The Top-level genre decided for the Release")
     target: str = Field(
-        description="The Library folder it is filed in, relative to the Library, e.g. "
-        "'Rock/Radiohead/OK Computer (1997)'"
+        description="The Ready-folder subfolder it lands in, e.g. 'Radiohead - OK Computer (1997)'"
     )
     thin_genre: ThinGenreOut | None
     choices: list[CandidateOut]
@@ -510,23 +488,6 @@ class NeedsDuplicateChoiceOut(BaseModel):
     duplicates: list[DuplicateOut] = Field(description="Strongest first")
     choices: list[DuplicateChoiceOut] = Field(
         description="download_anyway searches Soulseek for it all the same; not choosing leaves it"
-    )
-
-
-class GenreChoiceOut(BaseModel):
-    choice_id: str
-    top_genre: str
-
-
-class NeedsGenreChoiceOut(BaseModel):
-    status: Literal["needs_choice"] = "needs_choice"
-    kind: Literal["genre"] = "genre"
-    question: str
-    release: ReleaseOut
-    track: TrackOut | None
-    genres: list[str] = Field(description="The specific genres found for the Release")
-    choices: list[GenreChoiceOut] = Field(
-        description="The candidate Top-level genres: the tied ones, or every one when none fit"
     )
 
 
@@ -622,9 +583,6 @@ class NeedsOverrideChoiceOut(BaseModel):
 class QueuedOut(BaseModel):
     status: Literal["queued"] = "queued"
     download: DownloadOut
-    genre_suggested: bool = Field(
-        description="The Top-level genre was unclear, so your suggested `genre` was taken"
-    )
     thin_genre: ThinGenreOut | None
 
 
@@ -675,7 +633,6 @@ class ExpiredOut(BaseModel):
 
 ItemOut = (
     NeedsChoiceOut
-    | NeedsGenreChoiceOut
     | NeedsDuplicateChoiceOut
     | DuplicateStoppedOut
     | NeedsReleaseGroupChoiceOut
@@ -982,37 +939,6 @@ class ManagePendingResult(BaseModel):
     )
 
 
-class LayoutOut(BaseModel):
-    layout: Layout
-    custom_format: str | None = Field(description="The beets path format, for `custom` only")
-    example_paths: list[str] = Field(
-        description="Where the sample Release's first Track would land, relative to the Library"
-    )
-
-
-class LayoutSuggestionOut(LayoutOut):
-    reason: str = Field(description="What in the Library's folders suggested it")
-
-
-class PreviewLayoutResult(BaseModel):
-    presets: list[LayoutOut]
-    custom: LayoutOut | None = Field(description="The `custom` format passed in, rendered")
-    current: LayoutOut = Field(description="The Layout in the config (after apply, the new one)")
-    suggestion: LayoutSuggestionOut | None = Field(
-        description="The closest fit to the existing Library; none when it has no folders"
-    )
-    beets_config: dict[str, Any] = Field(
-        description="For a plain beets run that lays files out as the chosen Layout (or the "
-        "current one when none is chosen): its `paths:`, per-disc Track numbers, and the disc "
-        "prefix defined through beets' `inline` plugin. Merge it into the user's beets config: "
-        "add `inline` to their existing `plugins:` list rather than replacing the list. "
-        "`beet import --set "
-        "top_genre=<genre>` sets one Top-level genre for the whole run, so import one genre's "
-        "folders per run"
-    )
-    applied: bool
-
-
 class CheckOut(BaseModel):
     name: str
     status: health.Status
@@ -1051,11 +977,6 @@ class RequestItemIn(BaseModel):
         default=None,
         description="Free text, only for what can't be split into the fields above; it goes "
         "to MusicBrainz search as is",
-    )
-    genre: str | None = Field(
-        default=None,
-        description="Your suggested Top-level genre: taken under auto_download when the fit "
-        "is unclear",
     )
     genres: list[str] = Field(
         default_factory=lambda: list[str](),
@@ -1130,7 +1051,6 @@ def _download(d: Download) -> DownloadOut:
         uploader=d.candidate.username,
         quality=d.candidate.quality,
         staging_subfolder=d.staging_subfolder,
-        top_genre=d.top_genre,
         genres=list(d.genres),
     )
 
@@ -1186,17 +1106,6 @@ def _request_item(result: ItemResult) -> ItemOut:
             )
         case Queued() | QueueFailed():
             return _queue_outcome(result)
-        case NeedsGenreChoice():
-            return NeedsGenreChoiceOut(
-                question=result.question,
-                release=_release(result.release),
-                track=_track(result.track),
-                genres=list(result.genres),
-                choices=[
-                    GenreChoiceOut(choice_id=c.choice_id, top_genre=c.top_genre)
-                    for c in result.choices
-                ],
-            )
         case NeedsReleaseGroupChoice():
             return NeedsReleaseGroupChoiceOut(
                 input=result.input,
@@ -1248,7 +1157,6 @@ def _needs_choice(result: NeedsChoice) -> NeedsChoiceOut:
         question=result.question,
         release=_release(result.release),
         track=_track(result.track),
-        top_genre=result.top_genre,
         target=result.target,
         thin_genre=_thin_genre(result.thin_genre),
         choices=[_candidate(c.choice_id, c.recommended, c.candidate) for c in result.choices],
@@ -1353,7 +1261,6 @@ def _queue_outcome(result: Queued | QueueFailed) -> QueuedOut | QueueFailedOut:
         case Queued():
             return QueuedOut(
                 download=_download(result.download),
-                genre_suggested=result.genre_suggested,
                 thin_genre=_thin_genre(result.thin_genre),
             )
         case QueueFailed():
@@ -1502,21 +1409,6 @@ def _ok(model: BaseModel, summary: str) -> CallToolResult:
     )
 
 
-PresetName = Literal[
-    "genre-artist-album-year", "genre-artist-album", "artist-album-year", "artist-album"
-]
-"""The `preset` argument's values: the schema needs them spelled out."""
-assert set(get_args(PresetName)) == {p.value for p in Layout.presets()}
-
-
-def _layout_out(rendered: RenderedLayout) -> LayoutOut:
-    return LayoutOut(
-        layout=rendered.layout,
-        custom_format=rendered.custom_format,
-        example_paths=list(rendered.example_paths),
-    )
-
-
 def _secrets(config: Config) -> list[str]:
     subsonic = config.opensubsonic
     return [config.slskd.api_key, config.discogs.token, subsonic.password, subsonic.token]
@@ -1572,18 +1464,7 @@ def _summarize_items(items: Sequence[PendingOut]) -> str:
     counts: dict[str, int] = {}
     for item in items:
         counts[item.status] = counts.get(item.status, 0) + 1
-    summary = ", ".join(f"{n} {s.replace('_', ' ')}" for s, n in counts.items()) or "nothing"
-    suggested = [
-        f"{i.download.release.artist} - {i.download.release.title} → {i.download.top_genre}"
-        for i in items
-        if isinstance(i, QueuedOut) and i.genre_suggested
-    ]
-    if suggested:
-        summary += (
-            "\nThe Top-level genre was unclear, so your suggested genre was taken: "
-            + "; ".join(suggested)
-        )
-    return summary
+    return ", ".join(f"{n} {s.replace('_', ' ')}" for s, n in counts.items()) or "nothing"
 
 
 # --- Tools -----------------------------------------------------------------------
@@ -1651,7 +1532,6 @@ def build_server(app: App) -> MCPServer:
                         release=i.release,
                         track=i.track,
                         query=i.query,
-                        genre=i.genre,
                         genres=tuple(i.genres),
                     )
                     for i in items
@@ -1675,21 +1555,14 @@ def build_server(app: App) -> MCPServer:
     )
     async def choose(
         choice_id: Annotated[str, Field(description="A choice_id from a needs_choice result")],
-        remember: Annotated[
-            bool,
-            Field(
-                description="Genre choice only: save the chosen Top-level genre as the fit of "
-                "the specific genres no Top-level genre covered, for next time"
-            ),
-        ] = True,
     ) -> Annotated[CallToolResult, ChooseResult]:
         """Continue a request with the user's choice. For a Candidate, this queues its download
-        into the Staging folder; for a Release group or a Top-level genre, the request
-        continues and usually returns a Candidate choice; for a combined table's confirm_id,
-        every row not yet decided is queued at once (status `confirmed`, a result per row)."""
+        into the Staging folder; for a Release group, the request continues and usually returns a
+        Candidate choice; for a combined table's confirm_id, every row not yet decided is queued
+        at once (status `confirmed`, a result per row)."""
 
         async def run() -> CallToolResult:
-            result = _choose_outcome(await app.flow.choose(choice_id, remember))
+            result = _choose_outcome(await app.flow.choose(choice_id))
             return _ok(ChooseResult(result=result), result.status.replace("_", " "))
 
         return await guarded(run)
@@ -1783,65 +1656,6 @@ def build_server(app: App) -> MCPServer:
         secrets = _secrets(loaded) if isinstance(loaded, Config) else []
         result = _with_line(_ok(CheckSetupResult(checks=outs), summary), app.counts_line())
         return _scrub(result, secrets)
-
-    @server.tool(
-        annotations=ToolAnnotations(
-            read_only_hint=False,
-            destructive_hint=False,
-            idempotent_hint=True,
-            open_world_hint=False,
-        ),
-    )
-    async def preview_layout(
-        preset: Annotated[
-            PresetName | None, Field(description="A preset to preview, or to apply")
-        ] = None,
-        custom: Annotated[
-            str | None,
-            Field(description="A raw beets path format to preview, or to apply as `custom`"),
-        ] = None,
-        apply: Annotated[
-            bool,
-            Field(
-                description="Write the chosen preset or custom format to the config. Only after "
-                "the user agrees in chat"
-            ),
-        ] = False,
-    ) -> Annotated[CallToolResult, PreviewLayoutResult]:
-        """Show how each Layout arranges the Library, suggest the closest one from the existing
-        Library's top two folder levels (and, for a genre-first Library, its Release folders),
-        and give the beets config for a plain beets run. With apply, write the chosen `preset`
-        or `custom` format to the config."""
-
-        async def run() -> CallToolResult:
-            preview = await flow_preview_layout(
-                app.refresh,
-                app.config_path,
-                preset=Layout(preset) if preset else None,
-                custom=custom,
-                apply=apply,
-            )
-            suggested = preview.suggestion
-            result = PreviewLayoutResult(
-                presets=[_layout_out(p) for p in preview.presets],
-                custom=_layout_out(preview.custom) if preview.custom else None,
-                current=_layout_out(preview.current),
-                suggestion=LayoutSuggestionOut(
-                    **_layout_out(suggested).model_dump(), reason=suggested.reason
-                )
-                if suggested
-                else None,
-                beets_config=preview.beets_config,
-                applied=preview.applied,
-            )
-            summary = f"current: {preview.current.layout}"
-            if suggested is not None:
-                summary += f"; suggested: {suggested.layout}"
-            if preview.applied:
-                summary += " (applied)"
-            return _ok(result, summary)
-
-        return await guarded(run)
 
     @server.tool(annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
     async def list_pending(

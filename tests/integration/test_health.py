@@ -16,7 +16,7 @@ from slskd_mcp.config import (
 )
 from slskd_mcp.errors import AuthRejected, ConfigError, ServiceUnavailable
 from slskd_mcp.health import Check, check_setup
-from slskd_mcp.state import LearnedGenres, Store
+from slskd_mcp.state import Store
 from tests.fakes.clock import FakeClock
 from tests.fakes.migrations import add_revision, copy_of_migrations
 from tests.fakes.releases import US
@@ -33,7 +33,7 @@ def setup(tmp_path: Path) -> tuple[Config, FakeSlskd]:
         data_dir=str(tmp_path / "data"),
         slskd=SlskdConfig(url="http://slskd", api_key="secret"),
         opensubsonic=OpenSubsonicConfig(url="http://navidrome", user="u", password="p"),
-        paths=PathsConfig(slskd_downloads=str(downloads), library=str(tmp_path / "library")),
+        paths=PathsConfig(slskd_downloads=str(downloads)),
     )
     return config, FakeSlskd(downloads, FakeClock())
 
@@ -58,7 +58,7 @@ async def test_a_working_setup_passes_every_check(tmp_path: Path):
         "config": "ok",
         "data.folder": "ok",
         "data.state_db": "ok",
-        "data.learned_genres": "ok",
+        "paths.ready": "ok",
         "slskd.api_key": "ok",
         "slskd.reachable": "ok",
         "slskd.key_role": "ok",
@@ -113,11 +113,7 @@ async def test_a_downloads_path_that_isnt_slskds_fails_the_probe(tmp_path: Path)
 async def test_a_missing_downloads_folder_fails(tmp_path: Path):
     config, slskd = setup(tmp_path)
     config = config.model_copy(
-        update={
-            "paths": PathsConfig(
-                slskd_downloads=str(tmp_path / "missing"), library=str(tmp_path / "library")
-            )
-        }
+        update={"paths": PathsConfig(slskd_downloads=str(tmp_path / "missing"))}
     )
 
     checks = by_name(await check_setup(config, lambda _: slskd, lambda _: library()))
@@ -244,30 +240,6 @@ async def test_a_data_folder_that_cant_be_written_fails(tmp_path: Path):
     assert str(config.data_folder) in folder.reason
     assert folder.fix is not None and "data_dir" in folder.fix
     assert checks["slskd.probe_file"].status == "ok", "the other checks still run"
-
-
-async def test_learned_genre_mappings_at_a_newer_version_fail_and_are_left_alone(tmp_path: Path):
-    config, slskd = setup(tmp_path)
-    learned = LearnedGenres.in_folder(config.data_folder)
-    learned.path.parent.mkdir(parents=True)
-    learned.path.write_text("version = 2\n", encoding="utf-8")
-
-    checks = by_name(await check_setup(config, lambda _: slskd, lambda _: library()))
-
-    check = checks["data.learned_genres"]
-    assert check.status == "fail"
-    assert "newer" in check.reason
-    assert check.fix
-    assert learned.path.read_text(encoding="utf-8") == "version = 2\n"
-
-
-async def test_learned_genre_mappings_at_this_version_pass(tmp_path: Path):
-    config, slskd = setup(tmp_path)
-    LearnedGenres.in_folder(config.data_folder).remember({"hyperpop": "Electronic"})
-
-    checks = by_name(await check_setup(config, lambda _: slskd, lambda _: library()))
-
-    assert checks["data.learned_genres"].status == "ok"
 
 
 # --- OpenSubsonic -----------------------------------------------------------------

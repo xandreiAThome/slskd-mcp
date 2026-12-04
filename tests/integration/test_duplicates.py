@@ -217,3 +217,25 @@ async def test_a_track_duplicate_keeps_the_servers_path_when_given(tmp_path: Pat
 
     assert dup.kind == "track-elsewhere"
     assert dup.path == "Rock/Radiohead/The Best Of/02 Paranoid Android.flac"
+
+
+async def test_a_release_sitting_in_the_ready_folder_is_found_as_a_duplicate(tmp_path: Path):
+    from slskd_mcp.filing import Filed, Filer, ToFile
+    from tests.fakes.audio import TRACK_LENGTH_MS, stage_release
+
+    ready = tmp_path / "ready"
+    staged = tmp_path / "staged"
+    short = replace(
+        RELEASE, tracks=tuple(replace(t, length_ms=TRACK_LENGTH_MS) for t in RELEASE.tracks)
+    )
+    stage_release(staged, short)
+    outcome = await Filer.create(
+        ready=ready, passthrough={"fetchart": {"sources": ["filesystem"]}}
+    ).file(ToFile(release=short, folder=staged))
+    assert isinstance(outcome, Filed)
+
+    found = await duplicates.check(FakeSubsonic(), store(tmp_path), short, GROUP, ready=ready)
+
+    assert len(found) == 1
+    assert found[0].kind == "same-release"
+    assert found[0].release_id == short.id

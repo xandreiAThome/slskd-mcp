@@ -9,10 +9,11 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tomllib
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, Protocol
+from typing import Literal, Protocol, cast
 
 from slskd_mcp.setup._io import SetupIO
 
@@ -29,13 +30,13 @@ class CommandResult:
 
 
 class ClientRegistrar(Protocol):
-    def __call__(
+    async def __call__(
         self,
         *,
         config_path: Path,
         is_default_config: bool,
         io: SetupIO,
-    ) -> None: ...
+    ) -> Sequence[str] | None: ...
 
 
 @dataclass(frozen=True)
@@ -207,6 +208,24 @@ def _is_detected(spec: _ClientSpec, which: Callable[[str], str | None]) -> bool:
     if spec.config_path.exists():
         return True
     return any(d.is_dir() for d in spec.detect_dirs)
+
+
+def _is_registered(spec: _ClientSpec) -> bool:
+    if not spec.config_path.exists():
+        return False
+    try:
+        text = spec.config_path.read_text(encoding="utf-8")
+        if spec.format_kind == "toml":
+            data: object = tomllib.loads(text)
+        else:
+            data = json.loads(_strip_jsonc(text))
+    except (OSError, ValueError, json.JSONDecodeError, tomllib.TOMLDecodeError):
+        return False
+    if not isinstance(data, dict):
+        return False
+    root = cast(dict[str, object], data)
+    section = root.get(spec.section_key)
+    return isinstance(section, dict) and SERVER_NAME in section
 
 
 def _cli_commands(
@@ -533,35 +552,35 @@ def _write_jsonc_config(
     path.write_text(merged, encoding="utf-8")
 
 
-def _register_one(
+async def _register_one(
     spec: _ClientSpec,
     *,
     launch: _LaunchCommand,
     io: SetupIO,
     which: Callable[[str], str | None],
     run_cmd: Callable[[Sequence[str]], CommandResult],
-) -> None:
+) -> bool:
     use_cli = spec.cli_binary is not None and which(spec.cli_binary) is not None
 
     if use_cli:
         remove_cmd, add_cmd = _cli_commands(spec, launch)
         io.say(f"\n{spec.name}: will run:")
         io.say(f"  {shlex.join(add_cmd)}")
-        if not io.confirm(f"Register {SERVER_NAME} in {spec.name}?", default=True):
-            return
+        if not await io.confirm(f"Register {SERVER_NAME} in {spec.name}?", default=True):
+            return False
         if remove_cmd is not None:
             run_cmd(remove_cmd)
         result = run_cmd(add_cmd)
         if result.returncode == 0:
             io.say(f"Registered {SERVER_NAME} in {spec.name}.")
-            return
+            return True
         io.say(f"{spec.name} CLI failed (exit {result.returncode}); falling back.")
 
     snippet = _snippet_text(spec, launch)
     if spec.format_kind not in ("json", "jsonc"):
         io.say(f"\n{spec.name}: add this to {spec.config_path}:")
         io.say(snippet)
-        return
+        return False
 
     io.say(f"\n{spec.name}: will update {spec.config_path} with:")
     io.say(snippet)
@@ -570,19 +589,20 @@ def _register_one(
         if use_cli
         else f"Register {SERVER_NAME} in {spec.name}?"
     )
-    if not io.confirm(prompt, default=True):
-        return
+    if not await io.confirm(prompt, default=True):
+        return False
 
     try:
         _write_jsonc_config(spec, launch)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         io.say(f"Could not merge into {spec.config_path} ({exc}). Add this snippet manually:")
         io.say(snippet)
-        return
+        return False
     io.say(f"Updated {spec.config_path}.")
+    return True
 
 
-def default_register_clients(
+async def default_register_clients(
     *,
     config_path: Path,
     is_default_config: bool,
@@ -594,7 +614,7 @@ def default_register_clients(
     run_cmd: Callable[[Sequence[str]], CommandResult] | None = None,
     argv0: str | None = None,
     executable: str | None = None,
-) -> None:
+) -> list[str]:
     """Detect installed MCP clients and register `slskd-mcp` into each confirmed one."""
     resolved_home = home if home is not None else Path.home()
     resolved_platform = platform if platform is not None else sys.platform
@@ -620,13 +640,35 @@ def default_register_clients(
     detected = [s for s in specs if _is_detected(s, resolved_which)]
     if not detected:
         io.say("No supported MCP clients detected.")
-        return
+        return []
 
+    choices: list[str] = []
+    defaults: list[str] = []
+    label_to_spec: dict[str, _ClientSpec] = {}
     for spec in detected:
-        _register_one(
+        registered = _is_registered(spec)
+        label = f"{spec.name} (already registered)" if registered else spec.name
+        choices.append(label)
+        label_to_spec[label] = spec
+        if registered:
+            defaults.append(label)
+
+    selected_labels = await io.checkbox(
+        "Select MCP clients to register slskd-mcp in",
+        choices,
+        default=defaults,
+    )
+    applied: list[str] = []
+    for label in selected_labels:
+        spec = label_to_spec.get(label)
+        if spec is None:
+            continue
+        if await _register_one(
             spec,
             launch=launch,
             io=io,
             which=resolved_which,
             run_cmd=resolved_run,
-        )
+        ):
+            applied.append(spec.name)
+    return applied

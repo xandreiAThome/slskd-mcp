@@ -18,7 +18,6 @@ from slskd_mcp.flow import (
     FilingFailedItem,
     Flagged,
     NeedsChoice,
-    NeedsGenreChoice,
     NeedsOverrideChoice,
     OverrideUnavailableItem,
     Queued,
@@ -232,7 +231,7 @@ async def test_retrying_a_weak_match_whose_undo_left_files_reports_them_and_drop
 ):
     w = world(tmp_path)
     flag_id = await weak_match(w)
-    stuck = w.filer.library / "Unsorted" / "Radiohead" / "OK Computer" / "01 Airbag.flac"
+    stuck = w.filer.ready / "Radiohead - OK Computer (1997)" / "01 Airbag.flac"
     w.filer.fail("beets could not file the Release: disk full", leftovers=(stuck,))
 
     [(_, result)] = await w.flow.manage_pending("retry", ids=[flag_id])
@@ -477,26 +476,7 @@ async def test_a_staged_missing_release_files_under_the_genre_decided_once_resol
 
     await w.flow.manage_pending("retry", ids=[flag.id])
 
-    assert (w.filer.calls[-1].top_genre, w.filer.calls[-1].genres) == (
-        "Rock",
-        ("alternative rock", "art rock", "electronic"),
-    )
-
-
-async def test_a_staged_missing_release_with_an_unclear_genre_asks_then_files(tmp_path: Path):
-    w = world(tmp_path)
-    flag = await staged_override(w, OK_COMPUTER, ALBUM_FOLDER, *TRACKS)
-    w.mb.add_group(replace(ok_computer(), release_group_genres=()))
-
-    [(_, asked)] = await w.flow.manage_pending("retry", ids=[flag.id])
-    assert isinstance(asked, NeedsGenreChoice)
-    assert w.filer.calls == []
-    jazz = next(c for c in asked.choices if c.top_genre == "Jazz")
-    result = await w.flow.choose(jazz.choice_id)
-
-    assert isinstance(result, FiledItem)
-    assert w.filer.calls[-1].top_genre == "Jazz"
-    assert w.flow.list_pending(kind="missing-release").flags == ()
+    assert w.filer.calls[-1].genres == ("alternative rock", "art rock", "electronic")
 
 
 async def test_a_staged_missing_release_filed_with_thin_genres_raises_the_thin_genre_flag(
@@ -505,31 +485,14 @@ async def test_a_staged_missing_release_filed_with_thin_genres_raises_the_thin_g
     w = world(tmp_path)
     flag = await staged_override(w, OK_COMPUTER, ALBUM_FOLDER, *TRACKS)
     w.mb.add_group(replace(ok_computer(), release_group_genres=(Genre("art rock", 1),)))
-    [(_, asked)] = await w.flow.manage_pending("retry", ids=[flag.id])
-    assert isinstance(asked, NeedsGenreChoice)
-    rock = next(c for c in asked.choices if c.top_genre == "Rock")
 
-    filed = await w.flow.choose(rock.choice_id)
+    [(_, filed)] = await w.flow.manage_pending("retry", ids=[flag.id])
 
     assert isinstance(filed, FiledItem)
     assert filed.thin_genre is not None, "shown in the filing report"
     [thin] = w.flow.list_pending(kind="thin-genre").flags
     assert filed.thin_genre.flag_id == thin.id
     assert thin.library_paths == tuple(str(p) for p in filed.library_paths)
-
-
-async def test_a_staged_missing_release_with_an_unclear_genre_takes_the_suggestion_under_auto(
-    tmp_path: Path,
-):
-    w = world(tmp_path, auto_download=True)
-    item = RequestItem(artist="Radiohead", release="OK Computer", genre="jazz")
-    flag = await staged_override(w, item, ALBUM_FOLDER, *TRACKS)
-    w.mb.add_group(replace(ok_computer(), release_group_genres=()))
-
-    [(_, result)] = await w.flow.manage_pending("retry", ids=[flag.id])
-
-    assert isinstance(result, FiledItem)
-    assert w.filer.calls[-1].top_genre == "Jazz"
 
 
 async def test_a_staged_missing_release_still_missing_on_retry_stays_flagged(tmp_path: Path):

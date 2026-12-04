@@ -19,6 +19,10 @@ Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-
 
 When a skill's steps call `code-review`, they mean the standards-and-spec review: invoke it by its full name, `mattpocock-skills:code-review`.
 
+### Pull requests
+
+Always use the `pr` skill when writing or updating a pull request body.
+
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.

@@ -13,7 +13,6 @@ from slskd_mcp.flow import (
     ElsewhereUrlSet,
     Flagged,
     NeedsChoice,
-    NeedsGenreChoice,
     RequestItem,
     UnavailableItem,
 )
@@ -23,7 +22,6 @@ from tests.integration.test_flow import World, share_flac, world
 pytestmark = pytest.mark.anyio
 
 RG = "b1392450-e666-3926-a536-22c65f834433"
-TABLE = {"Rock": ["rock", "alternative rock"], "Electronic": ["electronic", "idm"]}
 
 NOTHING = RequestItem(artist="Nobody", release="Nothing")
 NOTHING_ON_DISCOGS = DiscogsHit(
@@ -198,18 +196,19 @@ def thin_ok_computer(w: World) -> None:
 
 
 async def test_thin_musicbrainz_genres_fall_back_to_discogs_genres_and_styles(tmp_path: Path):
-    w = world(tmp_path, genres=TABLE, discogs_token="tok")
+    w = world(tmp_path, discogs_token="tok")
     thin_ok_computer(w)
 
     [result] = await w.flow.request([RequestItem(mbid=US)])
 
     assert isinstance(result, NeedsChoice)
-    assert result.top_genre == "Rock"
+    assert result.thin_genre is not None
+    assert result.thin_genre.suggested == ("Alternative Rock", "Rock")
     assert w.mb.artist_lookups == []
 
 
 async def test_without_a_token_discogs_is_no_genre_source(tmp_path: Path):
-    w = world(tmp_path, genres=TABLE)
+    w = world(tmp_path)
     thin_ok_computer(w)
 
     await w.flow.request([RequestItem(mbid=US)])
@@ -218,7 +217,7 @@ async def test_without_a_token_discogs_is_no_genre_source(tmp_path: Path):
 
 
 async def test_discogs_is_not_asked_when_musicbrainz_has_enough_votes(tmp_path: Path):
-    w = world(tmp_path, genres=TABLE, discogs_token="tok")
+    w = world(tmp_path, discogs_token="tok")
     share_flac(w, "u")
 
     await w.flow.request([RequestItem(mbid=US)])
@@ -227,10 +226,10 @@ async def test_discogs_is_not_asked_when_musicbrainz_has_enough_votes(tmp_path: 
 
 
 async def test_discogs_being_down_skips_it_as_a_genre_source(tmp_path: Path):
-    w = world(tmp_path, genres=TABLE, discogs_token="tok")
+    w = world(tmp_path, discogs_token="tok")
     thin_ok_computer(w)
     w.discogs.down = True
 
     [result] = await w.flow.request([RequestItem(mbid=US)])
 
-    assert isinstance(result, NeedsGenreChoice), "the next source, not an error"
+    assert isinstance(result, NeedsChoice), "the next source, not an error"

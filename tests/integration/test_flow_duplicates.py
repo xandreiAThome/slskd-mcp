@@ -14,7 +14,6 @@ from slskd_mcp.flow import (
     Discarded,
     DownloadReport,
     DuplicateStopped,
-    Flagged,
     ItemError,
     ManageAction,
     NeedsChoice,
@@ -30,7 +29,6 @@ from tests.integration.test_flow import (
     World,
     queued,
     request_choice,
-    settled,
     share_flac,
     world,
 )
@@ -178,22 +176,6 @@ async def test_a_duplicate_download_is_neither_filed_nor_deleted_on_later_checks
     assert (w.staging / FOLDER).is_dir()
 
 
-async def test_beets_finding_the_release_already_filed_holds_it_as_a_duplicate(
-    tmp_path: Path,
-):
-    w = world(tmp_path)
-    existing = w.filer.library / "Rock" / "Radiohead" / "OK Computer"
-    w.filer.already_filed(existing)
-    await settled(w)
-
-    [report] = await w.flow.check_downloads()
-
-    assert report.state == "duplicate"
-    [dup] = report.duplicates
-    assert (dup.kind, dup.release_id, dup.path) == ("same-release", US, str(existing))
-    assert (w.staging / FOLDER).is_dir()
-
-
 async def test_discard_deletes_the_staged_folder_and_the_record(tmp_path: Path):
     w = world(tmp_path)
     report = await held_as_duplicate(w)
@@ -214,8 +196,7 @@ async def test_file_anyway_files_it_beside_the_existing_copy(tmp_path: Path):
 
     assert isinstance(outcome, DownloadReport)
     assert outcome.state == "filed"
-    [call] = w.filer.calls
-    assert call.allow_duplicate
+    assert len(w.filer.calls) == 1
     assert await w.flow.check_downloads() == []
 
 
@@ -234,7 +215,7 @@ async def test_a_release_requested_with_allow_duplicate_is_filed_without_asking(
     [report] = await w.flow.check_downloads()
 
     assert report.state == "filed"
-    assert w.filer.calls[0].allow_duplicate
+    assert len(w.filer.calls) == 1
 
 
 @pytest.mark.parametrize("action", ["discard", "file_anyway"])
@@ -256,23 +237,6 @@ async def test_a_duplicate_download_cant_be_switched(tmp_path: Path):
     with pytest.raises(InvalidArguments):
         await w.flow.manage_download(report.download.id, "switch")
     assert (w.staging / FOLDER).is_dir()
-
-
-async def test_a_retried_flag_whose_release_beets_already_filed_stays_flagged(tmp_path: Path):
-    w = world(tmp_path)
-    flag = w.services.store.raise_flag(a_weak_match())
-    (w.staging / flag.subject).mkdir(parents=True)
-    existing = w.filer.library / "Rock" / "Radiohead" / "OK Computer"
-    w.filer.already_filed(existing)
-
-    [(_, result)] = await w.flow.manage_pending("retry", ids=[flag.id])
-
-    assert isinstance(result, Flagged)
-    assert str(existing) in result.reason
-    [listed] = w.flow.list_pending().flags
-    assert listed.id == flag.id
-    assert str(existing) in listed.reason
-    assert (w.staging / flag.subject).is_dir()
 
 
 async def test_retrying_an_unavailable_checks_other_editions_in_the_library(tmp_path: Path):

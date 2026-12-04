@@ -50,8 +50,6 @@ class DownloadRow(Base):
     staging_subfolder: Mapped[str] = mapped_column(String)
     """Relative to the Staging root, so a changed mount or path doesn't break the record."""
     queued_at: Mapped[datetime] = mapped_column(UtcDateTime)
-    top_genre: Mapped[str | None] = mapped_column(String, nullable=True)
-    """None for a missing-release override download, until its Release resolves."""
     genres: Mapped[list[str]] = mapped_column(JSON)
     retries: Mapped[int] = mapped_column(Integer)
     release: Mapped[dict[str, Any]] = mapped_column(JSON)
@@ -96,7 +94,6 @@ class FlagRow(Base):
     staging_subfolder: Mapped[str | None] = mapped_column(String, nullable=True)
     """Relative to the Staging root."""
     request: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
-    top_genre: Mapped[str | None] = mapped_column(String, nullable=True)
     genres: Mapped[list[str]] = mapped_column(JSON)
     discogs_id: Mapped[str | None] = mapped_column(String, nullable=True)
     discogs_url: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -119,7 +116,6 @@ class UnavailableRow(Base):
     recording_id: Mapped[str] = mapped_column(String)
     release: Mapped[dict[str, Any]] = mapped_column(JSON)
     track: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
-    top_genre: Mapped[str] = mapped_column(String)
     near_miss: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     discogs_url: Mapped[str | None] = mapped_column(String, nullable=True)
     first_seen: Mapped[datetime] = mapped_column(UtcDateTime)

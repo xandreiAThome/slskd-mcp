@@ -1,4 +1,4 @@
-"""In-memory Filer: files every staged audio file into a pretend Library, or holds it."""
+"""In-memory Filer: tags staged audio files into a pretend Ready folder, or holds them."""
 
 from __future__ import annotations
 
@@ -8,17 +8,16 @@ from pathlib import Path
 import anyio
 
 from slskd_mcp.errors import FilingFailed
-from slskd_mcp.filing import AlreadyFiled, Filed, FiledFile, PathCollision, ToFile, WeakMatch
+from slskd_mcp.filing import Filed, FiledFile, PathCollision, ToFile, WeakMatch
 
 
 class FakeFiler:
-    def __init__(self, library: Path) -> None:
-        self.library = library
+    def __init__(self, ready: Path) -> None:
+        self.ready = ready
         self.calls: list[ToFile] = []
         self._weak: str | None = None
         self._failure: str | None = None
         self._leftovers: tuple[Path, ...] = ()
-        self._filed: tuple[Path, ...] = ()
         self.bit_depth = 16
         self.collide_first = False
         self.stuck_in_staging = False
@@ -33,10 +32,6 @@ class FakeFiler:
     def weak_match(self, reason: str = "weak match (0.30): 1 Track(s) of the Release missing"):
         self._weak = reason
 
-    def already_filed(self, *existing: Path) -> None:
-        """beets.db already has the Release, filed at `existing`."""
-        self._filed = existing
-
     def match(self) -> None:
         """Match confidently again, as after a retry pinned to the right Release."""
         self._weak = None
@@ -50,7 +45,7 @@ class FakeFiler:
     async def retag_genre(self, paths: Sequence[Path], genres: Sequence[str]) -> None:
         self.retags.append((tuple(paths), tuple(genres)))
 
-    async def file(self, to_file: ToFile) -> Filed | WeakMatch | AlreadyFiled:
+    async def file(self, to_file: ToFile) -> Filed | WeakMatch:
         self.calls.append(to_file)
         release, folder = to_file.release, to_file.folder
         if self.hold:
@@ -59,9 +54,8 @@ class FakeFiler:
             raise FilingFailed(self._failure, leftovers=self._leftovers)
         if self._weak:
             return WeakMatch(folder, self._weak)
-        if self._filed and not to_file.allow_duplicate:
-            return AlreadyFiled(folder, self._filed)
-        release_folder = self.library / to_file.top_genre / release.artist / release.title
+        year = f" ({release.original_date[:4]})" if release.original_date else ""
+        release_folder = self.ready / f"{release.artist} - {release.title}{year}"
         tracks = (to_file.track,) if to_file.track else release.tracks
         names = [f"{t.position:02d} {t.title}.flac" for t in tracks]
         files = tuple(
@@ -73,5 +67,8 @@ class FakeFiler:
             filed = existing.with_name(existing.stem + ".1.flac")
             files = (FiledFile(filed, "FLAC", self.bit_depth, 44100), *files[1:])
             collisions = (PathCollision(existing, filed),)
+        for f in files:
+            f.path.parent.mkdir(parents=True, exist_ok=True)
+            f.path.touch()
         stuck = tuple(folder / name for name in names) if self.stuck_in_staging else ()
         return Filed(files, collisions, stuck)
