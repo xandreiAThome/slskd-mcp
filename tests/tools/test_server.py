@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 from mcp import Client
+from mcp_types import TextContent
 
 from slskd_mcp.__main__ import main
 from slskd_mcp.config import Config, DiscogsConfig, OpenSubsonicConfig, PathsConfig, SlskdConfig
@@ -76,8 +78,10 @@ class Fakes:
 async def call(client: Client, tool: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
     result = await client.call_tool(tool, args or {})
     assert not result.is_error, result.content
-    assert result.content, "every result carries a short text summary"
+    assert len(result.content) >= 2, "every result carries a summary and JSON payload in text"
     assert isinstance(result.structured_content, dict)
+    assert isinstance(result.content[1], TextContent)
+    assert json.loads(result.content[1].text) == result.structured_content
     return result.structured_content
 
 
