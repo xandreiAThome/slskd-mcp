@@ -627,6 +627,28 @@ async def test_check_setup_reports_slskd(tmp_path: Path):
     assert "sekrit-key" not in str(setup)
 
 
+async def test_check_setup_reports_the_installed_version(tmp_path: Path):
+    import tomllib
+
+    expected_version = tomllib.loads((Path(__file__).parents[2] / "pyproject.toml").read_text())[
+        "project"
+    ]["version"]
+
+    fakes = Fakes(tmp_path)
+    async with Client(build_server(fakes.app())) as client:
+        result = await client.call_tool("check_setup", {})
+
+    assert isinstance(result.structured_content, dict)
+    assert result.structured_content["version"] == expected_version
+    assert expected_version in text_of(result)
+
+    fakes.config = ConfigError("missing config", file="/c/config.toml")
+    async with Client(build_server(fakes.app())) as client:
+        broken = await call(client, "check_setup")
+
+    assert broken["version"] == expected_version
+
+
 async def test_check_setup_reports_the_probe_and_warns_on_name_only(tmp_path: Path):
     fakes = Fakes(tmp_path)
     fakes.subsonic = FakeSubsonic()

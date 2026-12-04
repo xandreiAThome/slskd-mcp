@@ -19,7 +19,7 @@ from mcp_types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import BaseModel, Field
 
 from slskd_mcp import config as config_module
-from slskd_mcp import health
+from slskd_mcp import health, version
 from slskd_mcp.clients.discogs import Discogs
 from slskd_mcp.clients.musicbrainz import MusicBrainz
 from slskd_mcp.clients.slskd import Slskd
@@ -949,6 +949,7 @@ class CheckOut(BaseModel):
 
 
 class CheckSetupResult(BaseModel):
+    version: str
     checks: list[CheckOut]
 
 
@@ -1656,11 +1657,16 @@ def build_server(app: App) -> MCPServer:
         outs = [CheckOut(name=c.name, status=c.status, reason=c.reason, fix=c.fix) for c in checks]
         failed = [c.name for c in checks if c.status == "fail"]
         warned = [c.name for c in checks if c.status == "warn"]
+        running_version = version()
         summary = f"failed: {', '.join(failed)}" if failed else "all checks passed"
         if warned:
             summary += f"; warnings: {', '.join(warned)}"
+        summary += f" (slskd-mcp {running_version})"
         secrets = _secrets(loaded) if isinstance(loaded, Config) else []
-        result = _with_line(_ok(CheckSetupResult(checks=outs), summary), app.counts_line())
+        result = _with_line(
+            _ok(CheckSetupResult(version=running_version, checks=outs), summary),
+            app.counts_line(),
+        )
         return _scrub(result, secrets)
 
     @server.tool(annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))

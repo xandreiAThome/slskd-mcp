@@ -1,0 +1,93 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check tag matches pyproject.toml version
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import sys
+          import tomllib
+          from pathlib import Path
+
+          tag = os.environ["TAG_NAME"]
+          if not tag.startswith("v"):
+              sys.exit(f"Tag {tag!r} must start with 'v'")
+          tag_version = tag.removeprefix("v")
+          project_version = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
+          if tag_version != project_version:
+              sys.exit(
+                  f"Tag {tag!r} (version {tag_version!r}) does not match "
+                  f"pyproject.toml version {project_version!r}"
+              )
+          print(f"Tag {tag} matches pyproject.toml version {project_version}")
+          PY
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install
+        run: uv sync --locked
+      - name: Lint
+        run: uv run ruff check
+      - name: Format
+        run: uv run ruff format --check
+      - name: Types
+        run: uv run pyright
+      - name: Dependency direction
+        run: uv run lint-imports
+      - name: Tests
+        run: uv run pytest
+      - name: Alembic check
+        run: |
+          url="sqlite:///$RUNNER_TEMP/state.db"
+          uv run alembic -x url="$url" upgrade head
+          uv run alembic -x url="$url" check
+          uv run alembic -x url="$url" downgrade -1
+          uv run alembic -x url="$url" upgrade head
+          uv run alembic -x url="$url" check
+
+  build:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Build sdist and wheel
+        run: uv build
+      - name: Upload distribution artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/slskd-mcp
+    permissions:
+      id-token: write
+    steps:
+      - name: Download distribution artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
