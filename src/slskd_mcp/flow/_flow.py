@@ -1131,7 +1131,7 @@ class Flow:
             except (ServiceUnavailable, AuthRejected) as e:
                 failed = FilingFailed(f"the Library index could not be checked for duplicates: {e}")
                 return self._filing_failed(s, d, folder, failed)
-            found += in_ready(s.config.ready, d.release, track=d.track)
+            found += await in_ready(s.config.ready, d.release, track=d.track)
             same = tuple(x for x in found if x.kind == "same-release")
             if same:
                 return _hold_duplicate(s, d, folder, same)
@@ -1452,7 +1452,9 @@ class Flow:
         folder, which keeps the genres."""
         assert flag.staging_subfolder is not None
         existing = [
-            d for d in in_ready(s.config.ready, release, track=track) if d.kind == "same-release"
+            d
+            for d in await in_ready(s.config.ready, release, track=track)
+            if d.kind == "same-release"
         ]
         if existing:
             where = ", ".join(d.path or d.title for d in existing)

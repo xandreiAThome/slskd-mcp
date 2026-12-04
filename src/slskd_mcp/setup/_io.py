@@ -9,9 +9,16 @@ import sys
 import tempfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Protocol, cast
+from typing import Any, Protocol, cast
 
 import questionary
+
+
+def _ask_questionary(question: questionary.Question) -> Any:
+    result: Any = question.ask()
+    if result is None:
+        raise KeyboardInterrupt
+    return result
 
 
 class SetupIO(Protocol):
@@ -55,11 +62,9 @@ class ConsoleIO:
         if self._is_interactive():
             if secret:
                 label = f"{prompt} (leave blank to keep current)" if default else prompt
-                raw_q = cast(str | None, questionary.password(label).ask())
+                raw_q = cast(str, _ask_questionary(questionary.password(label)))
             else:
-                raw_q = cast(str | None, questionary.text(prompt, default=default or "").ask())
-            if raw_q is None:
-                raise KeyboardInterrupt
+                raw_q = cast(str, _ask_questionary(questionary.text(prompt, default=default or "")))
             stripped = raw_q.strip()
             if not stripped and default is not None:
                 return default
@@ -79,10 +84,7 @@ class ConsoleIO:
 
     def confirm(self, prompt: str, *, default: bool = False) -> bool:
         if self._is_interactive():
-            result = cast(bool | None, questionary.confirm(prompt, default=default).ask())
-            if result is None:
-                raise KeyboardInterrupt
-            return result
+            return cast(bool, _ask_questionary(questionary.confirm(prompt, default=default)))
 
         hint = "Y/n" if default else "y/N"
         while True:
@@ -102,13 +104,10 @@ class ConsoleIO:
 
         if self._is_interactive():
             q_default = default if default in items else items[0]
-            result = cast(
-                str | None,
-                questionary.select(prompt, choices=items, default=q_default).ask(),
+            return cast(
+                str,
+                _ask_questionary(questionary.select(prompt, choices=items, default=q_default)),
             )
-            if result is None:
-                raise KeyboardInterrupt
-            return result
 
         self.say(prompt)
         default_idx = items.index(default) + 1 if default in items else 1
@@ -143,13 +142,10 @@ class ConsoleIO:
                 questionary.Choice(title=item, value=item, checked=item in default_set)
                 for item in items
             ]
-            result = cast(
-                list[str] | None,
-                questionary.checkbox(prompt, choices=q_choices).ask(),
+            return cast(
+                list[str],
+                _ask_questionary(questionary.checkbox(prompt, choices=q_choices)),
             )
-            if result is None:
-                raise KeyboardInterrupt
-            return result
 
         self.say(prompt)
         for idx, choice in enumerate(items, start=1):
@@ -184,15 +180,15 @@ class ConsoleIO:
     ) -> str:
         if self._is_interactive():
             result = cast(
-                str | None,
-                questionary.path(
-                    prompt,
-                    default=default or "",
-                    only_directories=only_directories,
-                ).ask(),
+                str,
+                _ask_questionary(
+                    questionary.path(
+                        prompt,
+                        default=default or "",
+                        only_directories=only_directories,
+                    )
+                ),
             )
-            if result is None:
-                raise KeyboardInterrupt
             stripped = result.strip()
             if not stripped and default is not None:
                 return default

@@ -36,7 +36,7 @@ class ClientRegistrar(Protocol):
         config_path: Path,
         is_default_config: bool,
         io: SetupIO,
-    ) -> None: ...
+    ) -> Sequence[str] | None: ...
 
 
 @dataclass(frozen=True)
@@ -559,7 +559,7 @@ def _register_one(
     io: SetupIO,
     which: Callable[[str], str | None],
     run_cmd: Callable[[Sequence[str]], CommandResult],
-) -> None:
+) -> bool:
     use_cli = spec.cli_binary is not None and which(spec.cli_binary) is not None
 
     if use_cli:
@@ -567,20 +567,20 @@ def _register_one(
         io.say(f"\n{spec.name}: will run:")
         io.say(f"  {shlex.join(add_cmd)}")
         if not io.confirm(f"Register {SERVER_NAME} in {spec.name}?", default=True):
-            return
+            return False
         if remove_cmd is not None:
             run_cmd(remove_cmd)
         result = run_cmd(add_cmd)
         if result.returncode == 0:
             io.say(f"Registered {SERVER_NAME} in {spec.name}.")
-            return
+            return True
         io.say(f"{spec.name} CLI failed (exit {result.returncode}); falling back.")
 
     snippet = _snippet_text(spec, launch)
     if spec.format_kind not in ("json", "jsonc"):
         io.say(f"\n{spec.name}: add this to {spec.config_path}:")
         io.say(snippet)
-        return
+        return False
 
     io.say(f"\n{spec.name}: will update {spec.config_path} with:")
     io.say(snippet)
@@ -590,15 +590,16 @@ def _register_one(
         else f"Register {SERVER_NAME} in {spec.name}?"
     )
     if not io.confirm(prompt, default=True):
-        return
+        return False
 
     try:
         _write_jsonc_config(spec, launch)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         io.say(f"Could not merge into {spec.config_path} ({exc}). Add this snippet manually:")
         io.say(snippet)
-        return
+        return False
     io.say(f"Updated {spec.config_path}.")
+    return True
 
 
 def default_register_clients(
@@ -613,7 +614,7 @@ def default_register_clients(
     run_cmd: Callable[[Sequence[str]], CommandResult] | None = None,
     argv0: str | None = None,
     executable: str | None = None,
-) -> None:
+) -> list[str]:
     """Detect installed MCP clients and register `slskd-mcp` into each confirmed one."""
     resolved_home = home if home is not None else Path.home()
     resolved_platform = platform if platform is not None else sys.platform
@@ -639,7 +640,7 @@ def default_register_clients(
     detected = [s for s in specs if _is_detected(s, resolved_which)]
     if not detected:
         io.say("No supported MCP clients detected.")
-        return
+        return []
 
     choices: list[str] = []
     defaults: list[str] = []
@@ -657,14 +658,17 @@ def default_register_clients(
         choices,
         default=defaults,
     )
+    applied: list[str] = []
     for label in selected_labels:
         spec = label_to_spec.get(label)
         if spec is None:
             continue
-        _register_one(
+        if _register_one(
             spec,
             launch=launch,
             io=io,
             which=resolved_which,
             run_cmd=resolved_run,
-        )
+        ):
+            applied.append(spec.name)
+    return applied

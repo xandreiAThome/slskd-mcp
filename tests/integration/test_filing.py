@@ -163,7 +163,7 @@ async def test_scan_ready_reads_tagged_releases_and_tracks_in_ready(tmp_path: Pa
     stage_release(f.staged, release)
     await file(f.filer(), release, f.staged)
 
-    hits = scan_ready(f.ready)
+    hits = await scan_ready(f.ready)
 
     assert len(hits.releases) == 1
     assert hits.releases[0].release_id == MBID

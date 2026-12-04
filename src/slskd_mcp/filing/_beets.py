@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import anyio.to_thread
 import beets
 import beets.metadata_plugins
 import beets.plugins
@@ -161,9 +162,13 @@ def retag_genre(paths: Sequence[Path], genres: Sequence[str]) -> None:
             raise FilingFailed(f"could not rewrite the genre tag of {path}: {e}") from e
 
 
-def scan_ready(ready: Path) -> IndexHits:
+async def scan_ready(ready: Path) -> IndexHits:
     """Read audio tags of Releases currently sitting in the Ready folder, for duplicate
     detection. Unreadable or non-audio files are skipped."""
+    return await anyio.to_thread.run_sync(_scan_ready_sync, ready)
+
+
+def _scan_ready_sync(ready: Path) -> IndexHits:
     if not ready.is_dir():
         return IndexHits()
     releases: dict[str, IndexedRelease] = {}

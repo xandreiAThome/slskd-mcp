@@ -125,6 +125,14 @@ _SECTION_SUBSONIC = "3/5 OpenSubsonic"
 _SECTION_QUALITY = "4/5 Quality"
 _SECTION_CLIENTS = "5/5 MCP clients"
 
+_ALL_SECTIONS = (
+    _SECTION_SLSKD,
+    _SECTION_PATHS,
+    _SECTION_SUBSONIC,
+    _SECTION_QUALITY,
+    _SECTION_CLIENTS,
+)
+
 _AUTH_PASSWORD = "Username + password"
 _AUTH_TOKEN = "API token"
 
@@ -134,10 +142,49 @@ _SUMMARY_EDIT = "Edit a setting above"
 _SUMMARY_CANCEL = "Cancel without saving"
 
 _CANCELLED_MSG = "Setup cancelled; no files were changed."
+_CANCELLED_WITH_CLIENTS_MSG = (
+    "Setup cancelled; config was not saved (MCP client changes already applied remain)."
+)
 
 
 def _section_header(io: SetupIO, title: str) -> None:
     io.say(f"\n=== {title} ===")
+
+
+async def _run_section(
+    section: str,
+    *,
+    io: SetupIO,
+    draft: _Draft,
+    slskd: SlskdSetupPort | None,
+    make_slskd: Callable[[str, str], SlskdSetupPort],
+    make_subsonic: Callable[[str, str, str, str], SubsonicSetupPort],
+    registrar: ClientRegistrar,
+    config_path: Path,
+    is_default_config: bool,
+    registered: list[str],
+) -> SlskdSetupPort | None:
+    _section_header(io, section)
+    if section == _SECTION_SLSKD:
+        return await _step_slskd(io, draft, make_slskd)
+    if section == _SECTION_PATHS:
+        assert slskd is not None
+        await _step_downloads(io, draft, slskd)
+        await _step_staging_subdir(io, draft, slskd)
+        _step_ready(io, draft)
+    elif section == _SECTION_SUBSONIC:
+        await _step_subsonic(io, draft, make_subsonic)
+    elif section == _SECTION_QUALITY:
+        _step_quality(io, draft)
+    elif section == _SECTION_CLIENTS:
+        applied = registrar(
+            config_path=config_path,
+            is_default_config=is_default_config,
+            io=io,
+        )
+        if applied:
+            registered.extend(applied)
+    return slskd
 
 
 async def run_setup(
@@ -156,29 +203,23 @@ async def run_setup(
     registrar = register_clients if register_clients is not None else default_register_clients
 
     draft, existing_doc = _load_existing(config_path)
+    registered: list[str] = []
+    slskd: SlskdSetupPort | None = None
 
     try:
-        # 1/5 slskd
-        _section_header(active_io, _SECTION_SLSKD)
-        slskd = await _step_slskd(active_io, draft, make_slskd)
-
-        # 2/5 Paths
-        _section_header(active_io, _SECTION_PATHS)
-        await _step_downloads(active_io, draft, slskd)
-        await _step_staging_subdir(active_io, draft, slskd)
-        _step_ready(active_io, draft)
-
-        # 3/5 OpenSubsonic
-        _section_header(active_io, _SECTION_SUBSONIC)
-        await _step_subsonic(active_io, draft, make_subsonic)
-
-        # 4/5 Quality
-        _section_header(active_io, _SECTION_QUALITY)
-        _step_quality(active_io, draft)
-
-        # 5/5 MCP clients
-        _section_header(active_io, _SECTION_CLIENTS)
-        registrar(config_path=config_path, is_default_config=is_default_config, io=active_io)
+        for section in _ALL_SECTIONS:
+            slskd = await _run_section(
+                section,
+                io=active_io,
+                draft=draft,
+                slskd=slskd,
+                make_slskd=make_slskd,
+                make_subsonic=make_subsonic,
+                registrar=registrar,
+                config_path=config_path,
+                is_default_config=is_default_config,
+                registered=registered,
+            )
 
         # Summary & 4-option menu
         while True:
@@ -200,40 +241,25 @@ async def run_setup(
             elif action == _SUMMARY_EDIT:
                 section = active_io.select(
                     "Which section would you like to edit?",
-                    [
-                        _SECTION_SLSKD,
-                        _SECTION_PATHS,
-                        _SECTION_SUBSONIC,
-                        _SECTION_QUALITY,
-                        _SECTION_CLIENTS,
-                    ],
+                    list(_ALL_SECTIONS),
                 )
-                if section == _SECTION_SLSKD:
-                    _section_header(active_io, _SECTION_SLSKD)
-                    slskd = await _step_slskd(active_io, draft, make_slskd)
-                elif section == _SECTION_PATHS:
-                    _section_header(active_io, _SECTION_PATHS)
-                    await _step_downloads(active_io, draft, slskd)
-                    await _step_staging_subdir(active_io, draft, slskd)
-                    _step_ready(active_io, draft)
-                elif section == _SECTION_SUBSONIC:
-                    _section_header(active_io, _SECTION_SUBSONIC)
-                    await _step_subsonic(active_io, draft, make_subsonic)
-                elif section == _SECTION_QUALITY:
-                    _section_header(active_io, _SECTION_QUALITY)
-                    _step_quality(active_io, draft)
-                elif section == _SECTION_CLIENTS:
-                    _section_header(active_io, _SECTION_CLIENTS)
-                    registrar(
-                        config_path=config_path,
-                        is_default_config=is_default_config,
-                        io=active_io,
-                    )
+                slskd = await _run_section(
+                    section,
+                    io=active_io,
+                    draft=draft,
+                    slskd=slskd,
+                    make_slskd=make_slskd,
+                    make_subsonic=make_subsonic,
+                    registrar=registrar,
+                    config_path=config_path,
+                    is_default_config=is_default_config,
+                    registered=registered,
+                )
             elif action == _SUMMARY_CANCEL:
-                active_io.say(_CANCELLED_MSG)
+                active_io.say(_CANCELLED_WITH_CLIENTS_MSG if registered else _CANCELLED_MSG)
                 return 130
     except KeyboardInterrupt:
-        active_io.say(_CANCELLED_MSG)
+        active_io.say(_CANCELLED_WITH_CLIENTS_MSG if registered else _CANCELLED_MSG)
         return 130
 
     _write_config(config_path, draft, existing_doc)

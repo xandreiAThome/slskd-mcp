@@ -48,7 +48,7 @@ async def check(
     requested by MBID has only itself there, so its other editions aren't looked for.
     """
     library = await in_library(index, release, group, track)
-    ready_hits = in_ready(ready, release, group, track)
+    ready_hits = await in_ready(ready, release, group, track)
     found = [
         *library,
         *ready_hits,
@@ -58,7 +58,7 @@ async def check(
     return sorted(found, key=lambda d: DUPLICATE_KINDS.index(d.kind))
 
 
-def in_ready(
+async def in_ready(
     ready: Path | None,
     release: Release,
     group: ReleaseGroup | None = None,
@@ -68,7 +68,7 @@ def in_ready(
     folder, matched by embedded MusicBrainz IDs or by artist and title."""
     if ready is None:
         return []
-    hits = scan_ready(ready)
+    hits = await scan_ready(ready)
     others = [r.id for r in (group.releases if group else ()) if r.id != release.id]
     found = _releases(hits.releases, release, others, by_name=True)
     if track is not None:
