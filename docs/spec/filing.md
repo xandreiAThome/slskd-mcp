@@ -26,7 +26,7 @@ From [Tagging and filing engine: beets vs. direct API vs. Picard](https://github
 
 ## Filing a succeeded Download
 
-1. **Adopt embedded edition (when unpinned):** when the Download (or retried Flag) was not explicitly pinned to a Release by `mbid`, read `mb_albumid` from every audio file in the staged folder via `mediafile`. If every audio file agrees on the exact same non-empty `mb_albumid` and it differs from the pre-chosen Release's MBID, look it up through our MusicBrainz client (`lookup_release`).
+1. **Adopt embedded edition (when unpinned):** when the Download (or retried `weak-match` / `filing-failed` Flag) was not explicitly pinned to a Release by `mbid`, read `mb_albumid` from every audio file in the staged folder via `mediafile`. If every audio file agrees on the exact same non-empty `mb_albumid` and it differs from the pre-chosen Release's MBID, look it up through our MusicBrainz client (`lookup_release`).
    - If MusicBrainz is temporarily unreachable (`ServiceUnavailable`), treat the attempt as transient `filing_failed` rather than falling back to the pre-chosen Release and falsely tripping `weak-match`.
    - If the MBID is unknown (`None` / 400 / 404), keep the pre-chosen Release.
    - Adopt the looked-up Release when it belongs to the same Release group (`release_group_id` matches), has status `Official` (case-insensitive), and—for a single-Track Download—contains the wanted Track (`recording_id` first, then case-insensitive title). Otherwise keep the pre-chosen Release.

@@ -1158,6 +1158,8 @@ class Flow:
                 f"MusicBrainz could not be reached to look up embedded Release ID: {e}"
             )
             return self._filing_failed(s, d, folder, failed)
+        if not d.pinned_edition and d.candidate.release.id and release.id != d.candidate.release.id:
+            adopted_from = d.candidate.release
         reported = replace(d, release=release, track=track) if adopted_from is not None else d
         if not d.allow_duplicate:
             # The duplicate check again: the Release may have been filed or tagged since it was
@@ -1166,12 +1168,12 @@ class Flow:
                 found = await in_library(s.library_index, release, track=track)
             except (ServiceUnavailable, AuthRejected) as e:
                 failed = FilingFailed(f"the Library index could not be checked for duplicates: {e}")
-                return self._filing_failed(s, d, folder, failed)
+                return self._filing_failed(s, reported, folder, failed)
             found += await in_ready(s.config.ready, release, track=track)
             same = tuple(x for x in found if x.kind == "same-release")
             if same:
                 return _hold_duplicate(s, reported, folder, same)
-        if adopted_from is None:
+        if release.id == d.release.id:
             release, track = await _enrich_release(s, release, track)
         _staging_dir_exists(folder)
         try:
@@ -1206,16 +1208,7 @@ class Flow:
                     s, reported, folder, "weak-match", outcome.reason, outcome.reason
                 )
             case Filed():
-                s.store.clear_blocking_flags(release.id, d.staging_subfolder)
-                if adopted_from is not None:
-                    s.store.clear_blocking_flags(adopted_from.id, d.staging_subfolder)
-                notes = _filing_notes(
-                    outcome,
-                    s.config.download.quality,
-                    adopted_from=adopted_from,
-                    adopted_to=release if adopted_from is not None else None,
-                )
-                thin = attach_to_thin_genre(s, release, outcome.paths)
+                notes, thin = _filed_effects(s, d.staging_subfolder, release, adopted_from, outcome)
                 return _settled(
                     reported,
                     folder,
@@ -1413,7 +1406,14 @@ class Flow:
                     return NotFoundItem(flag.subject, "this Flag has no staged Release to file")
                 genre = Decided(flag.genres, None)
                 return await self._file_staged(
-                    s, flag, release, track, genre, pinned_edition=pinned_edition
+                    s,
+                    flag,
+                    release,
+                    track,
+                    genre,
+                    pinned_edition=pinned_edition,
+                    adopt=not pinned_edition,
+                    explicit_pin=mbid is not None,
                 )
             case "missing-release" if flag.staging_subfolder is not None:
                 # An override download is staged: import it once MusicBrainz has the Release,
@@ -1498,7 +1498,7 @@ class Flow:
         if genre.thin is not None:
             raise_thin_genre(s, release, genre.thin)
         return await self._file_staged(
-            s, flag, release, track, genre.decided, pinned_edition=pinned_edition
+            s, flag, release, track, genre.decided, pinned_edition=pinned_edition, adopt=False
         )
 
     async def _file_staged(
@@ -1510,15 +1510,19 @@ class Flow:
         genre: Decided,
         *,
         pinned_edition: bool = False,
+        adopt: bool = False,
+        explicit_pin: bool = False,
     ) -> FiledItem | FilingFailedItem | Flagged:
         """Import a Flag's staged folder as `release`, under `genre`. Filing clears its
         blocking Flags; a weak match leaves (or turns it into) a weak-match Flag on the
         folder, which keeps the genres."""
         assert flag.staging_subfolder is not None
         folder = s.config.staging / flag.staging_subfolder
-        release, track, adopted_from = await _adopt_release(
-            s, folder, release, track, pinned_edition=pinned_edition
-        )
+        adopted_from: Release | None = None
+        if adopt:
+            release, track, adopted_from = await _adopt_release(
+                s, folder, release, track, pinned_edition=pinned_edition
+            )
         existing = [
             d
             for d in await in_ready(s.config.ready, release, track=track)
@@ -1527,15 +1531,16 @@ class Flow:
         if existing:
             where = ", ".join(d.path or d.title for d in existing)
             reason = f"{release.display_name} is already in the Ready folder, at {where}"
-            s.store.save_flag(
-                replace(
-                    flag,
-                    release=release,
-                    track=track,
-                    pinned_edition=pinned_edition,
-                    reason=reason,
-                )
+            saved_flag = replace(
+                flag,
+                reason=reason,
+                **(
+                    {"release": release, "track": track, "pinned_edition": pinned_edition}
+                    if explicit_pin
+                    else {}
+                ),
             )
+            s.store.save_flag(saved_flag)
             return Flagged(flag.subject, reason, ALREADY_FILED_HINT, flag.id, flag.kind)
         async with self._filing:
             enriched_release, enriched_track = (
@@ -1569,29 +1574,23 @@ class Flow:
                     return Flagged(
                         flag.subject, f"filing failed: {e}", RETRY_HINT, flag.id, flag.kind
                     )
-                s.store.save_flag(
-                    replace(
-                        flag,
-                        release=release,
-                        track=track,
-                        pinned_edition=pinned_edition,
-                        reason=str(e),
-                    )
+                saved_flag = replace(
+                    flag,
+                    reason=str(e),
+                    **(
+                        {"release": release, "track": track, "pinned_edition": pinned_edition}
+                        if explicit_pin
+                        else {}
+                    ),
                 )
+                s.store.save_flag(saved_flag)
                 return Flagged(flag.subject, str(e), FILING_RETRY_HINT, flag.id, flag.kind)
         match outcome:
             case Filed():
                 s.store.delete_flag(flag.id)
-                s.store.clear_blocking_flags(release.id, flag.staging_subfolder)
-                if adopted_from is not None:
-                    s.store.clear_blocking_flags(adopted_from.id, flag.staging_subfolder)
-                notes = _filing_notes(
-                    outcome,
-                    s.config.download.quality,
-                    adopted_from=adopted_from,
-                    adopted_to=release if adopted_from is not None else None,
+                notes, thin = _filed_effects(
+                    s, flag.staging_subfolder, release, adopted_from, outcome
                 )
-                thin = attach_to_thin_genre(s, release, outcome.paths)
                 return FiledItem(release, outcome.paths, notes, thin)
             case WeakMatch():
                 if flag.kind != "weak-match":
@@ -1888,21 +1887,38 @@ def _missing(folder: Path, names: Sequence[str]) -> list[str]:
     return missing
 
 
+def _filed_effects(
+    s: Services,
+    staging_subfolder: str,
+    release: Release,
+    adopted_from: Release | None,
+    outcome: Filed,
+) -> tuple[tuple[FilingNote, ...], ThinGenre | None]:
+    """Clear blocking Flags, build notes, and attach Library paths to any thin-genre Flag."""
+    s.store.clear_blocking_flags(release.id, staging_subfolder)
+    if adopted_from is not None:
+        s.store.clear_blocking_flags(adopted_from.id, staging_subfolder)
+    adopted = (adopted_from, release) if adopted_from is not None else None
+    notes = _filing_notes(outcome, s.config.download.quality, adopted=adopted)
+    thin = attach_to_thin_genre(s, release, outcome.paths)
+    return notes, thin
+
+
 def _filing_notes(
     filed: Filed,
     accepted: Sequence[QualityTier],
     *,
-    adopted_from: Release | None = None,
-    adopted_to: Release | None = None,
+    adopted: tuple[Release, Release] | None = None,
 ) -> tuple[FilingNote, ...]:
     """Every note the report of a filed Release carries."""
     notes: list[FilingNote] = []
-    if adopted_from is not None and adopted_to is not None:
+    if adopted is not None:
+        original, target = adopted
         notes.append(
             FilingNote(
                 "edition-adopted",
-                f"Adopted {adopted_to.display_name} ({adopted_to.id}) from embedded tags "
-                f"instead of pre-chosen {adopted_from.display_name} ({adopted_from.id})",
+                f"Adopted {target.display_name} ({target.id}) from embedded tags "
+                f"instead of pre-chosen {original.display_name} ({original.id})",
                 (),
             )
         )

@@ -215,7 +215,7 @@ async def test_check_downloads_reports_adopted_edition_and_note(tmp_path: Path):
         [batch] = fakes.slskd.queued
         fakes.slskd.complete(batch, write_files=False)
         dest = fakes.downloads / fakes.slskd.queued[batch].destination
-        stage_release(dest, jp, album_mbid=KID_A)
+        stage_release(dest, jp, release_mbid=KID_A)
 
         done = await call(client, "check_downloads")
 

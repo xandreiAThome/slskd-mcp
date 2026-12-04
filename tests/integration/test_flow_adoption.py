@@ -14,13 +14,11 @@ from slskd_mcp.flow import (
     DownloadReport,
     FiledItem,
     Flagged,
-    NeedsOverrideChoice,
     Queued,
     RequestItem,
 )
 from tests.fakes.audio import stage_release
-from tests.fakes.releases import JP, TRACKS, US, ok_computer
-from tests.fakes.slskd import folder_of
+from tests.fakes.releases import JP, US, ok_computer
 from tests.fakes.subsonic import ok_computer_in_library
 from tests.integration.test_flow import World, share_flac, world
 
@@ -44,13 +42,13 @@ def complete_with_tags(
     w: World,
     release: Release,
     *,
-    album_mbid: str | None,
+    release_mbid: str | None,
     skip: tuple[int, ...] = (),
 ) -> None:
     batch_id = list(w.slskd.queued)[-1]
     w.slskd.complete(batch_id, write_files=False)
     destination = w.slskd.queued[batch_id].destination
-    stage_release(w.downloads / destination, release, skip=skip, album_mbid=album_mbid)
+    stage_release(w.downloads / destination, release, skip=skip, release_mbid=release_mbid)
 
 
 async def test_unpinned_download_adopts_official_same_group_edition_and_adds_note(tmp_path: Path):
@@ -62,7 +60,7 @@ async def test_unpinned_download_adopts_official_same_group_edition_and_adds_not
 
     queued = await queue_unpinned(w)
     assert queued.download.release.id == US
-    complete_with_tags(w, jp, album_mbid=JP)
+    complete_with_tags(w, jp, release_mbid=JP)
 
     [report] = await w.flow.check_downloads()
 
@@ -87,7 +85,7 @@ async def test_single_track_adopts_edition_matching_by_recording_id_then_title(t
     share_flac(w, "u")
 
     await queue_unpinned(w, track="Paranoid Android")
-    complete_with_tags(w, us, album_mbid=JP, skip=(0, 2))
+    complete_with_tags(w, us, release_mbid=JP, skip=(0, 2))
 
     [report] = await w.flow.check_downloads()
 
@@ -111,7 +109,7 @@ async def test_single_track_falls_back_to_case_insensitive_title_match(tmp_path:
     share_flac(w, "u")
 
     await queue_unpinned(w, track="Paranoid Android")
-    complete_with_tags(w, us, album_mbid=JP, skip=(0, 2))
+    complete_with_tags(w, us, release_mbid=JP, skip=(0, 2))
 
     [report] = await w.flow.check_downloads()
 
@@ -130,7 +128,7 @@ async def test_single_track_skips_adoption_when_track_not_on_embedded_release(tm
     share_flac(w, "u")
 
     await queue_unpinned(w, track="Paranoid Android")
-    complete_with_tags(w, us, album_mbid=JP, skip=(0, 2))
+    complete_with_tags(w, us, release_mbid=JP, skip=(0, 2))
 
     [report] = await w.flow.check_downloads()
 
@@ -148,7 +146,7 @@ async def test_explicit_mbid_pin_skips_adoption(tmp_path: Path):
 
     [queued] = await w.flow.request([RequestItem(mbid=US)], auto_download=True)
     assert isinstance(queued, Queued)
-    complete_with_tags(w, jp, album_mbid=JP)
+    complete_with_tags(w, jp, release_mbid=JP)
 
     [report] = await w.flow.check_downloads()
 
@@ -174,7 +172,7 @@ async def test_fallback_from_pinned_request_keeps_pinned_edition(tmp_path: Path)
     assert falling.state == "in_progress"
     assert falling.replaces == queued.download.id
 
-    complete_with_tags(w, jp, album_mbid=JP)
+    complete_with_tags(w, jp, release_mbid=JP)
     [report] = await w.flow.check_downloads()
 
     assert report.state == "filed"
@@ -193,7 +191,7 @@ async def test_mixed_or_missing_embedded_mbid_skips_adoption(tmp_path: Path):
     batch_id = list(w.slskd.queued)[-1]
     w.slskd.complete(batch_id, write_files=False)
     folder = w.downloads / w.slskd.queued[batch_id].destination
-    files = stage_release(folder, us, album_mbid=JP)
+    files = stage_release(folder, us, release_mbid=JP)
     tags = mutagen.flac.FLAC(files[1])
     tags.pop("musicbrainz_albumid")
     tags.save()
@@ -212,7 +210,7 @@ async def test_unknown_embedded_mbid_skips_adoption(tmp_path: Path):
     share_flac(w, "u")
 
     await queue_unpinned(w)
-    complete_with_tags(w, us, album_mbid=JP)  # JP not in MusicBrainz
+    complete_with_tags(w, us, release_mbid=JP)  # JP not in MusicBrainz
 
     [report] = await w.flow.check_downloads()
 
@@ -230,7 +228,7 @@ async def test_different_release_group_skips_adoption(tmp_path: Path):
     share_flac(w, "u")
 
     await queue_unpinned(w)
-    complete_with_tags(w, other_group, album_mbid=JP)
+    complete_with_tags(w, other_group, release_mbid=JP)
 
     [report] = await w.flow.check_downloads()
 
@@ -251,7 +249,7 @@ async def test_non_official_embedded_release_skips_adoption(tmp_path: Path, bad_
     share_flac(w, "u")
 
     await queue_unpinned(w)
-    complete_with_tags(w, non_official, album_mbid=JP)
+    complete_with_tags(w, non_official, release_mbid=JP)
 
     [report] = await w.flow.check_downloads()
 
@@ -268,7 +266,7 @@ async def test_service_unavailable_during_adoption_is_transient_filing_failed(tm
     share_flac(w, "u")
 
     await queue_unpinned(w)
-    complete_with_tags(w, jp, album_mbid=JP)
+    complete_with_tags(w, jp, release_mbid=JP)
     w.mb.lookup_error = ServiceUnavailable("musicbrainz", "503 busy")
 
     for _ in range(2):
@@ -293,7 +291,7 @@ async def test_three_service_unavailables_during_adoption_raise_filing_failed_fl
     share_flac(w, "u")
 
     await queue_unpinned(w)
-    complete_with_tags(w, jp, album_mbid=JP)
+    complete_with_tags(w, jp, release_mbid=JP)
     w.mb.lookup_error = ServiceUnavailable("musicbrainz", "503 busy")
 
     for _ in range(2):
@@ -307,6 +305,31 @@ async def test_three_service_unavailables_during_adoption_raise_filing_failed_fl
     assert flag.pinned_edition is False
 
 
+async def test_transient_filing_failure_after_adoption_preserves_edition_adopted_note(
+    tmp_path: Path,
+):
+    w = world(tmp_path, auto_download=True)
+    us = official(ok_computer(US))
+    jp = official(ok_computer(JP))
+    w.mb.add_group(us, jp)
+    share_flac(w, "u")
+
+    await queue_unpinned(w)
+    complete_with_tags(w, jp, release_mbid=JP)
+    w.library.error = ServiceUnavailable("opensubsonic", "down")
+
+    [failed] = await w.flow.check_downloads()
+    assert failed.state == "filing_failed"
+    assert failed.download.release.id == JP
+
+    w.library.error = None
+    [filed] = await w.flow.check_downloads()
+
+    assert filed.state == "filed"
+    assert filed.download.release.id == JP
+    assert [n.kind for n in filed.notes] == ["edition-adopted"]
+
+
 async def test_adopted_release_already_in_library_stops_as_duplicate(tmp_path: Path):
     w = world(tmp_path, auto_download=True)
     us = official(ok_computer(US))
@@ -316,7 +339,7 @@ async def test_adopted_release_already_in_library_stops_as_duplicate(tmp_path: P
 
     await queue_unpinned(w)
     w.library.add(ok_computer_in_library(JP))
-    complete_with_tags(w, jp, album_mbid=JP)
+    complete_with_tags(w, jp, release_mbid=JP)
 
     [report] = await w.flow.check_downloads()
 
@@ -329,6 +352,7 @@ async def test_adopted_release_already_in_library_stops_as_duplicate(tmp_path: P
     assert isinstance(filed, DownloadReport)
     assert filed.state == "filed"
     assert filed.download.release.id == JP
+    assert [n.kind for n in filed.notes] == ["edition-adopted"]
 
 
 async def test_adopted_release_already_in_ready_stops_as_duplicate(tmp_path: Path):
@@ -339,8 +363,8 @@ async def test_adopted_release_already_in_ready_stops_as_duplicate(tmp_path: Pat
     share_flac(w, "u")
 
     await queue_unpinned(w)
-    stage_release(w.filer.ready / "Radiohead - OK Computer (1997)", jp, album_mbid=JP)
-    complete_with_tags(w, jp, album_mbid=JP)
+    stage_release(w.filer.ready / "Radiohead - OK Computer (1997)", jp, release_mbid=JP)
+    complete_with_tags(w, jp, release_mbid=JP)
 
     [report] = await w.flow.check_downloads()
 
@@ -363,7 +387,7 @@ async def test_allow_duplicate_files_adopted_release_anyway(tmp_path: Path):
         allow_duplicate=True,
     )
     assert isinstance(queued, Queued)
-    complete_with_tags(w, jp, album_mbid=JP)
+    complete_with_tags(w, jp, release_mbid=JP)
 
     [report] = await w.flow.check_downloads()
 
@@ -380,7 +404,7 @@ async def test_weak_match_on_adopted_release_flags_against_adopted_release(tmp_p
     share_flac(w, "u")
 
     await queue_unpinned(w)
-    complete_with_tags(w, jp, album_mbid=JP)
+    complete_with_tags(w, jp, release_mbid=JP)
     w.filer.weak_match("weak match (0.30): 1 Track(s) of the Release missing")
 
     [report] = await w.flow.check_downloads()
@@ -401,13 +425,13 @@ async def test_unpinned_weak_match_retry_without_mbid_adopts_embedded_mbid(tmp_p
     share_flac(w, "u")
 
     await queue_unpinned(w)
-    complete_with_tags(w, us, album_mbid=None)
+    complete_with_tags(w, us, release_mbid=None)
     w.filer.weak_match("weak match (0.30)")
     [report] = await w.flow.check_downloads()
     assert report.flag_id is not None
 
     folder = w.staging / report.download.staging_subfolder
-    stage_release(folder, jp, album_mbid=JP)
+    stage_release(folder, jp, release_mbid=JP)
     w.filer.match()
 
     [(_, outcome)] = await w.flow.manage_pending("retry", ids=[report.flag_id])
@@ -426,7 +450,7 @@ async def test_unpinned_filing_failed_retry_without_mbid_adopts_embedded_mbid(tm
     share_flac(w, "u")
 
     await queue_unpinned(w)
-    complete_with_tags(w, us, album_mbid=None)
+    complete_with_tags(w, us, release_mbid=None)
     w.filer.fail("read-only")
     for _ in range(2):
         await w.flow.check_downloads()
@@ -435,7 +459,7 @@ async def test_unpinned_filing_failed_retry_without_mbid_adopts_embedded_mbid(tm
     assert report.flag_id is not None
 
     folder = w.staging / report.download.staging_subfolder
-    stage_release(folder, jp, album_mbid=JP)
+    stage_release(folder, jp, release_mbid=JP)
     w.filer.fail("")
 
     [(_, outcome)] = await w.flow.manage_pending("retry", ids=[report.flag_id])
@@ -454,7 +478,7 @@ async def test_pinned_weak_match_retry_without_mbid_skips_adoption(tmp_path: Pat
 
     [queued] = await w.flow.request([RequestItem(mbid=US)], auto_download=True)
     assert isinstance(queued, Queued)
-    complete_with_tags(w, jp, album_mbid=JP)
+    complete_with_tags(w, jp, release_mbid=JP)
     w.filer.weak_match("weak match (0.30)")
     [report] = await w.flow.check_downloads()
     assert report.flag_id is not None
@@ -475,7 +499,7 @@ async def test_weak_match_retry_with_mbid_skips_adoption_and_persists_pin(tmp_pa
     share_flac(w, "u")
 
     await queue_unpinned(w)
-    complete_with_tags(w, jp, album_mbid=JP)
+    complete_with_tags(w, jp, release_mbid=JP)
     w.filer.weak_match("weak match (0.30)")
     [report] = await w.flow.check_downloads()
     assert report.flag_id is not None
@@ -491,29 +515,3 @@ async def test_weak_match_retry_with_mbid_skips_adoption_and_persists_pin(tmp_pa
     assert isinstance(retry_2, FiledItem)
     assert retry_2.release.id == US
     assert retry_2.notes == ()
-
-
-async def test_staged_missing_release_retry_without_mbid_adopts_embedded_mbid(tmp_path: Path):
-    w = world(tmp_path)
-    w.mb.releases.clear()
-    [missing] = await w.flow.request([RequestItem(artist="Radiohead", release="OK Computer")])
-    assert isinstance(missing, Flagged) and missing.override_choice_id is not None
-    w.slskd.share("u", folder_of(*TRACKS, folder="@@u\\Radiohead\\OK Computer"))
-    offered = await w.flow.choose(missing.override_choice_id)
-    assert isinstance(offered, NeedsOverrideChoice)
-    queued = await w.flow.choose(offered.choices[0].choice_id)
-    assert isinstance(queued, Queued)
-
-    us = official(ok_computer(US))
-    jp = official(ok_computer(JP))
-    complete_with_tags(w, jp, album_mbid=JP)
-    [held] = await w.flow.check_downloads()
-    assert (held.state, held.flag) == ("flagged", "missing-release")
-    assert held.flag_id is not None
-
-    w.mb.add_group(us, jp)
-    [(_, filed)] = await w.flow.manage_pending("retry", ids=[held.flag_id])
-
-    assert isinstance(filed, FiledItem)
-    assert filed.release.id == JP
-    assert [n.kind for n in filed.notes] == ["edition-adopted"]
