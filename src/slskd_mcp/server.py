@@ -1403,9 +1403,13 @@ def _note(n: FilingNote) -> FilingNoteOut:
 
 
 def _ok(model: BaseModel, summary: str) -> CallToolResult:
+    payload = model.model_dump(mode="json")
     return CallToolResult(
-        content=[TextContent(type="text", text=summary)],
-        structured_content=model.model_dump(mode="json"),
+        content=[
+            TextContent(type="text", text=summary),
+            TextContent(type="text", text=json.dumps(payload)),
+        ],
+        structured_content=payload,
     )
 
 
