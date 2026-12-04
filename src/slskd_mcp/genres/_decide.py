@@ -9,9 +9,6 @@ from typing import Literal
 
 from slskd_mcp.domain import Genre, Release
 
-TAG_GENRES = 3
-"""How many specific genres the `genre` tag holds."""
-
 Source = Literal["musicbrainz", "discogs", "artist", "suggestion"]
 
 _SEPARATORS = re.compile(r"[\s\-_/]+")
@@ -41,34 +38,39 @@ class GenreSources:
 
     @property
     def musicbrainz(self) -> tuple[Genre, ...]:
-        """The Release group's and the Release's genres, votes summed by name."""
+        """The Release group's and the Release's positively voted genres, votes summed by name."""
         return _summed((*self.release_group, *self.release))
 
-    def musicbrainz_thin(self, min_votes: int) -> bool:
-        """No Release group or Release genre has at least `min_votes` votes."""
-        return is_thin((*self.release_group, *self.release), min_votes)
+    @property
+    def without_musicbrainz(self) -> GenreSources:
+        """The fallback sources only: Discogs, Artist, and the model suggestion."""
+        return replace(self, release_group=(), release=())
+
+    def musicbrainz_thin(self, max_genres: int) -> bool:
+        """At most `max_genres` distinct MusicBrainz genres have at least 1 positive vote."""
+        return is_thin((*self.release_group, *self.release), max_genres)
 
 
 @dataclass(frozen=True)
 class Decided:
     genres: tuple[str, ...]
-    """The top specific genres by votes from `source`, for the `genre` tag."""
+    """Every voted specific genre from `source`, sorted by votes, for the `genre` tag."""
     source: Source | None
     """Where `genres` came from; None when no source had any."""
 
 
-def is_thin(genres: Iterable[Genre], min_votes: int) -> bool:
-    """No genre has at least `min_votes` votes. No genres at all is thin."""
-    return not any(g.count >= min_votes for g in genres)
+def is_thin(genres: Iterable[Genre], max_genres: int) -> bool:
+    """At most `max_genres` distinct genres have a positive vote (`count >= 1`)."""
+    return len(_summed(genres)) <= max_genres
 
 
-def decide(sources: GenreSources, *, thin_votes: int) -> Decided:
-    """Pick the top specific genres from the first source that has any.
+def decide(sources: GenreSources) -> Decided:
+    """Pick all positively voted specific genres from the first source that has any.
 
-    MusicBrainz's Release group and Release genres come first unless thin; then Discogs, the
-    artist's genres, and last the model's suggestion."""
+    MusicBrainz's Release group and Release genres come first whenever at least one genre has a
+    positive vote; otherwise Discogs, then the artist's genres, and last the model's suggestion."""
     chain: list[tuple[Source, Sequence[Genre]]] = [
-        ("musicbrainz", () if sources.musicbrainz_thin(thin_votes) else sources.musicbrainz),
+        ("musicbrainz", sources.musicbrainz),
         ("discogs", _summed(sources.discogs)),
         ("artist", _summed(sources.artist)),
         ("suggestion", _summed(Genre(g) for g in sources.suggested)),
@@ -77,15 +79,20 @@ def decide(sources: GenreSources, *, thin_votes: int) -> Decided:
     source: Source | None = found[0][0] if found else None
     genres: Sequence[Genre] = found[0][1] if found else ()
     ranked = sorted(genres, key=lambda g: -g.count)
-    tag = tuple(g.name for g in ranked[:TAG_GENRES])
+    tag = tuple(g.name for g in ranked)
     return Decided(tag, source)
 
 
 def _summed(genres: Iterable[Genre]) -> tuple[Genre, ...]:
-    """One entry per normalised name, votes summed, first spelling kept, in first-seen order."""
+    """One entry per normalised name for positively voted genres, votes summed, first spelling
+    kept, in first-seen order."""
     by_name: dict[str, Genre] = {}
     for g in genres:
+        if g.count < 1:
+            continue
         key = _normalise(g.name)
+        if not key:
+            continue
         seen = by_name.get(key)
         by_name[key] = replace(seen, count=seen.count + g.count) if seen else g
     return tuple(by_name.values())

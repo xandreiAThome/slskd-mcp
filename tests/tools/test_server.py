@@ -834,13 +834,18 @@ async def test_a_thin_genre_retry_once_voted_reports_the_retagged_files(tmp_path
         [batch] = fakes.slskd.queued
         fakes.slskd.complete(batch)
         [report] = (await call(client, "check_downloads"))["downloads"]
-        fakes.mb.add(replace(ok_computer(), release_group_genres=(Genre("art rock", 4),)))
+        fakes.mb.add(
+            replace(
+                ok_computer(),
+                release_group_genres=(Genre("art rock", 4), Genre("alternative rock", 2)),
+            )
+        )
 
         retried = await call(client, "manage_pending", {"action": "retry", "ids": [flag_id]})
 
     result = retried["results"][0]["result"]
     assert result["status"] == "retagged"
-    assert result["genres"] == ["art rock"]
+    assert result["genres"] == ["art rock", "alternative rock"]
     assert result["library_paths"] == report["library_paths"]
 
 

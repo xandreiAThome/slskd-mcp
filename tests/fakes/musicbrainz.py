@@ -15,6 +15,7 @@ from slskd_mcp.domain import (
     SearchTerms,
     UrlLinks,
 )
+from slskd_mcp.errors import ServiceUnavailable
 
 _STRICTNESS = list(SearchMode)
 
@@ -42,6 +43,7 @@ class FakeMusicBrainz:
         self.links: dict[str, UrlLinks] = {}
         """What MusicBrainz links to each URL."""
         self.url_lookups: list[str] = []
+        self.lookup_error: ServiceUnavailable | None = None
 
     # --- Scenario setup -------------------------------------------------------------
 
@@ -80,6 +82,8 @@ class FakeMusicBrainz:
 
     async def lookup_release(self, mbid: str) -> Release | None:
         self.lookups.append(mbid)
+        if self.lookup_error is not None:
+            raise self.lookup_error
         return self.releases.get(mbid)
 
     async def release_group_releases(self, release_group_id: str) -> tuple[Release, ...]:

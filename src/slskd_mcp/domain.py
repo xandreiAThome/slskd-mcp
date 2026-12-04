@@ -54,6 +54,22 @@ class Track:
     credit: ArtistCredit | None = None
     media: str | None = None
     """The format of the Track's medium: `CD`, `12" Vinyl`, `Digital Media`…"""
+    release_track_id: str | None = None
+    """The Release track MBID (`mb_releasetrackid`), distinct from the recording MBID."""
+    disctitle: str | None = None
+    """The medium's own title, when named."""
+    track_alt: str | None = None
+    """MusicBrainz track number as printed (e.g. `A1`, `B2` on vinyl)."""
+    isrc: str | None = None
+    """Recording ISRCs, `;`-joined when a recording carries more than one."""
+    work: str | None = None
+    work_id: str | None = None
+    work_disambiguation: str | None = None
+    arrangers: tuple[str, ...] = ()
+    composers: tuple[str, ...] = ()
+    composer_sort: str | None = None
+    lyricists: tuple[str, ...] = ()
+    remixers: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -85,6 +101,7 @@ class Release:
     credit: ArtistCredit | None = None
     label: str | None = None
     catalog_number: str | None = None
+    catalog_numbers: tuple[str, ...] = ()
     # The type and status fields are plain `str`, not `Literal`s: MusicBrainz adds to these
     # vocabularies, and the values only pass through to tags.
     primary_type: str | None = None
@@ -94,10 +111,14 @@ class Release:
     status: str | None = None
     """`Official`, `Promotion`, `Bootleg`…"""
     barcode: str | None = None
+    asin: str | None = None
+    disambiguation: str | None = None
+    release_group_disambiguation: str | None = None
     script: str | None = None
     """ISO 15924 code of the tracklist's script: `Latn`."""
     language: str | None = None
     """ISO 639-3 code of the tracklist's language: `eng`."""
+    languages: tuple[str, ...] = ()
     genres: tuple[Genre, ...] = ()
     """The Release's own MusicBrainz genres, as listed (unsorted)."""
     release_group_genres: tuple[Genre, ...] = ()
@@ -468,7 +489,7 @@ class Download:
     enqueue_failures: tuple[EnqueueFailure, ...]
     queued_at: datetime
     genres: tuple[str, ...] = ()
-    """Up to three specific genres, written to the files' genre tag."""
+    """Specific genres, written to the files' genre tag."""
     retries: int = 0
     """How many times the failed files have been re-queued from the same Candidate."""
     arrived: tuple[TransferStatus, ...] = ()

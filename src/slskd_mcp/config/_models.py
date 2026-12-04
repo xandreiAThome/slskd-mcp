@@ -46,7 +46,7 @@ class PathsConfig(_Section):
 
 class MusicBrainzConfig(_Section):
     contact: str = ""
-    thin_genre_votes: int = 2
+    thin_genre_max: int = Field(default=1, ge=0)
 
 
 class DiscogsConfig(_Section):

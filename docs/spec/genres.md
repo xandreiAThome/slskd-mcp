@@ -6,23 +6,24 @@ All genre logic lives in slskd-mcp; beets' genre plugins are off. Top-level genr
 
 ## Sources, in order
 
-1. MusicBrainz **Release group + Release** genres, unless thin.
-2. **Discogs** genres and styles, only when a token is set.
-3. MusicBrainz **artist** genres. These fill in the tag only; they never prevent a thin-genre Flag.
-4. The **model's suggestion**.
+1. MusicBrainz Release group and Release genres (every genre with at least 1 positive vote).
+2. Discogs genres and styles, only when a token is set.
+3. MusicBrainz artist genres. These fill in the tag or Flag suggestions only. They never prevent a thin-genre Flag.
+4. The model suggestion.
 
-MusicBrainz genre lists aren't sorted by count; sort them ourselves.
+MusicBrainz genre lists are not sorted by count. Sort them from highest votes to lowest.
 
 ## Tag
 
-- The `genre` tag holds the **top 3 specific genres** by votes from the winning source, as multiple values.
-- Decided at resolve time, **before downloading**, and saved on the Download record.
+- The `genre` tag holds every genre with at least 1 positive vote from the winning source, sorted from highest votes to lowest, as multiple values. MusicBrainz genre names stay lowercase as returned.
+- Whenever MusicBrainz has at least 1 voted genre on the Release or Release group, write those MusicBrainz genres to the `genre` tag. Fall back to Discogs, then Artist genres, then the model suggestion for the `genre` tag only when MusicBrainz has 0 voted genres.
+- Decided at resolve time, before downloading, and saved on the Download record.
 
 ## Thin-genre Flag
 
-- Raised when no Release group or Release genre has at least `musicbrainz.thin_genre_votes` votes (default **2**). No genres at all is thin.
-- Computed from **MusicBrainz only**, and raised even when another source filled the gap.
-- **Advisory**, with the Release group as subject ([`state.md`](state.md)). Saved when the Download is queued, and shown right away in the Candidate choice and the completion report.
-- Carries the voting link `https://musicbrainz.org/release-group/<mbid>/tags` and the **suggested genres to vote for**, taken from whichever source filled the gap.
-- On `manage_pending` `retry`: if MusicBrainz now has enough votes, retag the files in place **only if they are still in the Ready folder**; otherwise report the updated genres and clear the Flag without touching the Library.
+- Raised when MusicBrainz has `musicbrainz.thin_genre_max` (default `1`) or fewer distinct voted genres (count at least 1) across the Release group and Release. Zero or 1 distinct voted genres is thin by default; 2 or more clears it.
+- Computed from MusicBrainz only, and raised even when MusicBrainz had 1 voted genre or another source filled the gap.
+- Advisory, with the Release group as subject ([`state.md`](state.md)). Saved when the Download is queued, and shown right away in the Candidate choice and the completion report.
+- Carries the voting link `https://musicbrainz.org/release-group/<mbid>/tags` and the suggested genres to vote for, taken from the fallback chain (Discogs, then Artist genres, then the model suggestion) even when 1 MusicBrainz genre was written to the `genre` tag.
+- On `manage_pending` `retry`: if MusicBrainz now has more than `musicbrainz.thin_genre_max` distinct voted genres, retag the files in place with all voted MusicBrainz genres only if they are still in the Ready folder. Otherwise report the updated genres and clear the Flag without touching the Library.
 - Not raised for a Release group with a thin-genre override.

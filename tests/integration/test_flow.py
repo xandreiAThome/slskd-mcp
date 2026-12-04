@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -15,7 +16,7 @@ from slskd_mcp.config import (
     SlskdConfig,
 )
 from slskd_mcp.domain import QualityTier, Release, SharedFile, Track, TransferPhase
-from slskd_mcp.errors import NotFound
+from slskd_mcp.errors import NotFound, ServiceUnavailable
 from slskd_mcp.flow import (
     ChoiceExpired,
     DownloadReport,
@@ -324,6 +325,38 @@ async def test_two_downloads_of_one_release_get_separate_staging_folders(tmp_pat
 
     assert isinstance(first, Queued) and isinstance(second, Queued)
     assert first.download.staging_subfolder != second.download.staging_subfolder
+
+
+async def test_staging_subfolder_avoids_existing_dirs_via_listdir_without_probing_exists(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    w = world(tmp_path, auto_download=True)
+    share_flac(w, "u")
+    (w.staging / "Radiohead - OK Computer (1997)").mkdir(parents=True)
+
+    real_listdir = os.listdir
+    real_exists = Path.exists
+    listed: list[Path] = []
+    probed_children: list[Path] = []
+
+    def spy_listdir(path: str | os.PathLike[str] = ".") -> list[str]:
+        listed.append(Path(path))
+        return real_listdir(path)
+
+    def spy_exists(self: Path, *, follow_symlinks: bool = True) -> bool:
+        if self.parent == w.staging:
+            probed_children.append(self)
+        return real_exists(self, follow_symlinks=follow_symlinks)
+
+    monkeypatch.setattr(os, "listdir", spy_listdir)
+    monkeypatch.setattr(Path, "exists", spy_exists)
+
+    [result] = await w.flow.request([RequestItem(mbid=US)])
+
+    assert isinstance(result, Queued)
+    assert result.download.staging_subfolder == "Radiohead - OK Computer (1997) (2)"
+    assert w.staging in listed
+    assert probed_children == []
 
 
 # --- check_downloads ------------------------------------------------------------------
@@ -1046,6 +1079,48 @@ async def test_a_request_by_mbid_offers_only_folders_that_fit_it(tmp_path: Path)
 
     assert [c.candidate.username for c in choice.choices] == ["exact"]
     assert not choice.choices[0].candidate.edition_switched
+
+
+async def test_filing_fetches_rich_release_metadata_from_musicbrainz_before_tagging(tmp_path: Path):
+    w = world(tmp_path)
+    await queued(w)
+    w.mb.lookups.clear()
+    rich = replace(
+        w.mb.releases[US],
+        asin="B000002UJQ",
+        disambiguation="US reissue",
+        tracks=tuple(
+            replace(t, isrc=f"GBAYE970137{i}") for i, t in enumerate(w.mb.releases[US].tracks)
+        ),
+    )
+    w.mb.add(rich)
+    [batch] = w.slskd.queued
+    w.slskd.complete(batch)
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "filed"
+    assert w.mb.lookups == [US]
+    [call] = w.filer.calls
+    assert call.release.asin == "B000002UJQ"
+    assert call.release.disambiguation == "US reissue"
+    assert call.release.tracks[0].isrc == "GBAYE9701370"
+
+
+async def test_filing_falls_back_to_stored_release_when_musicbrainz_is_unreachable(tmp_path: Path):
+    w = world(tmp_path)
+    dl_id = await queued(w)
+    stored = w.services.store.download(dl_id)
+    assert stored is not None
+    w.mb.lookup_error = ServiceUnavailable("musicbrainz", "down")
+    [batch] = w.slskd.queued
+    w.slskd.complete(batch)
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "filed"
+    [call] = w.filer.calls
+    assert call.release == stored.release
 
 
 def mp3s(folder: str) -> list[SharedFile]:

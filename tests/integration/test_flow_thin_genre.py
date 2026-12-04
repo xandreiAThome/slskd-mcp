@@ -98,9 +98,9 @@ async def test_the_flag_suggests_the_genres_of_the_source_that_filled_the_gap(tm
     assert flag.genres == ("alternative rock", "idm")
 
 
-async def test_a_release_group_with_enough_votes_raises_no_flag(tmp_path: Path):
+async def test_a_release_group_with_enough_voted_genres_raises_no_flag(tmp_path: Path):
     w = world(tmp_path)
-    thin(w, US, ("art rock", 2))
+    thin(w, US, ("art rock", 1), ("alternative rock", 1))
     share_flac(w, "u")
 
     queued = await queue(w, US)
@@ -204,9 +204,9 @@ async def test_retry_once_voted_rewrites_only_the_genre_tag_and_clears_the_flag(
     [(_, outcome)] = await w.flow.manage_pending("retry", ids=[flag.id])
 
     assert isinstance(outcome, Retagged)
-    assert outcome.genres == ("art rock", "electronic", "britpop")
+    assert outcome.genres == ("art rock", "electronic", "britpop", "idm")
     assert w.filer.retags == [
-        (tuple(Path(p) for p in flag.library_paths), ("art rock", "electronic", "britpop"))
+        (tuple(Path(p) for p in flag.library_paths), ("art rock", "electronic", "britpop", "idm"))
     ]
     assert len(w.filer.calls) == 1, "not filed again: the folder never moves"
     assert w.services.store.flags() == []
@@ -218,7 +218,7 @@ async def test_retry_before_filing_updates_the_genres_the_download_files_with(tm
     share_flac(w, "u")
     queued = await queue(w, US)
     [flag] = w.services.store.flags()
-    thin(w, US, ("idm", 4))
+    thin(w, US, ("idm", 4), ("electronic", 2))
 
     [(_, outcome)] = await w.flow.manage_pending("retry", ids=[flag.id])
 
@@ -227,20 +227,22 @@ async def test_retry_before_filing_updates_the_genres_the_download_files_with(tm
     assert w.filer.retags == []
     saved = w.services.store.download(queued.download.id)
     assert saved is not None
-    assert saved.genres == ("idm",)
+    assert saved.genres == ("idm", "electronic")
     assert w.services.store.flags() == []
 
 
 async def test_a_later_queue_that_finds_enough_votes_clears_the_flag_and_retags(tmp_path: Path):
     w = world(tmp_path)
     flag = await filed_thin(w)
-    thin(w, JP, ("art rock", 5))
+    thin(w, JP, ("art rock", 5), ("alternative rock", 2))
 
     queued = await queue(w, JP)
 
     assert queued.thin_genre is None
     assert w.services.store.flags() == []
-    assert w.filer.retags == [(tuple(Path(p) for p in flag.library_paths), ("art rock",))]
+    assert w.filer.retags == [
+        (tuple(Path(p) for p in flag.library_paths), ("art rock", "alternative rock"))
+    ]
 
 
 async def test_a_release_group_with_no_flag_can_be_overridden_by_its_mbid(tmp_path: Path):

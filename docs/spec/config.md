@@ -39,7 +39,7 @@ password = '…'                       # or token; overridable from env
 
 [musicbrainz]
 contact = ''                         # optional, added to the User-Agent
-thin_genre_votes = 2
+thin_genre_max = 1                   # raise thin-genre Flag when at most this many genres are voted
 
 [discogs]
 token = ''                           # optional, or DISCOGS_TOKEN

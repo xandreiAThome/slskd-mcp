@@ -452,6 +452,7 @@ def test_the_template_with_its_blanks_filled_in_loads_to_the_documented_defaults
     )
     assert config.download.stall_after == "30m"
     assert config.download.queue_stall_after == "6h"
+    assert config.musicbrainz.thin_genre_max == 1
     assert config.beets == {}
 
 
@@ -462,7 +463,7 @@ def test_the_template_with_its_blanks_filled_in_loads_to_the_documented_defaults
         "[slskd]", "url", "api_key",
         "[paths]", "slskd_downloads", "staging_subdir", "ready",
         "[opensubsonic]", "user", "password", "token",
-        "[musicbrainz]", "contact", "thin_genre_votes",
+        "[musicbrainz]", "contact", "thin_genre_max",
         "[discogs]",
         "[download]", "quality", "duration_tolerance", "shortlist_size", "stall_after",
         "queue_stall_after", "retry_failed_files", "max_fallbacks",

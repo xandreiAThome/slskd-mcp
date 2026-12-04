@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable
-from typing import Any, cast
+from typing import cast
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
@@ -33,7 +33,10 @@ MIN_INTERVAL = 1.1
 RETRY_DELAYS = backoff_delays(2.0, 6)  # 2, 4, 8, 16, 32, 64 s
 PAGE_SIZE = 100
 
-_LOOKUP_INC = "artist-credits recordings media release-groups genres labels"
+_LOOKUP_INC = (
+    "artist-credits recordings media release-groups genres labels "
+    "isrcs artist-rels recording-level-rels work-rels work-level-rels"
+)
 _BROWSE_INC = "artist-credits labels media recordings release-groups genres"
 SEARCH_LIMIT = 50
 DISMAX_PAGES = 4
@@ -405,16 +408,55 @@ class _Credited(_Wire):
     )
 
 
+class _WireRelationArtist(_Wire):
+    id: str = ""
+    name: str = ""
+    sort_name: str = Field(default="", alias="sort-name")
+
+
+class _WireWorkRelation(_Wire):
+    type: str = ""
+    artist: _WireRelationArtist | None = None
+
+
+class _WireWork(_Wire):
+    id: str = ""
+    title: str = ""
+    disambiguation: str | None = None
+    language: str | None = None
+    languages: list[str] = Field(default_factory=lambda: cast(list[str], []))
+    relations: list[_WireWorkRelation] = Field(
+        default_factory=lambda: cast(list[_WireWorkRelation], [])
+    )
+
+
+class _WireRecordingRelation(_Wire):
+    type: str = ""
+    artist: _WireRelationArtist | None = None
+    work: _WireWork | None = None
+
+
+class _WireTrackRecording(_Wire):
+    id: str = ""
+    isrcs: list[str] = Field(default_factory=lambda: cast(list[str], []))
+    relations: list[_WireRecordingRelation] = Field(
+        default_factory=lambda: cast(list[_WireRecordingRelation], [])
+    )
+
+
 class _WireTrack(_Credited):
+    id: str | None = None
+    number: str | None = None
     position: int
     title: str
     length: int | None = None
-    recording: dict[str, Any] = Field(default_factory=lambda: cast(dict[str, Any], {}))
+    recording: _WireTrackRecording = Field(default_factory=_WireTrackRecording)
 
 
 class _WireMedium(_Wire):
     position: int
     format: str | None = None
+    title: str | None = None
     tracks: list[_WireTrack] = Field(default_factory=lambda: cast(list[_WireTrack], []))
 
 
@@ -491,6 +533,8 @@ class _WireRelease(_Credited, _WithGenres):
     country: str | None = None
     status: str | None = None
     barcode: str | None = None
+    asin: str | None = None
+    disambiguation: str | None = None
     release_group: _WireReleaseGroup | None = Field(default=None, alias="release-group")
     media: list[_WireMedium] = Field(default_factory=lambda: cast(list[_WireMedium], []))
     label_info: list[_WireLabelInfo] = Field(
@@ -503,22 +547,24 @@ class _WireRelease(_Credited, _WithGenres):
     def to_domain(self, release_group_id: str | None) -> Release:
         group = self.release_group
         group_id = release_group_id or (group.id if group else "")
-        tracks = tuple(
-            Track(
-                medium=medium.position,
-                position=track.position,
-                title=track.title,
-                length_ms=track.length,
-                recording_id=str(track.recording.get("id", "")),
-                credit=_credit(track.artist_credit),
-                media=medium.format,
-            )
-            for medium in sorted(self.media, key=lambda m: m.position)
-            for track in sorted(medium.tracks, key=lambda t: t.position)
-        )
+        tracks: list[Track] = []
+        work_languages: list[str] = []
+        for medium in sorted(self.media, key=lambda m: m.position):
+            disctitle = medium.title or None
+            for track in sorted(medium.tracks, key=lambda t: t.position):
+                parsed, langs = _track_to_domain(medium, track, disctitle)
+                tracks.append(parsed)
+                work_languages.extend(langs)
         # Like beets' own MusicBrainz plugin: the first label and its catalogue number.
         first_label = self.label_info[0] if self.label_info else None
         label = first_label.label.name if first_label and first_label.label else None
+        catalog_numbers = tuple(
+            dict.fromkeys(li.catalog_number for li in self.label_info if li.catalog_number)
+        )
+        language = self.text_representation.language or None
+        raw_languages: list[str] = [language] if language is not None else []
+        raw_languages.extend(lang for lang in work_languages if lang)
+        languages = tuple(dict.fromkeys(raw_languages))
         credit = _credit(self.artist_credit)
         return Release(
             id=self.id,
@@ -528,20 +574,81 @@ class _WireRelease(_Credited, _WithGenres):
             country=self.country,
             release_group_id=group_id,
             medium_count=len(self.media),
-            tracks=tracks,
+            tracks=tuple(tracks),
             original_date=(group.first_release_date or None) if group else None,
             credit=credit,
             label=label if label != _NO_LABEL else None,
             catalog_number=(first_label.catalog_number or None) if first_label else None,
+            catalog_numbers=catalog_numbers,
             primary_type=group.primary_type if group else None,
             secondary_types=tuple(group.secondary_types) if group else (),
             status=self.status or None,
             barcode=self.barcode or None,
+            asin=self.asin or None,
+            disambiguation=self.disambiguation or None,
+            release_group_disambiguation=(group.disambiguation or None) if group else None,
             script=self.text_representation.script or None,
-            language=self.text_representation.language or None,
+            language=language,
+            languages=languages,
             genres=_genres(self.genres),
             release_group_genres=_genres(group.genres) if group else (),
         )
+
+
+def _track_to_domain(
+    medium: _WireMedium, track: _WireTrack, disctitle: str | None
+) -> tuple[Track, list[str]]:
+    rec = track.recording
+    arrangers: list[str] = []
+    remixers: list[str] = []
+    composers: list[str] = []
+    composer_sorts: list[str] = []
+    lyricists: list[str] = []
+    works: list[_WireWork] = []
+    work_languages: list[str] = []
+    for rel in rec.relations:
+        if rel.artist is not None and rel.artist.name:
+            if rel.type == "arranger":
+                arrangers.append(rel.artist.name)
+            elif rel.type == "remixer":
+                remixers.append(rel.artist.name)
+        if rel.work is not None and rel.type == "performance":
+            works.append(rel.work)
+            work_languages.extend(rel.work.languages)
+            if rel.work.language:
+                work_languages.append(rel.work.language)
+            for wrel in rel.work.relations:
+                if wrel.artist is None or not wrel.artist.name:
+                    continue
+                if wrel.type == "composer":
+                    composers.append(wrel.artist.name)
+                    if wrel.artist.sort_name:
+                        composer_sorts.append(wrel.artist.sort_name)
+                elif wrel.type == "lyricist":
+                    lyricists.append(wrel.artist.name)
+    last_work = works[-1] if works else None
+    parsed = Track(
+        medium=medium.position,
+        position=track.position,
+        title=track.title,
+        length_ms=track.length,
+        recording_id=rec.id,
+        credit=_credit(track.artist_credit),
+        media=medium.format,
+        release_track_id=track.id or None,
+        disctitle=disctitle,
+        track_alt=track.number or None,
+        isrc=";".join(rec.isrcs) or None,
+        work=(last_work.title or None) if last_work else None,
+        work_id=(last_work.id or None) if last_work else None,
+        work_disambiguation=(last_work.disambiguation or None) if last_work else None,
+        arrangers=tuple(dict.fromkeys(arrangers)),
+        composers=tuple(dict.fromkeys(composers)),
+        composer_sort=", ".join(dict.fromkeys(composer_sorts)) or None,
+        lyricists=tuple(dict.fromkeys(lyricists)),
+        remixers=tuple(dict.fromkeys(remixers)),
+    )
+    return parsed, work_languages
 
 
 class _WireBrowse(_Wire):

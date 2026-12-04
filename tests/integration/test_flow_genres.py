@@ -57,7 +57,7 @@ async def test_a_filed_release_keeps_its_decided_genres_across_restart(tmp_path:
 
     queued = await w.flow.choose(result.choices[0].choice_id)
     assert isinstance(queued, Queued)
-    assert queued.download.genres == ("alternative rock", "art rock", "idm")
+    assert queued.download.genres == ("alternative rock", "art rock", "idm", "britpop")
     w.restart()  # the decision is saved on the Download record
     [batch] = w.slskd.queued
     w.slskd.complete(batch)
@@ -65,7 +65,7 @@ async def test_a_filed_release_keeps_its_decided_genres_across_restart(tmp_path:
 
     assert report.state == "filed"
     [call] = w.filer.calls
-    assert call.genres == ("alternative rock", "art rock", "idm")
+    assert call.genres == ("alternative rock", "art rock", "idm", "britpop")
     assert report.library_paths[0].is_relative_to(w.filer.ready)
 
 
@@ -83,9 +83,27 @@ async def test_thin_release_genres_fall_back_to_the_artists_genres(tmp_path: Pat
     assert w.mb.artist_lookups == [RADIOHEAD]
 
 
+async def test_one_musicbrainz_genre_stays_on_the_tag_while_the_flag_suggests_fallbacks(
+    tmp_path: Path,
+):
+    w = world(tmp_path, auto_download=True)
+    with_genres(w, ("techno", 1), artist=True)
+    w.mb.artist_genres_by_id[RADIOHEAD] = (Genre("art rock", 22), Genre("idm", 4))
+    share_flac(w, "u")
+
+    [queued] = await w.flow.request([RequestItem(mbid=US, genres=("dream pop",))])
+
+    assert isinstance(queued, Queued)
+    assert queued.download.genres == ("techno",)
+    assert queued.thin_genre is not None
+    assert queued.thin_genre.suggested == ("art rock", "idm")
+    [flag] = w.services.store.flags()
+    assert flag.genres == ("art rock", "idm")
+
+
 async def test_the_artist_is_not_looked_up_when_the_release_genres_are_enough(tmp_path: Path):
     w = world(tmp_path)
-    with_genres(w, ("art rock", 15), artist=True)
+    with_genres(w, ("art rock", 15), ("alternative rock", 5), artist=True)
     share_flac(w, "u")
 
     await w.flow.request([RequestItem(mbid=US)])

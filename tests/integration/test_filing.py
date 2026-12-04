@@ -328,13 +328,66 @@ async def test_filed_files_carry_label_catalogue_number_artist_ids_sort_names_an
     assert first.albumartist_sort == "Radiohead, The"
     assert first.artist_sort == "Radiohead"
     assert (first.albumtype, first.albumtypes) == ("album", ["album", "live"])
-    assert (first.albumstatus, first.media, first.barcode) == ("Official", "CD", "724385522925")
+    assert (first.albumstatus, first.media, first.barcode) == ("official", "CD", "724385522925")
     assert (first.script, first.language) == ("Latn", "eng")
     assert second.artist == "Radiohead feat. The Guest"
     assert second.artist_sort == "Radiohead feat. Guest, The"
     assert second.mb_artistids == [RADIOHEAD.artist_id, GUEST.artist_id]
     assert second.albumartist == "Radiohead"
     assert (third.mb_artistid, third.artist_sort) == (RADIOHEAD.artist_id, "Radiohead, The")
+
+
+async def test_filed_files_carry_rich_musicbrainz_metadata_and_uncapped_genres(tmp_path: Path):
+    f = Folders(tmp_path)
+    base = ok_computer_with_tag_fields()
+    rich_first = replace(
+        base.tracks[0],
+        release_track_id="rt-0",
+        disctitle="Disc One",
+        track_alt="A1",
+        isrc="GBAYE9701377",
+        work="Airbag",
+        work_id="work-0",
+        work_disambiguation="album version",
+        arrangers=("Jonny Greenwood",),
+        composers=("Thom Yorke", "Jonny Greenwood"),
+        composer_sort="Yorke, Thom, Greenwood, Jonny",
+        lyricists=("Thom Yorke",),
+        remixers=("Four Tet",),
+    )
+    release = replace(
+        base,
+        tracks=(rich_first, *base.tracks[1:]),
+        asin="B000002UJQ",
+        disambiguation="US reissue",
+        release_group_disambiguation="studio album",
+        catalog_numbers=("NODATA 02", "CDP 7243 8 55229 2 5"),
+        languages=("eng", "fra"),
+    )
+    stage_release(f.staged, release)
+    genres = ("alternative rock", "art rock", "electronic", "britpop", "indie rock")
+
+    outcome = await f.filer().file(ToFile(release=release, folder=f.staged, genres=genres))
+
+    assert isinstance(outcome, Filed)
+    first = mediafile.MediaFile(outcome.paths[0])
+    assert first.genres == list(genres)
+    assert first.asin == "B000002UJQ"
+    assert first.albumdisambig == "US reissue"
+    assert first.albumstatus == "official"
+    assert first.catalognum == "NODATA 02"
+    assert first.catalognums == ["NODATA 02", "CDP 7243 8 55229 2 5"]
+    assert first.language == "eng"
+    assert first.languages == ["eng", "fra"]
+    assert first.mb_releasetrackid == "rt-0"
+    assert first.disctitle == "Disc One"
+    assert first.isrc == "GBAYE9701377"
+    assert first.mb_workid == "work-0"
+    assert first.arrangers == ["Jonny Greenwood"]
+    assert first.composers == ["Thom Yorke", "Jonny Greenwood"]
+    assert first.composer_sort == "Yorke, Thom, Greenwood, Jonny"
+    assert first.lyricists == ["Thom Yorke"]
+    assert first.remixers == ["Four Tet"]
 
 
 async def test_a_release_whose_media_differ_is_tagged_media(tmp_path: Path):
