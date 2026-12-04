@@ -275,9 +275,9 @@ class Flow:
         """The final report of each Download no longer followed, for a check that overlapped
         the one that settled it. Only overlapping checks can need one, so it is emptied when
         no check is underway."""
-        self._unmoved: dict[str, tuple[FileFailure, ...]] = {}
-        """By batch ID: the Succeeded files of a settled batch found missing from Staging after
-        the brief re-check. A settled batch doesn't change, so the re-check runs once."""
+        self._staging_rechecked: set[str] = set()
+        """Batch IDs that have already gone through the sleeping STAGING_RECHECKS loop.
+        Later checks still inspect Staging once without sleeping, so a slow move recovers."""
         self._falling_back = anyio.Lock()
         self._fallbacks: dict[str, NeedsChoice] = {}
         """By Download ID: the fallback shortlist offered for a failed Download. Held in memory
@@ -839,11 +839,12 @@ class Flow:
         ]
         failures += [_transfer_failure(t) for t in failed]
         succeeded = [*d.arrived, *(t for t in latest if t.is_succeeded)]
-        unmoved = self._unmoved.get(d.batch_id)
-        if unmoved is None:
-            unmoved = tuple(await self._missing_from_staging(s, folder, succeeded))
-            if unmoved:
-                self._unmoved[d.batch_id] = unmoved
+        recheck = d.batch_id not in self._staging_rechecked
+        unmoved = await self._missing_from_staging(s, folder, succeeded, recheck=recheck)
+        if unmoved:
+            self._staging_rechecked.add(d.batch_id)
+        else:
+            self._staging_rechecked.discard(d.batch_id)
         failures += unmoved
         if (
             failed
@@ -1049,6 +1050,7 @@ class Flow:
         self._fallbacks.pop(download_id, None)
         if d is None:
             return None
+        self._staging_rechecked.discard(d.batch_id)
         s.store.delete_download(download_id)
         folder = s.config.staging / d.staging_subfolder
         if not folder.is_dir():
@@ -1197,17 +1199,23 @@ class Flow:
         return _hold_staged(s, d, folder, "filing-failed", str(e), detail)
 
     async def _missing_from_staging(
-        self, s: Services, folder: Path, transfers: Sequence[TransferStatus]
+        self,
+        s: Services,
+        folder: Path,
+        transfers: Sequence[TransferStatus],
+        *,
+        recheck: bool,
     ) -> list[FileFailure]:
         """The Succeeded `transfers` whose file isn't in `folder`, with slskd's `exception`
         (such as "Access to the path … is denied.") as part of the reason."""
         names = [remote_basename(t.filename) for t in transfers]
         missing = _missing(folder, names)
-        for delay in STAGING_RECHECKS:
-            if not missing:
-                break
-            await s.clock.sleep(delay)
-            missing = _missing(folder, names)
+        if recheck:
+            for delay in STAGING_RECHECKS:
+                if not missing:
+                    break
+                await s.clock.sleep(delay)
+                missing = _missing(folder, names)
         reason = "slskd reports it done, but it's not in the Staging folder"
         failures: list[FileFailure] = []
         for name in missing:
