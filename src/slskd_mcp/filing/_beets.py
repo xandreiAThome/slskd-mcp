@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import tempfile
 import threading
 from collections.abc import Callable, Mapping, Sequence
@@ -35,6 +36,7 @@ from beets.util import FilesystemError, prune_dirs, samefile, sanitize_path, uni
 from beets.util.functemplate import Template
 from beetsplug.fetchart import IMAGE_EXTENSIONS
 from mediafile import (  # pyright: ignore[reportMissingTypeStubs]
+    FileTypeError,
     MediaFile,
     UnreadableFileError,
 )
@@ -160,6 +162,62 @@ def retag_genre(paths: Sequence[Path], genres: Sequence[str]) -> None:
             tags.save()  # pyright: ignore[reportUnknownMemberType]
         except (OSError, UnreadableFileError) as e:
             raise FilingFailed(f"could not rewrite the genre tag of {path}: {e}") from e
+
+
+async def embedded_release_id(folder: Path) -> str | None:
+    """The embedded MusicBrainz Release ID (`mb_albumid`) when every audio file in `folder`
+    agrees on the same non-empty value; else None."""
+    return await anyio.to_thread.run_sync(_embedded_release_id_sync, folder)
+
+
+_AUDIO_EXTENSIONS = frozenset(
+    {
+        "flac",
+        "mp3",
+        "m4a",
+        "aac",
+        "ogg",
+        "opus",
+        "wav",
+        "ape",
+        "wv",
+        "alac",
+        "aiff",
+        "aif",
+        "wma",
+        "mpc",
+        "asf",
+        "dsf",
+    }
+)
+_UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+
+def _embedded_release_id_sync(folder: Path) -> str | None:
+    if not folder.is_dir():
+        return None
+    found: str | None = None
+    for root, _, filenames in os.walk(folder):
+        base = Path(root)
+        for name in sorted(filenames):
+            path = base / name
+            try:
+                tags: Any = MediaFile(os.fsencode(path))
+            except FileTypeError:
+                if path.suffix.lstrip(".").lower() in _AUDIO_EXTENSIONS:
+                    return None
+                continue
+            except (OSError, UnreadableFileError):
+                return None
+            raw = str(tags.mb_albumid).strip() if tags.mb_albumid else ""
+            if not raw:
+                return None
+            mbid = raw.lower() if _UUID.match(raw) else raw
+            if found is None:
+                found = mbid
+            elif found != mbid:
+                return None
+    return found
 
 
 async def scan_ready(ready: Path) -> IndexHits:

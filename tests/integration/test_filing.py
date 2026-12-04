@@ -23,6 +23,7 @@ from slskd_mcp.filing import (
     Filer,
     ToFile,
     WeakMatch,
+    embedded_release_id,
     scan_ready,
     target_folder,
 )
@@ -645,6 +646,53 @@ async def test_a_weak_match_with_a_subfolder_leaves_everything_in_staging(tmp_pa
     assert isinstance(outcome, WeakMatch)
     assert f.ready_files() == []
     assert all(p.exists() for p in [*staged, extra])
+
+
+def _tag_albumid(path: Path, mbid: str | None) -> None:
+    tags = mutagen.flac.FLAC(path)
+    if mbid is None:
+        tags.pop("musicbrainz_albumid", None)
+    else:
+        tags["musicbrainz_albumid"] = mbid
+    tags.save()
+
+
+async def test_embedded_release_id_requires_unanimous_non_empty_tag(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    files = stage_release(f.staged, release)
+    (f.staged / "cover.jpg").write_bytes(b"img")
+    (f.staged / "rip.log").write_text("log")
+    for p in files:
+        _tag_albumid(p, MBID.upper())
+
+    assert await embedded_release_id(f.staged) == MBID
+
+
+async def test_embedded_release_id_returns_none_on_mixed_missing_or_corrupt_audio(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    files = stage_release(f.staged, release)
+    other = "1834eae1-741b-3c03-9ca5-0df3decb43ea"
+
+    # Mixed
+    _tag_albumid(files[0], MBID)
+    _tag_albumid(files[1], other)
+    _tag_albumid(files[2], MBID)
+    assert await embedded_release_id(f.staged) is None
+
+    # Partial (one missing)
+    _tag_albumid(files[1], None)
+    assert await embedded_release_id(f.staged) is None
+
+    # Blank
+    _tag_albumid(files[1], "   ")
+    assert await embedded_release_id(f.staged) is None
+
+    # Unanimous, then a corrupt audio file is added
+    _tag_albumid(files[1], MBID)
+    (f.staged / "04 - broken.flac").write_bytes(b"not flac")
+    assert await embedded_release_id(f.staged) is None
 
 
 # Keys the generated config sets that a user may still change through [beets]: fetchart's

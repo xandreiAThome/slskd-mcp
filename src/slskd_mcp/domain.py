@@ -523,6 +523,9 @@ class Download:
     """Set when filing found the Release already in the Library: the existing copies. The
     Download is held in Staging (the `duplicate` state) until the user discards it or files it
     anyway."""
+    pinned_edition: bool = False
+    """The user explicitly requested a Release by MBID, so filing must not adopt another
+    edition from embedded tags."""
 
 
 # --- Flags and Unavailables ------------------------------------------------------
@@ -568,6 +571,9 @@ class Flag:
     library_paths: tuple[str, ...] = ()
     """`thin-genre`: the filed files of the Release group's Releases, whose `genre` tag a
     retry rewrites."""
+    pinned_edition: bool = False
+    """The user explicitly pinned this Release by MBID, so unpinned retries must not adopt
+    another edition from embedded tags."""
 
     @property
     def blocking(self) -> bool:

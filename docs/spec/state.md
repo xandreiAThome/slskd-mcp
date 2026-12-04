@@ -15,7 +15,7 @@ From [Saving and retrying Flags and Unavailables](https://github.com/xandreiATho
 
 | Table | Holds |
 |---|---|
-| Download | One per Download: see [`downloads.md`](downloads.md). Also the Release's excluded uploaders and attempt count while failures are being handled, and how many times in a row filing it has failed |
+| Download | One per Download: see [`downloads.md`](downloads.md). Also the Release's excluded uploaders and attempt count while failures are being handled, how many times in a row filing it has failed, and whether its edition was explicitly pinned by MBID |
 | Flag | One per (subject, kind) |
 | Unavailable | One per (Release ID, Track or none) |
 | Genre override | One per Release group |
@@ -33,6 +33,7 @@ Each kind is fixed as blocking or advisory.
 
 - Raising the same (subject, kind) again updates the existing record. A Release can carry several Flags.
 - `missing-release` keeps the original request (artist, title, single Track or not) so a retry can re-resolve it, plus the Discogs link or `elsewhere_url`. Only the Discogs ID and URL are stored.
+- `weak-match` and `filing-failed` record whether the edition was explicitly pinned by MBID (`pinned_edition`), so an unpinned `retry` knows whether embedded-MBID adoption applies.
 - Two editions of one Release group share one `thin-genre` Flag: its subject is the Release group MBID.
 
 ## Unavailables

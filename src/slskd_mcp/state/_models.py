@@ -75,6 +75,8 @@ class DownloadRow(Base):
     """File it even when the Release is already in the Library."""
     duplicate_of: Mapped[list[dict[str, Any]]] = mapped_column(JSON, server_default="[]")
     """Set when filing found the Release already in the Library: held until the user picks."""
+    pinned_edition: Mapped[bool] = mapped_column(Boolean, server_default="0")
+    """The user explicitly pinned a Release by MBID, so filing does not adopt embedded tags."""
 
 
 class FlagRow(Base):
@@ -102,6 +104,8 @@ class FlagRow(Base):
     attempts: Mapped[int] = mapped_column(Integer)
     library_paths: Mapped[list[str]] = mapped_column(JSON, server_default="[]")
     """thin-genre: the filed files whose genre tag a retry rewrites."""
+    pinned_edition: Mapped[bool] = mapped_column(Boolean, server_default="0")
+    """The user explicitly pinned this Release by MBID."""
 
 
 class UnavailableRow(Base):

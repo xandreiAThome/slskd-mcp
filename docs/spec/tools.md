@@ -53,7 +53,7 @@ Continues the flow wherever it stopped; may return another `needs_choice`. Besid
   | State | Detail |
   |---|---|
   | `in_progress` | percent, speed; `replaces` when it is a fallback queued under `auto_download` in place of a failed Download |
-  | `filed` | paths, `quality-mismatch`, `path-collision` and `staging-leftover` notes, advisory Flags |
+  | `filed` | paths, `edition-adopted`, `quality-mismatch`, `path-collision` and `staging-leftover` notes, advisory Flags |
   | `flagged` | `weak-match`, held in Staging, with beets' reason (Tracks missing, files matching no Track); `missing-release` for an override download, held unchecked; or `filing-failed` after filing failed 3 times in a row ([`filing.md`](filing.md)). Saved as a Flag (`flag_id`) for `list_pending`; the Download itself is reported once |
   | `retrying` | automatic retry of failed files |
   | `awaiting_fallback` | fallback shortlist as a `needs_choice` |

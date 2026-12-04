@@ -16,6 +16,7 @@ from slskd_mcp.errors import ConfigError, ServiceUnavailable
 from slskd_mcp.flow import Services
 from slskd_mcp.server import App, build_server, create_app
 from slskd_mcp.state import Store
+from tests.fakes.audio import stage_release
 from tests.fakes.clock import FakeClock
 from tests.fakes.config import save_config
 from tests.fakes.discogs import FakeDiscogs
@@ -191,6 +192,37 @@ async def test_filing_notes_and_a_weak_match_flag_are_reported(tmp_path: Path):
     assert flagged["flag"] == "weak-match"
     assert "missing" in flagged["detail"]
     assert flagged["library_paths"] == []
+
+
+async def test_check_downloads_reports_adopted_edition_and_note(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    us = replace(ok_computer(US), status="Official")
+    jp = replace(ok_computer(KID_A), status="Official", country="JP")
+    fakes.mb.add_group(us, jp)
+    fakes.slskd.share(
+        "flacfan", folder_of(*TRACKS, folder="@@flacfan\\Radiohead\\OK Computer (1997)")
+    )
+
+    async with Client(build_server(fakes.app())) as client:
+        await call(
+            client,
+            "request_release",
+            {
+                "items": [{"artist": "Radiohead", "release": "OK Computer"}],
+                "auto_download": True,
+            },
+        )
+        [batch] = fakes.slskd.queued
+        fakes.slskd.complete(batch, write_files=False)
+        dest = fakes.downloads / fakes.slskd.queued[batch].destination
+        stage_release(dest, jp, album_mbid=KID_A)
+
+        done = await call(client, "check_downloads")
+
+    [report] = done["downloads"]
+    assert report["state"] == "filed"
+    assert report["release"]["mbid"] == KID_A
+    assert [n["kind"] for n in report["notes"]] == ["edition-adopted"]
 
 
 def text_of(result: Any) -> str:

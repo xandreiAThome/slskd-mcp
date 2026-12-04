@@ -3,7 +3,7 @@
 The only module importing beets.
 """
 
-from slskd_mcp.filing._beets import scan_ready, target_folder
+from slskd_mcp.filing._beets import embedded_release_id, scan_ready, target_folder
 from slskd_mcp.filing._filer import Filer
 from slskd_mcp.filing._layout import READY_PATH_FORMAT, paths_config
 from slskd_mcp.filing._results import (
@@ -22,6 +22,7 @@ __all__ = [
     "PathCollision",
     "ToFile",
     "WeakMatch",
+    "embedded_release_id",
     "paths_config",
     "scan_ready",
     "target_folder",
