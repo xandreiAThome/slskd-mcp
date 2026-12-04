@@ -23,6 +23,7 @@ from slskd_mcp.filing import (
     Filer,
     ToFile,
     WeakMatch,
+    embedded_release_id,
     scan_ready,
     target_folder,
 )
@@ -645,6 +646,220 @@ async def test_a_weak_match_with_a_subfolder_leaves_everything_in_staging(tmp_pa
     assert isinstance(outcome, WeakMatch)
     assert f.ready_files() == []
     assert all(p.exists() for p in [*staged, extra])
+
+
+def _tag_albumid(path: Path, mbid: str | None) -> None:
+    tags = mutagen.flac.FLAC(path)
+    if mbid is None:
+        tags.pop("musicbrainz_albumid", None)
+    else:
+        tags["musicbrainz_albumid"] = mbid
+    tags.save()
+
+
+async def test_embedded_release_id_requires_unanimous_non_empty_tag(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    files = stage_release(f.staged, release)
+    (f.staged / "cover.jpg").write_bytes(b"img")
+    (f.staged / "rip.log").write_text("log")
+    for p in files:
+        _tag_albumid(p, MBID.upper())
+
+    assert await embedded_release_id(f.staged) == MBID
+
+
+async def test_embedded_release_id_returns_none_on_mixed_missing_or_corrupt_audio(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    files = stage_release(f.staged, release)
+    other = "1834eae1-741b-3c03-9ca5-0df3decb43ea"
+
+    # Mixed
+    _tag_albumid(files[0], MBID)
+    _tag_albumid(files[1], other)
+    _tag_albumid(files[2], MBID)
+    assert await embedded_release_id(f.staged) is None
+
+    # Partial (one missing)
+    _tag_albumid(files[1], None)
+    assert await embedded_release_id(f.staged) is None
+
+    # Blank
+    _tag_albumid(files[1], "   ")
+    assert await embedded_release_id(f.staged) is None
+
+    # Unanimous, then a corrupt audio file is added
+    _tag_albumid(files[1], MBID)
+    (f.staged / "04 - broken.flac").write_bytes(b"not flac")
+    assert await embedded_release_id(f.staged) is None
+
+
+async def test_matching_lrc_sidecars_move_to_ready_and_leave_staging(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    files = stage_release(f.staged, release)
+    files[0].with_suffix(".lrc").write_text("[00:01.00] Airbag lyrics")
+    files[1].with_name(files[1].stem.lower() + ".LRC").write_text("[00:02.00] Paranoid lyrics")
+    (f.staged / f"{files[2].name}.lrc").write_text("[00:03.00] Subterranean lyrics")
+    unmatched = f.staged / "bonus.lrc"
+    unmatched.write_text("[00:00.00] Unmatched")
+
+    filer = f.filer()
+    outcome = await file(filer, release, f.staged)
+
+    assert isinstance(outcome, Filed)
+    assert [p.relative_to(f.ready).as_posix() for p in outcome.paths] == [
+        f"{RELEASE_FOLDER}/01 Airbag.flac",
+        f"{RELEASE_FOLDER}/02 Paranoid Android.flac",
+        f"{RELEASE_FOLDER}/03 Subterranean Homesick Alien.flac",
+    ]
+    assert f.ready_files() == [
+        f"{RELEASE_FOLDER}/01 Airbag.flac",
+        f"{RELEASE_FOLDER}/01 Airbag.lrc",
+        f"{RELEASE_FOLDER}/02 Paranoid Android.flac",
+        f"{RELEASE_FOLDER}/02 Paranoid Android.lrc",
+        f"{RELEASE_FOLDER}/03 Subterranean Homesick Alien.flac",
+        f"{RELEASE_FOLDER}/03 Subterranean Homesick Alien.lrc",
+    ]
+    assert (f.ready / RELEASE_FOLDER / "01 Airbag.lrc").read_text() == "[00:01.00] Airbag lyrics"
+    assert [p.name for p in f.staged.iterdir()] == ["bonus.lrc"]
+    await filer.retag_genre(outcome.paths, ("art rock", "space rock"))
+
+
+async def test_lrc_sidecars_in_disc_subfolders_prune_emptied_staging(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer(discs=2)
+    disc1 = f.staged / "CD1"
+    disc2 = f.staged / "CD2"
+    stage_release(disc1, replace(release, tracks=release.tracks[:2]))
+    stage_release(disc2, replace(release, tracks=release.tracks[2:]))
+    (disc1 / "01 - Airbag.lrc").write_text("[00:01.00] Airbag")
+    (disc2 / "01 - Subterranean Homesick Alien.lrc").write_text("[00:03.00] Subterranean")
+
+    outcome = await file(f.filer(), release, f.staged)
+
+    assert isinstance(outcome, Filed)
+    assert f.ready_files() == [
+        f"{RELEASE_FOLDER}/1-01 Airbag.flac",
+        f"{RELEASE_FOLDER}/1-01 Airbag.lrc",
+        f"{RELEASE_FOLDER}/1-02 Paranoid Android.flac",
+        f"{RELEASE_FOLDER}/2-01 Subterranean Homesick Alien.flac",
+        f"{RELEASE_FOLDER}/2-01 Subterranean Homesick Alien.lrc",
+    ]
+    assert not f.staged.exists()
+
+
+async def test_lrc_collision_keeps_existing_file_and_reports_collision(tmp_path: Path):
+    f = Folders(tmp_path)
+    existing_lrc = f.ready / RELEASE_FOLDER / "01 Airbag.lrc"
+    existing_lrc.parent.mkdir(parents=True)
+    existing_lrc.write_text("existing lyrics")
+    release = ok_computer()
+    files = stage_release(f.staged, release)
+    files[0].with_suffix(".lrc").write_text("new lyrics")
+
+    outcome = await file(f.filer(), release, f.staged)
+
+    assert isinstance(outcome, Filed)
+    assert existing_lrc.read_text() == "existing lyrics"
+    [collision] = outcome.collisions
+    assert collision.existing == existing_lrc
+    assert collision.filed == existing_lrc.with_name("01 Airbag.1.lrc")
+    assert collision.filed.read_text() == "new lyrics"
+    assert not f.staged.exists()
+
+
+async def test_lrc_copy_failure_undoes_the_whole_import(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    files = stage_release(f.staged, release)
+    lrcs = [
+        files[0].with_suffix(".lrc"),
+        files[1].with_suffix(".lrc"),
+    ]
+    for p in lrcs:
+        p.write_text("lyrics")
+    fail_on_copy(monkeypatch, len(TITLES) + 2)  # fail on the 2nd .lrc copy
+
+    with pytest.raises(FilingFailed, match="No space left on device") as failed:
+        await file(f.filer(), release, f.staged)
+
+    assert failed.value.leftovers == ()
+    assert f.ready_files() == []
+    assert not list(f.ready.rglob("*/"))
+    assert all(p.exists() for p in [*files, *lrcs]), "Staging is untouched"
+
+
+async def test_weak_match_leaves_lrc_sidecars_in_staging(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    files = stage_release(f.staged, release, skip=[1])
+    lrc = files[0].with_suffix(".lrc")
+    lrc.write_text("lyrics")
+
+    outcome = await file(f.filer(), release, f.staged)
+
+    assert isinstance(outcome, WeakMatch)
+    assert f.ready_files() == []
+    assert lrc.exists()
+
+
+async def test_lrc_broken_symlink_in_ready_triggers_collision_without_writing_target(
+    tmp_path: Path,
+):
+    f = Folders(tmp_path)
+    target_outside = tmp_path / "outside.lrc"
+    intended = f.ready / RELEASE_FOLDER / "01 Airbag.lrc"
+    intended.parent.mkdir(parents=True)
+    intended.symlink_to(target_outside)
+    release = ok_computer()
+    files = stage_release(f.staged, release)
+    files[0].with_suffix(".lrc").write_text("new lyrics")
+
+    outcome = await file(f.filer(), release, f.staged)
+
+    assert isinstance(outcome, Filed)
+    assert not target_outside.exists()
+    assert intended.is_symlink()
+    [collision] = outcome.collisions
+    assert collision.existing == intended
+    assert collision.filed == intended.with_name("01 Airbag.1.lrc")
+    assert collision.filed.read_text() == "new lyrics"
+
+
+async def test_lrc_exact_stem_is_not_stolen_by_earlier_case_mismatch(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    files = stage_release(f.staged, release)
+    upper_lrc = f.staged / f"{files[1].name.upper()}.lrc"
+    exact_lrc = f.staged / f"{files[1].name}.lrc"
+    upper_lrc.write_text("upper")
+    exact_lrc.write_text("exact")
+
+    outcome = await file(f.filer(), release, f.staged)
+
+    assert isinstance(outcome, Filed)
+    assert (f.ready / RELEASE_FOLDER / "02 Paranoid Android.lrc").read_text() == "exact"
+    assert [p.name for p in f.staged.iterdir()] == [upper_lrc.name]
+
+
+async def test_relative_staging_folder_with_lrc_prunes_completely(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    files = stage_release(f.staged, release)
+    files[0].with_suffix(".lrc").write_text("lyrics")
+    monkeypatch.chdir(tmp_path)
+    rel_staged = f.staged.relative_to(tmp_path)
+
+    outcome = await file(f.filer(), release, rel_staged)
+
+    assert isinstance(outcome, Filed)
+    assert not f.staged.exists()
 
 
 # Keys the generated config sets that a user may still change through [beets]: fetchart's

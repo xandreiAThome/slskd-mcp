@@ -110,11 +110,12 @@ searches Soulseek and ranks the folders it finds.
 2. A `needs_choice` result asks something. kind `release_group`: more than one Release group \
 fits, or MusicBrainz has only close matches; ask which one and pass its `choice_id` to \
 choose, which continues the request. kind \
-`candidate`: the Soulseek folders, recommended first; show the choice (quality, completeness, \
-uploader) and the `target` folder in a compact table, ask, then call choose with the chosen \
-`choice_id`. With several \
+`candidate`: the Soulseek folders, recommended first; show the choice (numbered rows with \
+quality, completeness, uploader) and the `target` folder in a compact table so the user only \
+needs to type the row number, ask, then call choose with the chosen `choice_id`. With several \
 items, `table` holds one row per Release (its recommended Candidate) with the Unavailables \
-below: show that one table and let the user confirm all rows or swap some. To swap a row, \
+below: show that one numbered table and let the user confirm all rows or swap rows by row \
+number. To swap a row, \
 choose another `choice_id` from that item's own result; then choose the table's `confirm_id` \
 to queue every row not yet decided, in one call. Expand a Release's full shortlist only when \
 asked. Choices expire \
@@ -707,7 +708,8 @@ class FilingNoteOut(BaseModel):
     message: str
     paths: list[str] = Field(
         description="quality-mismatch: the files concerned; path-collision: the existing file, "
-        "then ours; staging-leftover: the filed files still in the Staging folder"
+        "then ours; staging-leftover: the filed files still in the Staging folder; "
+        "edition-adopted: empty"
     )
 
 
@@ -1593,9 +1595,9 @@ def build_server(app: App) -> MCPServer:
         awaiting_fallback (it failed: `fallback` is a shortlist of other uploaders' folders to
         choose from); unavailable (it failed and nothing else qualifies, or 3 Candidates
         failed: saved as an Unavailable, reported once); filed (Library paths, plus
-        quality-mismatch, path-collision and staging-leftover notes); flagged (weak-match,
-        a missing-release override, or filing-failed after 3 failed filings in a row: held in
-        the Staging folder and saved as the Flag `flag_id`, reported once); failed (a reason
+        quality-mismatch, path-collision, staging-leftover and edition-adopted notes); flagged
+        (weak-match, a missing-release override, or filing-failed after 3 failed filings in a row:
+        held in the Staging folder and saved as the Flag `flag_id`, reported once); failed (a reason
         per file, with no fallback: slskd reported a file done that never reached the Staging
         folder, slskd lost the batch, or a missing-release override download failed);
         filing_failed (in Staging, but filing failed: see detail; tried again next call unless

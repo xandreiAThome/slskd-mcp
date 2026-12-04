@@ -119,6 +119,16 @@ def test_a_downloads_fallback_and_progress_are_read_back_after_reopening(tmp_pat
     assert Store.open(db).download(d.id) == d
 
 
+def test_a_downloads_pinned_edition_is_read_back_after_reopening(tmp_path: Path):
+    db = tmp_path / "state.db"
+    d = replace(a_download(), pinned_edition=True)
+    Store.open(db).save_download(d)
+
+    saved = Store.open(db).download(d.id)
+    assert saved is not None
+    assert saved.pinned_edition is True
+
+
 def test_recording_progress_changes_only_the_progress(tmp_path: Path):
     store = Store.open(tmp_path / "state.db")
     d = a_download()
@@ -146,6 +156,16 @@ def test_a_raised_flag_is_read_back_after_reopening(tmp_path: Path):
 
     assert store.flag(flag.id) == flag
     assert store.flags() == [flag]
+
+
+def test_a_flags_pinned_edition_is_read_back_after_reopening(tmp_path: Path):
+    db = tmp_path / "state.db"
+    flag = replace(a_weak_match(), pinned_edition=True)
+    Store.open(db).raise_flag(flag)
+
+    saved = Store.open(db).flag(flag.id)
+    assert saved is not None
+    assert saved.pinned_edition is True
 
 
 def test_raising_the_same_subject_and_kind_again_updates_the_flag(tmp_path: Path):

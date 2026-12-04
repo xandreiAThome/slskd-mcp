@@ -42,7 +42,7 @@ from slskd_mcp.errors import (
     NotFound,
     ServiceUnavailable,
 )
-from slskd_mcp.filing import Filed, ToFile, WeakMatch, target_folder
+from slskd_mcp.filing import Filed, ToFile, WeakMatch, embedded_release_id, target_folder
 from slskd_mcp.flow._elsewhere import check_elsewhere, set_elsewhere_url
 from slskd_mcp.flow._genre import (
     GenreFit,
@@ -205,6 +205,8 @@ class _Search:
     allow_duplicate: bool = False
     """Skip the duplicate checks, at request and at filing."""
     discogs_url: str | None = None
+    pinned_edition: bool = False
+    """The user explicitly pinned this Release by MBID."""
 
 
 @dataclass(frozen=True)
@@ -390,7 +392,13 @@ class Flow:
         # ranked, and the Release group's editions aren't browsed.
         group = ReleaseGroup(release.release_group_id, release.title, release.artist, (release,))
         search = _Search(
-            group, release, None, auto, exact_edition=True, allow_duplicate=allow_duplicate
+            group,
+            release,
+            None,
+            auto,
+            exact_edition=True,
+            allow_duplicate=allow_duplicate,
+            pinned_edition=True,
         )
         return await self._with_release(s, search, suggestion)
 
@@ -507,6 +515,7 @@ class Flow:
                     genre=genre,
                     tried=tried,
                     allow_duplicate=search.allow_duplicate,
+                    pinned_edition=search.pinned_edition,
                 )
                 if not (isinstance(queued, QueueFailed) and queued.uploader_offline):
                     return queued
@@ -570,6 +579,7 @@ class Flow:
             genre=genre,
             tried=search.tried,
             allow_duplicate=search.allow_duplicate,
+            pinned_edition=search.pinned_edition,
         )
         if isinstance(queued, QueueFailed) and queued.uploader_offline:
             tried = search.tried.excluding(candidate.username)
@@ -701,6 +711,7 @@ class Flow:
         missing_flag_id: str | None = None,
         tried: _Tried = _Tried(),
         allow_duplicate: bool = False,
+        pinned_edition: bool = False,
     ) -> Queued | QueueFailed:
         """Queue `candidate` (or `track`'s file from it), to be filed under `genre`. With
         `missing_flag_id`, a missing-release override: the folder is held in Staging under
@@ -734,6 +745,7 @@ class Flow:
             attempts=tried.failed + 1,
             excluded_uploaders=tried.excluded,
             allow_duplicate=allow_duplicate,
+            pinned_edition=pinned_edition,
         )
         if tried.replaces is not None:
             # One Download per Candidate: drop the replaced Download before saving the new one
@@ -995,6 +1007,7 @@ class Flow:
             exact_edition=True,
             tried=tried,
             allow_duplicate=d.allow_duplicate,
+            pinned_edition=d.pinned_edition,
         )
         genre = GenreFit(Decided(d.genres, None))
         result = await self._find_on_soulseek(s, search, genre)
@@ -1136,19 +1149,32 @@ class Flow:
         current = s.store.download(d.id)
         if current is not None and current.duplicate_of:  # held by an overlapping check
             return _duplicate_report(current, folder)
+        try:
+            release, track, adopted_from = await _adopt_release(
+                s, folder, d.release, d.track, pinned_edition=d.pinned_edition
+            )
+        except ServiceUnavailable as e:
+            failed = FilingFailed(
+                f"MusicBrainz could not be reached to look up embedded Release ID: {e}"
+            )
+            return self._filing_failed(s, d, folder, failed)
+        if not d.pinned_edition and d.candidate.release.id and release.id != d.candidate.release.id:
+            adopted_from = d.candidate.release
+        reported = replace(d, release=release, track=track) if adopted_from is not None else d
         if not d.allow_duplicate:
             # The duplicate check again: the Release may have been filed or tagged since it was
-            # queued.
+            # queued (or adopted from embedded tags).
             try:
-                found = await in_library(s.library_index, d.release, track=d.track)
+                found = await in_library(s.library_index, release, track=track)
             except (ServiceUnavailable, AuthRejected) as e:
                 failed = FilingFailed(f"the Library index could not be checked for duplicates: {e}")
-                return self._filing_failed(s, d, folder, failed)
-            found += await in_ready(s.config.ready, d.release, track=d.track)
+                return self._filing_failed(s, reported, folder, failed)
+            found += await in_ready(s.config.ready, release, track=track)
             same = tuple(x for x in found if x.kind == "same-release")
             if same:
-                return _hold_duplicate(s, d, folder, same)
-        release, track = await _enrich_release(s, d.release, d.track)
+                return _hold_duplicate(s, reported, folder, same)
+        if release.id == d.release.id:
+            release, track = await _enrich_release(s, release, track)
         _staging_dir_exists(folder)
         try:
             outcome = await s.filer.file(
@@ -1161,13 +1187,13 @@ class Flow:
             )
         except FilingFailed as e:
             if not e.leftovers:
-                return self._filing_failed(s, d, folder, e)
+                return self._filing_failed(s, reported, folder, e)
             # Filing again would collide with the leftovers, so the Download is reported once,
             # like a weak match; its files are still in Staging.
             s.store.delete_download(d.id)
             stuck = ", ".join(str(p) for p in e.leftovers)
             return _settled(
-                d,
+                reported,
                 folder,
                 "filing_failed",
                 detail=f"{e}. Not tried again: the undo left {stuck} in the Ready folder; "
@@ -1178,13 +1204,13 @@ class Flow:
         s.store.delete_download(d.id)
         match outcome:
             case WeakMatch():
-                return _hold_staged(s, d, folder, "weak-match", outcome.reason, outcome.reason)
+                return _hold_staged(
+                    s, reported, folder, "weak-match", outcome.reason, outcome.reason
+                )
             case Filed():
-                s.store.clear_blocking_flags(d.release.id, d.staging_subfolder)
-                notes = _filing_notes(outcome, s.config.download.quality)
-                thin = attach_to_thin_genre(s, d.release, outcome.paths)
+                notes, thin = _filed_effects(s, d.staging_subfolder, release, adopted_from, outcome)
                 return _settled(
-                    d,
+                    reported,
                     folder,
                     "filed",
                     library_paths=outcome.paths,
@@ -1368,6 +1394,7 @@ class Flow:
         match flag.kind:
             case "weak-match" | "filing-failed":
                 release, track = flag.release, flag.track
+                pinned_edition = flag.pinned_edition or mbid is not None
                 if mbid is not None:
                     pinned = await self._pinned(s, mbid)
                     if isinstance(pinned, NotFoundItem):
@@ -1378,7 +1405,16 @@ class Flow:
                 if release is None or flag.staging_subfolder is None:
                     return NotFoundItem(flag.subject, "this Flag has no staged Release to file")
                 genre = Decided(flag.genres, None)
-                return await self._file_staged(s, flag, release, track, genre)
+                return await self._file_staged(
+                    s,
+                    flag,
+                    release,
+                    track,
+                    genre,
+                    pinned_edition=pinned_edition,
+                    adopt=not pinned_edition,
+                    explicit_pin=mbid is not None,
+                )
             case "missing-release" if flag.staging_subfolder is not None:
                 # An override download is staged: import it once MusicBrainz has the Release,
                 # found again from the original request, or pinned by the mbid.
@@ -1391,7 +1427,9 @@ class Flow:
                     return resolved
                 # Nothing was decided for an override download: decide the genre now.
                 release, track = resolved
-                return await self._file_deciding_genre(s, flag, release, track)
+                return await self._file_deciding_genre(
+                    s, flag, release, track, pinned_edition=mbid is not None
+                )
             case "missing-release":
                 item = RequestItem(mbid=mbid) if mbid is not None else _request_item(flag)
                 result = await self._request_one(s, item, s.config.auto_download)
@@ -1447,21 +1485,44 @@ class Flow:
         return release or NotFoundItem(mbid, "MusicBrainz has no Release with this ID")
 
     async def _file_deciding_genre(
-        self, s: Services, flag: Flag, release: Release, track: Track | None
+        self,
+        s: Services,
+        flag: Flag,
+        release: Release,
+        track: Track | None,
+        *,
+        pinned_edition: bool = False,
     ) -> FiledItem | FilingFailedItem | Flagged:
         """Decide the specific genres of a staged folder filed with none (an override download)."""
         genre = await decide_genre(s, release, flag.genres)
         if genre.thin is not None:
             raise_thin_genre(s, release, genre.thin)
-        return await self._file_staged(s, flag, release, track, genre.decided)
+        return await self._file_staged(
+            s, flag, release, track, genre.decided, pinned_edition=pinned_edition, adopt=False
+        )
 
     async def _file_staged(
-        self, s: Services, flag: Flag, release: Release, track: Track | None, genre: Decided
+        self,
+        s: Services,
+        flag: Flag,
+        release: Release,
+        track: Track | None,
+        genre: Decided,
+        *,
+        pinned_edition: bool = False,
+        adopt: bool = False,
+        explicit_pin: bool = False,
     ) -> FiledItem | FilingFailedItem | Flagged:
         """Import a Flag's staged folder as `release`, under `genre`. Filing clears its
         blocking Flags; a weak match leaves (or turns it into) a weak-match Flag on the
         folder, which keeps the genres."""
         assert flag.staging_subfolder is not None
+        folder = s.config.staging / flag.staging_subfolder
+        adopted_from: Release | None = None
+        if adopt:
+            release, track, adopted_from = await _adopt_release(
+                s, folder, release, track, pinned_edition=pinned_edition
+            )
         existing = [
             d
             for d in await in_ready(s.config.ready, release, track=track)
@@ -1470,11 +1531,23 @@ class Flow:
         if existing:
             where = ", ".join(d.path or d.title for d in existing)
             reason = f"{release.display_name} is already in the Ready folder, at {where}"
-            s.store.save_flag(replace(flag, reason=reason))
+            saved_flag = replace(
+                flag,
+                reason=reason,
+                **(
+                    {"release": release, "track": track, "pinned_edition": pinned_edition}
+                    if explicit_pin
+                    else {}
+                ),
+            )
+            s.store.save_flag(saved_flag)
             return Flagged(flag.subject, reason, ALREADY_FILED_HINT, flag.id, flag.kind)
-        folder = s.config.staging / flag.staging_subfolder
         async with self._filing:
-            enriched_release, enriched_track = await _enrich_release(s, release, track)
+            enriched_release, enriched_track = (
+                (release, track)
+                if adopted_from is not None
+                else await _enrich_release(s, release, track)
+            )
             _staging_dir_exists(folder)
             try:
                 outcome = await s.filer.file(
@@ -1501,14 +1574,23 @@ class Flow:
                     return Flagged(
                         flag.subject, f"filing failed: {e}", RETRY_HINT, flag.id, flag.kind
                     )
-                s.store.save_flag(replace(flag, reason=str(e)))
+                saved_flag = replace(
+                    flag,
+                    reason=str(e),
+                    **(
+                        {"release": release, "track": track, "pinned_edition": pinned_edition}
+                        if explicit_pin
+                        else {}
+                    ),
+                )
+                s.store.save_flag(saved_flag)
                 return Flagged(flag.subject, str(e), FILING_RETRY_HINT, flag.id, flag.kind)
         match outcome:
             case Filed():
                 s.store.delete_flag(flag.id)
-                s.store.clear_blocking_flags(release.id, flag.staging_subfolder)
-                notes = _filing_notes(outcome, s.config.download.quality)
-                thin = attach_to_thin_genre(s, release, outcome.paths)
+                notes, thin = _filed_effects(
+                    s, flag.staging_subfolder, release, adopted_from, outcome
+                )
                 return FiledItem(release, outcome.paths, notes, thin)
             case WeakMatch():
                 if flag.kind != "weak-match":
@@ -1523,9 +1605,44 @@ class Flow:
                         track=track,
                         request=None,
                         genres=genre.genres,
+                        pinned_edition=pinned_edition,
                     )
                 )
                 return Flagged(flag.subject, outcome.reason, RETRY_HINT, weak.id, "weak-match")
+
+
+async def _adopt_release(
+    s: Services,
+    folder: Path,
+    release: Release,
+    track: Track | None,
+    *,
+    pinned_edition: bool,
+) -> tuple[Release, Track | None, Release | None]:
+    """Adopt an official same-group Release named by every staged audio file's `mb_albumid`.
+
+    Returns `(release, track, original)` where `original` is set only when adopted.
+    """
+    if pinned_edition or not release.id or not _staging_dir_exists(folder):
+        return release, track, None
+    embedded = await embedded_release_id(folder)
+    if embedded is None or embedded.casefold() == release.id.casefold():
+        return release, track, None
+    adopted = await s.musicbrainz.lookup_release(embedded)
+    if adopted is None:
+        return release, track, None
+    if (
+        adopted.release_group_id != release.release_group_id
+        or (adopted.status or "").casefold() != "official"
+    ):
+        return release, track, None
+    if track is not None:
+        ids = {track.recording_id} if track.recording_id else ()
+        adopted_track = track_on(adopted, ids, track.title)
+        if adopted_track is None:
+            return release, track, None
+        return adopted, adopted_track, release
+    return adopted, None, release
 
 
 async def _enrich_release(
@@ -1617,6 +1734,7 @@ def _hold_staged(
             track=d.track,
             staging_subfolder=d.staging_subfolder,
             genres=d.genres,
+            pinned_edition=d.pinned_edition,
         )
     )
     return _flagged_report(d, folder, kind, flag.id, detail)
@@ -1769,9 +1887,41 @@ def _missing(folder: Path, names: Sequence[str]) -> list[str]:
     return missing
 
 
-def _filing_notes(filed: Filed, accepted: Sequence[QualityTier]) -> tuple[FilingNote, ...]:
+def _filed_effects(
+    s: Services,
+    staging_subfolder: str,
+    release: Release,
+    adopted_from: Release | None,
+    outcome: Filed,
+) -> tuple[tuple[FilingNote, ...], ThinGenre | None]:
+    """Clear blocking Flags, build notes, and attach Library paths to any thin-genre Flag."""
+    s.store.clear_blocking_flags(release.id, staging_subfolder)
+    if adopted_from is not None:
+        s.store.clear_blocking_flags(adopted_from.id, staging_subfolder)
+    adopted = (adopted_from, release) if adopted_from is not None else None
+    notes = _filing_notes(outcome, s.config.download.quality, adopted=adopted)
+    thin = attach_to_thin_genre(s, release, outcome.paths)
+    return notes, thin
+
+
+def _filing_notes(
+    filed: Filed,
+    accepted: Sequence[QualityTier],
+    *,
+    adopted: tuple[Release, Release] | None = None,
+) -> tuple[FilingNote, ...]:
     """Every note the report of a filed Release carries."""
     notes: list[FilingNote] = []
+    if adopted is not None:
+        original, target = adopted
+        notes.append(
+            FilingNote(
+                "edition-adopted",
+                f"Adopted {target.display_name} ({target.id}) from embedded tags "
+                f"instead of pre-chosen {original.display_name} ({original.id})",
+                (),
+            )
+        )
     rejected = [
         (f, tier) for f in filed.files if (tier := unaccepted_tier(f.format, f.bit_depth, accepted))
     ]

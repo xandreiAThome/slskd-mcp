@@ -298,6 +298,7 @@ def _to_row(d: Download) -> DownloadRow:
         progress_at=d.progress_at,
         allow_duplicate=d.allow_duplicate,
         duplicate_of=_duplicates.dump_python(list(d.duplicate_of), mode="json"),
+        pinned_edition=d.pinned_edition,
     )
 
 
@@ -323,6 +324,7 @@ def _from_row(row: DownloadRow) -> Download:
         progress_at=row.progress_at,
         allow_duplicate=row.allow_duplicate,
         duplicate_of=tuple(_duplicates.validate_python(row.duplicate_of)),
+        pinned_edition=row.pinned_edition,
     )
 
 
@@ -345,6 +347,7 @@ def _flag_row(f: Flag) -> FlagRow:
         last_tried=f.last_tried,
         attempts=f.attempts,
         library_paths=list(f.library_paths),
+        pinned_edition=f.pinned_edition,
     )
 
 
@@ -366,6 +369,7 @@ def _flag(row: FlagRow) -> Flag:
         last_tried=row.last_tried,
         attempts=row.attempts,
         library_paths=tuple(row.library_paths),
+        pinned_edition=row.pinned_edition,
     )
 
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import tempfile
 import threading
 from collections.abc import Callable, Mapping, Sequence
@@ -20,6 +21,7 @@ import anyio.to_thread
 import beets
 import beets.metadata_plugins
 import beets.plugins
+import beets.util
 from beets.autotag import AlbumInfo, Recommendation, TrackInfo
 from beets.autotag.match import AlbumMatch, TrackMatch
 from beets.importer import (
@@ -35,6 +37,7 @@ from beets.util import FilesystemError, prune_dirs, samefile, sanitize_path, uni
 from beets.util.functemplate import Template
 from beetsplug.fetchart import IMAGE_EXTENSIONS
 from mediafile import (  # pyright: ignore[reportMissingTypeStubs]
+    FileTypeError,
     MediaFile,
     UnreadableFileError,
 )
@@ -135,6 +138,8 @@ def file_release(config: Mapping[str, Any], to_file: ToFile) -> Filed | WeakMatc
         try:
             session = _Session(lib, run, [str(folder).encode()])
             session.run()
+            if run.weak_reason is None and run.files:
+                run.copy_sidecars()
         except Exception as e:
             leftovers = run.undo(lib, _half_copied(e))
             reason = e.reason if isinstance(e, FilesystemError) else e
@@ -143,7 +148,7 @@ def file_release(config: Mapping[str, Any], to_file: ToFile) -> Filed | WeakMatc
             ) from e
         finally:
             lib._close()  # pyright: ignore[reportPrivateUsage]
-    left = run.empty_staging(folder)
+    left = run.empty_staging(folder) if run.weak_reason is None and run.files else ()
     return run.outcome(folder, left)
 
 
@@ -160,6 +165,62 @@ def retag_genre(paths: Sequence[Path], genres: Sequence[str]) -> None:
             tags.save()  # pyright: ignore[reportUnknownMemberType]
         except (OSError, UnreadableFileError) as e:
             raise FilingFailed(f"could not rewrite the genre tag of {path}: {e}") from e
+
+
+async def embedded_release_id(folder: Path) -> str | None:
+    """The embedded MusicBrainz Release ID (`mb_albumid`) when every audio file in `folder`
+    agrees on the same non-empty value; else None."""
+    return await anyio.to_thread.run_sync(_embedded_release_id_sync, folder)
+
+
+_AUDIO_EXTENSIONS = frozenset(
+    {
+        "flac",
+        "mp3",
+        "m4a",
+        "aac",
+        "ogg",
+        "opus",
+        "wav",
+        "ape",
+        "wv",
+        "alac",
+        "aiff",
+        "aif",
+        "wma",
+        "mpc",
+        "asf",
+        "dsf",
+    }
+)
+_UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+
+def _embedded_release_id_sync(folder: Path) -> str | None:
+    if not folder.is_dir():
+        return None
+    found: str | None = None
+    for root, _, filenames in os.walk(folder):
+        base = Path(root)
+        for name in sorted(filenames):
+            path = base / name
+            try:
+                tags: Any = MediaFile(os.fsencode(path))
+            except FileTypeError:
+                if path.suffix.lstrip(".").lower() in _AUDIO_EXTENSIONS:
+                    return None
+                continue
+            except (OSError, UnreadableFileError):
+                return None
+            raw = str(tags.mb_albumid).strip() if tags.mb_albumid else ""
+            if not raw:
+                return None
+            mbid = raw.lower() if _UUID.match(raw) else raw
+            if found is None:
+                found = mbid
+            elif found != mbid:
+                return None
+    return found
 
 
 async def scan_ready(ready: Path) -> IndexHits:
@@ -235,6 +296,8 @@ class _Run:
     weak_reason: str | None = None
     copied: list[tuple[Path, Path]] = field(default_factory=lambda: list[tuple[Path, Path]]())
     """(Staging source, Ready destination) of every file copied so far."""
+    sidecars: list[tuple[Path, Path]] = field(default_factory=lambda: list[tuple[Path, Path]]())
+    """(Staging source, Ready destination) of every matching `.lrc` sidecar copied so far."""
     written: set[Path] = field(default_factory=lambda: set[Path]())
     """Ready files whose tags beets wrote."""
     art: Path | None = None
@@ -247,12 +310,33 @@ class _Run:
             return WeakMatch(folder, self.weak_reason or "beets imported nothing from the folder")
         return Filed(tuple(self.files), tuple(self.collisions), left_in_staging)
 
+    def copy_sidecars(self) -> None:
+        """Copy matching `.lrc` lyrics sidecars beside each filed audio file."""
+        cache: dict[Path, list[Path]] = {}
+        matched = _match_lrcs(self.copied, cache)
+        for source, dest in self.copied:
+            sidecar = matched.get(source)
+            if sidecar is None:
+                continue
+            intended = dest.with_suffix(".lrc")
+            if os.path.lexists(intended):
+                actual = _unique_sidecar(intended)
+                self.collisions.append(PathCollision(intended, actual))
+            else:
+                actual = intended
+            beets.util.copy(os.fsencode(sidecar), os.fsencode(actual))
+            self.sidecars.append((sidecar, actual))
+
     def undo(self, lib: Library, half_copied: Path | None) -> tuple[Path, ...]:
         """Remove what this import put in the Library and beets.db; return the Library files
         that would not go."""
         leftovers: list[Path] = []
         album = self.task.album if self.task is not None else None
-        targets = [dest for _, dest in self.copied] + [p for p in (half_copied, self.art) if p]
+        targets = (
+            [dest for _, dest in self.copied]
+            + [dest for _, dest in self.sidecars]
+            + [p for p in (half_copied, self.art) if p]
+        )
         for target in targets:
             try:
                 target.unlink(missing_ok=True)
@@ -272,15 +356,24 @@ class _Run:
 
     def empty_staging(self, folder: Path) -> tuple[Path, ...]:
         """Best effort: the Release is filed, so a file left in Staging is harmless. Return
-        the imported files that would not go (slskd owns Staging, say)."""
+        the imported files (and matching sidecars) that would not go (slskd owns Staging, say)."""
         left: list[Path] = []
-        for source, _ in self.copied:
+        moved = [*self.copied, *self.sidecars]
+        for source, _ in moved:
             try:
                 source.unlink(missing_ok=True)
             except OSError:
                 left.append(source)
-        with contextlib.suppress(OSError):
-            folder.rmdir()  # only if nothing else is left in it
+        root = Path(os.path.normpath(os.path.abspath(folder)))
+        parents = {source.parent for source, _ in moved}
+        for parent in sorted(parents, key=lambda p: len(p.parts), reverse=True):
+            curr = parent
+            while curr.is_relative_to(root):
+                try:
+                    curr.rmdir()  # only if nothing else is left in it
+                except OSError:
+                    break
+                curr = curr.parent
         return tuple(left)
 
     # beets event listeners
@@ -650,3 +743,51 @@ def _disc_prefix(item: Item) -> str:
 
 def _path(raw: bytes | str | Path) -> Path:
     return Path(os.fsdecode(raw))
+
+
+def _dir_lrcs(directory: Path, cache: dict[Path, list[Path]]) -> list[Path]:
+    if directory not in cache:
+        cache[directory] = sorted(
+            p for p in directory.iterdir() if p.is_file() and p.suffix.lower() == ".lrc"
+        )
+    return cache[directory]
+
+
+def _match_lrcs(
+    copied: Sequence[tuple[Path, Path]], cache: dict[Path, list[Path]]
+) -> dict[Path, Path]:
+    """Match each imported audio file to a `.lrc` sidecar in its folder, preferring exact names
+    across all files before case-insensitive fallbacks."""
+    matched: dict[Path, Path] = {}
+    seen: set[Path] = set()
+    passes: tuple[tuple[bool, bool], ...] = (
+        (False, False),  # exact stem == source.stem
+        (True, False),  # exact stem == source.name
+        (False, True),  # casefolded stem == source.stem
+        (True, True),  # casefolded stem == source.name
+    )
+    for use_name, fold in passes:
+        for source, _ in copied:
+            if source in matched:
+                continue
+            target = source.name if use_name else source.stem
+            if fold:
+                target = target.casefold()
+            for candidate in _dir_lrcs(source.parent, cache):
+                if candidate in seen:
+                    continue
+                stem = candidate.stem.casefold() if fold else candidate.stem
+                if stem == target:
+                    matched[source] = candidate
+                    seen.add(candidate)
+                    break
+    return matched
+
+
+def _unique_sidecar(intended: Path) -> Path:
+    suffix = 1
+    candidate = intended.with_name(f"{intended.stem}.{suffix}{intended.suffix}")
+    while os.path.lexists(candidate):
+        suffix += 1
+        candidate = intended.with_name(f"{intended.stem}.{suffix}{intended.suffix}")
+    return candidate

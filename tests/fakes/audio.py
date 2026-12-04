@@ -16,7 +16,12 @@ TRACK_LENGTH_MS = 1000
 
 
 def stage_release(
-    folder: Path, release: Release, *, bit_depth: int = 16, skip: Sequence[int] = ()
+    folder: Path,
+    release: Release,
+    *,
+    bit_depth: int = 16,
+    skip: Sequence[int] = (),
+    release_mbid: str | None = None,
 ) -> list[Path]:
     """Write one tagged FLAC per Track into `folder`, leaving out the Track indexes in `skip`."""
     folder.mkdir(parents=True, exist_ok=True)
@@ -33,6 +38,8 @@ def stage_release(
         tags["tracknumber"] = str(track.position)
         tags["discnumber"] = str(track.medium)
         tags["genre"] = "uploader's own genre"
+        if release_mbid is not None:
+            tags["musicbrainz_albumid"] = release_mbid
         tags.save()
         written.append(path)
     return written
