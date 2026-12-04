@@ -48,14 +48,15 @@ async def decide_genre(s: Services, release: Release, suggested: tuple[str, ...]
     any."""
     sources = GenreSources.of(release, suggested)
     if not is_thin(s, release):
-        decided = _decide_from(s, sources)
-        return GenreFit(decided, thin_genre(s, release, decided))
+        decided = decide(sources)
+        return GenreFit(decided, None)
     sources = replace(sources, discogs=await _discogs_genres(s, release))
     if not sources.discogs and release.credit is not None and release.credit.artist_ids:
         artist = await s.musicbrainz.artist_genres(release.credit.artist_ids[0])
         sources = replace(sources, artist=artist)
-    decided = _decide_from(s, sources)
-    return GenreFit(decided, thin_genre(s, release, decided))
+    decided = decide(sources)
+    fallback = decide(sources.without_musicbrainz)
+    return GenreFit(decided, thin_genre(s, release, fallback.genres))
 
 
 async def _discogs_genres(s: Services, release: Release) -> tuple[Genre, ...]:
@@ -73,27 +74,28 @@ async def _discogs_genres(s: Services, release: Release) -> tuple[Genre, ...]:
 
 
 def is_thin(s: Services, release: Release) -> bool:
-    """No MusicBrainz genre of `release` or its Release group has enough votes."""
-    return GenreSources.of(release).musicbrainz_thin(s.config.musicbrainz.thin_genre_votes)
+    """MusicBrainz has at most `thin_genre_max` distinct positively voted genres for `release`."""
+    return GenreSources.of(release).musicbrainz_thin(s.config.musicbrainz.thin_genre_max)
 
 
-def thin_genre(s: Services, release: Release, genre: Decided) -> ThinGenre | None:
+def thin_genre(s: Services, release: Release, suggested: tuple[str, ...]) -> ThinGenre | None:
     """The thin-genre advisory for `release`: computed from MusicBrainz alone, whatever source
     filled the gap, unless the user accepted its Release group's genres with an override."""
     if not is_thin(s, release) or s.store.has_genre_override(release.release_group_id):
         return None
-    return ThinGenre(release.release_group_id, genre.genres)
+    return ThinGenre(release.release_group_id, suggested)
 
 
 def raise_thin_genre(s: Services, release: Release, thin: ThinGenre) -> ThinGenre:
     """Save the thin-genre Flag on the Release group, one for all its editions."""
-    votes = s.config.musicbrainz.thin_genre_votes
+    limit = s.config.musicbrainz.thin_genre_max
+    noun = "genre" if limit == 1 else "genres"
     flag = s.store.raise_flag(
         Flag(
             id=new_id("fl"),
             kind="thin-genre",
             subject=thin.release_group_id,
-            reason=f"No MusicBrainz genre of {release.display_name} has {votes} or more votes",
+            reason=f"MusicBrainz has at most {limit} voted {noun} for {release.display_name}",
             raised_at=s.clock.now(),
             release=release,
             genres=thin.suggested,
@@ -135,7 +137,7 @@ async def retry_thin_genre(s: Services, flag: Flag) -> Retagged | StillThin | No
         return NotFoundItem(flag.subject, "MusicBrainz no longer has this Release")
     if is_thin(s, release):
         return StillThin(release, ThinGenre(flag.subject, flag.genres, flag.id))
-    genres = _decide_from(s, GenreSources.of(release)).genres
+    genres = decide(GenreSources.of(release)).genres
     paths = await _no_longer_thin(s, flag.subject, genres)
     return Retagged(release, genres, paths)
 
@@ -174,10 +176,6 @@ def remove_overrides(
     for release_group_id in saved:
         s.store.delete_genre_override(release_group_id)
     return [(i, OverrideRemoved(i)) for i in saved]
-
-
-def _decide_from(s: Services, sources: GenreSources) -> Decided:
-    return decide(sources, thin_votes=s.config.musicbrainz.thin_genre_votes)
 
 
 def _ready_paths(raw_paths: tuple[str, ...], ready: Path) -> tuple[Path, ...]:

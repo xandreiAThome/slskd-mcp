@@ -150,6 +150,110 @@ async def test_a_self_released_release_has_its_catalogue_number_but_no_label():
     assert (release.script, release.language) == (None, None)
 
 
+async def test_lookup_release_parses_rich_metadata_and_relationships():
+    clock = FakeClock()
+    body = fixture("musicbrainz", "release-my-beautiful-dark-twisted-fantasy-us")
+    body["asin"] = "B00470326S"
+    body["disambiguation"] = "deluxe edition"
+    body["release-group"]["disambiguation"] = "explicit"
+    body["label-info"].append({"catalog-number": "DEF-002", "label": {"name": "Def Jam"}})
+    medium = body["media"][0]
+    medium["title"] = "Disc One"
+    track = medium["tracks"][0]
+    track["id"] = "11111111-1111-1111-1111-111111111111"
+    track["number"] = "A1"
+    track["recording"]["isrcs"] = ["USUM71027274", "USUM71027275"]
+    track["recording"]["relations"] = [
+        {
+            "type": "arranger",
+            "target-type": "artist",
+            "artist": {"id": "a1", "name": "Mike Dean", "sort-name": "Dean, Mike"},
+        },
+        {
+            "type": "remixer",
+            "target-type": "artist",
+            "artist": {"id": "a2", "name": "DJ Premier", "sort-name": "DJ Premier"},
+        },
+        {
+            "type": "producer",
+            "target-type": "artist",
+            "artist": {"id": "a3", "name": "Ignored Producer", "sort-name": "Producer, Ignored"},
+        },
+        {
+            "type": "performance",
+            "target-type": "work",
+            "work": {
+                "id": "22222222-2222-2222-2222-222222222222",
+                "title": "Dark Fantasy",
+                "disambiguation": "album version",
+                "languages": ["eng", "fra"],
+                "relations": [
+                    {
+                        "type": "composer",
+                        "target-type": "artist",
+                        "artist": {"id": "c1", "name": "Kanye West", "sort-name": "Ye"},
+                    },
+                    {
+                        "type": "composer",
+                        "target-type": "artist",
+                        "artist": {"id": "c2", "name": "RZA", "sort-name": "RZA"},
+                    },
+                    {
+                        "type": "lyricist",
+                        "target-type": "artist",
+                        "artist": {"id": "l1", "name": "Nicki Minaj", "sort-name": "Minaj, Nicki"},
+                    },
+                ],
+            },
+        },
+    ]
+    server = Server(clock, {f"/ws/2/release/{MBDTF}": [(200, body)]})
+
+    release = await client(server, clock).lookup_release(MBDTF)
+
+    assert release is not None
+    assert release.asin == "B00470326S"
+    assert release.disambiguation == "deluxe edition"
+    assert release.release_group_disambiguation == "explicit"
+    assert release.catalog_numbers == ("B0014695-02", "DEF-002")
+    assert release.languages == ("eng", "fra")
+    first = release.tracks[0]
+    assert first.release_track_id == "11111111-1111-1111-1111-111111111111"
+    assert first.disctitle == "Disc One"
+    assert first.track_alt == "A1"
+    assert first.isrc == "USUM71027274;USUM71027275"
+    assert first.work == "Dark Fantasy"
+    assert first.work_id == "22222222-2222-2222-2222-222222222222"
+    assert first.work_disambiguation == "album version"
+    assert first.arrangers == ("Mike Dean",)
+    assert first.remixers == ("DJ Premier",)
+    assert first.composers == ("Kanye West", "RZA")
+    assert first.composer_sort == "Ye, RZA"
+    assert first.lyricists == ("Nicki Minaj",)
+    [(_, request)] = server.requests
+    inc = set(request.url.params["inc"].split(" "))
+    assert {"isrcs", "artist-rels", "recording-level-rels", "work-rels", "work-level-rels"} <= inc
+
+
+async def test_browse_releases_keeps_inc_free_of_isrcs_and_relations():
+    clock = FakeClock()
+    server = Server(
+        clock,
+        {"/ws/2/release@0": [(200, fixture("musicbrainz", "recorded-browse-ok-computer-page-1"))]},
+    )
+    # Single page: set release-count to match page 1 length so it stops after one request.
+    page = fixture("musicbrainz", "recorded-browse-ok-computer-page-1")
+    page["release-count"] = len(page["releases"])
+    server.replies["/ws/2/release@0"] = [(200, page)]
+
+    await client(server, clock).release_group_releases(RG)
+
+    [(_, request)] = server.requests
+    inc = set(request.url.params["inc"].split(" "))
+    assert "isrcs" not in inc
+    assert not any(token.endswith("-rels") for token in inc)
+
+
 @pytest.mark.parametrize("name,status", [("release-not-found", 404), ("release-invalid-mbid", 400)])
 async def test_lookup_of_an_unknown_or_malformed_mbid_is_none(name: str, status: int):
     clock = FakeClock()

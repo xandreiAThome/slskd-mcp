@@ -318,6 +318,14 @@ class _Run:
             and existing.suffix.lower().lstrip(".").encode() in IMAGE_EXTENSIONS
         ]
 
+    def on_write(self, item: Item, path: bytes, tags: dict[str, Any]) -> None:
+        """Write multi-valued mediafile fields that beets' Item schema omits."""
+        release = self.to_file.release
+        if release.catalog_numbers:
+            tags["catalognums"] = list(release.catalog_numbers)
+        if release.languages:
+            tags["languages"] = list(release.languages)
+
     def on_written(self, item: Item, path: bytes) -> None:
         self.written.add(_path(path))
 
@@ -502,6 +510,7 @@ def _album_info(release: Release) -> AlbumInfo:
         TrackInfo(
             title=t.title,
             track_id=t.recording_id or None,
+            release_track_id=t.release_track_id,
             # Under their library names too, for beets' duplicate check of a single Track,
             # which builds an Item from the match's raw fields (see `mb_albumid` below).
             mb_trackid=t.recording_id or None,
@@ -511,7 +520,18 @@ def _album_info(release: Release) -> AlbumInfo:
             medium=t.medium,
             medium_index=t.position,
             medium_total=per_medium[t.medium],
+            disctitle=t.disctitle,
+            track_alt=t.track_alt,
             media=t.media,
+            isrc=t.isrc,
+            work=t.work,
+            mb_workid=t.work_id,
+            work_disambig=t.work_disambiguation,
+            arrangers=list(t.arrangers) or None,
+            composers=list(t.composers) or None,
+            composer_sort=t.composer_sort,
+            lyricists=list(t.lyricists) or None,
+            remixers=list(t.remixers) or None,
             data_source=DATA_SOURCE,
             **_credit_fields(t.credit or release.credit, release.artist),
         )
@@ -528,6 +548,9 @@ def _album_info(release: Release) -> AlbumInfo:
         # raw fields, where `album_id` alone would leave `mb_albumid` (the duplicate key) empty.
         mb_albumid=release.id,
         releasegroup_id=release.release_group_id or None,
+        albumdisambig=release.disambiguation,
+        releasegroupdisambig=release.release_group_disambiguation,
+        asin=release.asin,
         country=release.country,
         mediums=release.medium_count,
         media=_media(release),
@@ -541,7 +564,7 @@ def _album_info(release: Release) -> AlbumInfo:
         catalognum=release.catalog_number,
         albumtype=albumtypes[0] if release.primary_type else None,
         albumtypes=albumtypes or None,
-        albumstatus=release.status,
+        albumstatus=release.status.lower() if release.status else None,
         barcode=release.barcode,
         script=release.script,
         language=release.language,
@@ -608,6 +631,7 @@ def _reset_beets(config: Mapping[str, Any], run: _Run) -> None:
     source.template_fields[DISC_PREFIX_FIELD] = _disc_prefix
     _listen(source, "import_task_apply", run.on_apply)
     _listen(source, "item_copied", run.on_copied)
+    _listen(source, "write", run.on_write)
     _listen(source, "after_write", run.on_written)
     _listen(source, "art_set", run.on_art_set)
     _listen(source, "import_task_files", run.on_files)

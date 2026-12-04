@@ -8,15 +8,28 @@ def mb(*genres: tuple[str, int]) -> tuple[Genre, ...]:
     return tuple(Genre(name, count) for name, count in genres)
 
 
-def test_the_genre_tag_holds_the_top_three_specific_genres_by_votes():
+def test_the_genre_tag_holds_every_voted_musicbrainz_genre_sorted_by_votes():
     sources = GenreSources(
-        release_group=mb(("indie rock", 2), ("art rock", 9)),
+        release_group=mb(("indie rock", 2), ("art rock", 9), ("britpop", 1)),
         release=mb(("alternative rock", 4), ("rock", 1)),
     )
 
-    decision = decide(sources, thin_votes=2)
+    decision = decide(sources)
 
-    assert decision == Decided(("art rock", "alternative rock", "indie rock"), "musicbrainz")
+    assert decision == Decided(
+        ("art rock", "alternative rock", "indie rock", "britpop", "rock"), "musicbrainz"
+    )
+
+
+def test_non_positive_votes_are_filtered_out():
+    sources = GenreSources(
+        release_group=mb(("art rock", 3), ("pop", 0), ("metal", -2)),
+        release=mb(("rock", 0)),
+    )
+
+    decision = decide(sources)
+
+    assert decision == Decided(("art rock",), "musicbrainz")
 
 
 def test_votes_for_normalised_spellings_are_summed():
@@ -25,54 +38,64 @@ def test_votes_for_normalised_spellings_are_summed():
         release=mb(("Art Rock", 2)),
     )
 
-    decision = decide(sources, thin_votes=2)
+    decision = decide(sources)
 
     assert decision == Decided(("art-rock", "indie rock"), "musicbrainz")
 
 
-def test_thin_musicbrainz_genres_give_way_to_discogs():
+def test_one_voted_musicbrainz_genre_wins_for_the_tag_over_fallbacks():
     sources = GenreSources(
         release_group=mb(("techno", 1)),
         discogs=mb(("ambient", 1), ("idm", 1)),
         artist=mb(("art rock", 5)),
+        suggested=("trap",),
     )
 
-    decision = decide(sources, thin_votes=2)
+    decision = decide(sources)
 
-    assert decision == Decided(("ambient", "idm"), "discogs")
+    assert decision == Decided(("techno",), "musicbrainz")
 
 
-def test_thin_musicbrainz_genres_give_way_to_the_artist_genres():
+def test_zero_voted_musicbrainz_genres_fall_back_to_discogs():
     sources = GenreSources(
-        release_group=mb(("techno", 1)), artist=mb(("art rock", 5), ("indie rock", 2))
+        release_group=mb(("techno", 0)),
+        discogs=mb(("ambient", 1), ("idm", 1), ("electronic", 1), ("downtempo", 1)),
+        artist=mb(("art rock", 5)),
     )
 
-    decision = decide(sources, thin_votes=2)
+    decision = decide(sources)
 
-    assert decision == Decided(("art rock", "indie rock"), "artist")
-
-
-def test_thin_musicbrainz_genres_give_way_to_the_models_suggestion():
-    sources = GenreSources(release_group=mb(("techno", 1)), suggested=("trap",))
-
-    decision = decide(sources, thin_votes=2)
-
-    assert decision == Decided(("trap",), "suggestion")
+    assert decision == Decided(("ambient", "idm", "electronic", "downtempo"), "discogs")
 
 
-def test_thin_musicbrainz_genres_alone_are_not_used():
-    decision = decide(GenreSources(release_group=mb(("techno", 1))), thin_votes=2)
+def test_zero_voted_musicbrainz_genres_fall_back_to_artist_genres():
+    sources = GenreSources(
+        artist=mb(("art rock", 5), ("indie rock", 2), ("britpop", 1), ("post-rock", 1)),
+    )
 
-    assert decision == Decided((), None)
+    decision = decide(sources)
+
+    assert decision == Decided(("art rock", "indie rock", "britpop", "post-rock"), "artist")
+
+
+def test_zero_voted_musicbrainz_genres_fall_back_to_the_models_suggestion():
+    sources = GenreSources(suggested=("trap", "southern hip hop"))
+
+    decision = decide(sources)
+
+    assert decision == Decided(("trap", "southern hip hop"), "suggestion")
 
 
 def test_no_genres_from_any_source_returns_empty():
-    decision = decide(GenreSources(), thin_votes=2)
+    decision = decide(GenreSources())
 
     assert decision == Decided((), None)
 
 
-def test_thin_means_no_genre_has_enough_votes():
-    assert is_thin((), 2)
-    assert is_thin(mb(("rock", 1), ("pop", 1)), 2)
-    assert not is_thin(mb(("rock", 1), ("pop", 2)), 2)
+def test_thin_counts_distinct_positively_voted_genres():
+    assert is_thin((), 1)
+    assert is_thin(mb(("rock", 0), ("pop", -1)), 1)
+    assert is_thin(mb(("art rock", 10)), 1)
+    assert is_thin(mb(("art-rock", 2), ("Art Rock", 3)), 1)
+    assert not is_thin(mb(("rock", 1), ("pop", 1)), 1)
+    assert not is_thin(mb(("rock", 1)), 0)

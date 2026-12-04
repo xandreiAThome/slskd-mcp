@@ -496,7 +496,8 @@ class Flow:
             return self._unavailable(s, search, genre, near_miss, tuple(searched))
 
         # 6. Confirm, or queue the top Candidate
-        genre = replace(genre, thin=thin_genre(s, release, genre.decided))
+        suggested = genre.thin.suggested if genre.thin is not None else genre.decided.genres
+        genre = replace(genre, thin=thin_genre(s, release, suggested))
         if search.auto:
             # An uploader gone offline before the batch was queued: the next Candidate.
             for candidate in candidates:
@@ -1139,13 +1140,14 @@ class Flow:
             same = tuple(x for x in found if x.kind == "same-release")
             if same:
                 return _hold_duplicate(s, d, folder, same)
+        release, track = await _enrich_release(s, d.release, d.track)
         try:
             outcome = await s.filer.file(
                 ToFile(
-                    release=d.release,
+                    release=release,
                     folder=folder,
                     genres=d.genres,
-                    track=d.track,
+                    track=track,
                 )
             )
         except FilingFailed as e:
@@ -1441,18 +1443,9 @@ class Flow:
     ) -> FiledItem | FilingFailedItem | Flagged:
         """Decide the specific genres of a staged folder filed with none (an override download)."""
         genre = await decide_genre(s, release, flag.genres)
-        return await self._file_resolved(s, flag, release, track, genre.decided)
-
-    async def _file_resolved(
-        self, s: Services, flag: Flag, release: Release, track: Track | None, genre: Decided
-    ) -> FiledItem | FilingFailedItem | Flagged:
-        """Tag an override download's staged folder into the Ready folder, its genres decided now
-        that its Release resolved: the thin-genre Flag is raised here, as when a Download is
-        queued."""
-        thin = thin_genre(s, release, genre)
-        if thin is not None:
-            raise_thin_genre(s, release, thin)
-        return await self._file_staged(s, flag, release, track, genre)
+        if genre.thin is not None:
+            raise_thin_genre(s, release, genre.thin)
+        return await self._file_staged(s, flag, release, track, genre.decided)
 
     async def _file_staged(
         self, s: Services, flag: Flag, release: Release, track: Track | None, genre: Decided
@@ -1473,13 +1466,14 @@ class Flow:
             return Flagged(flag.subject, reason, ALREADY_FILED_HINT, flag.id, flag.kind)
         folder = s.config.staging / flag.staging_subfolder
         async with self._filing:
+            enriched_release, enriched_track = await _enrich_release(s, release, track)
             try:
                 outcome = await s.filer.file(
                     ToFile(
-                        release=release,
+                        release=enriched_release,
                         folder=folder,
                         genres=genre.genres,
-                        track=track,
+                        track=enriched_track,
                     )
                 )
             except FilingFailed as e:
@@ -1523,6 +1517,27 @@ class Flow:
                     )
                 )
                 return Flagged(flag.subject, outcome.reason, RETRY_HINT, weak.id, "weak-match")
+
+
+async def _enrich_release(
+    s: Services, release: Release, track: Track | None
+) -> tuple[Release, Track | None]:
+    """Fetch full MusicBrainz metadata for `release` right before tagging, falling back to the
+    stored `release` when MusicBrainz cannot be reached or no longer has it."""
+    if not release.id:
+        return release, track
+    try:
+        rich = await s.musicbrainz.lookup_release(release.id)
+    except ServiceUnavailable:
+        return release, track
+    if rich is None:
+        return release, track
+    if track is None:
+        return rich, None
+    rich_track = track_on(rich, {track.recording_id}, track.title)
+    if rich_track is None:
+        return release, track
+    return rich, rich_track
 
 
 def _targets(

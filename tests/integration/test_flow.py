@@ -15,7 +15,7 @@ from slskd_mcp.config import (
     SlskdConfig,
 )
 from slskd_mcp.domain import QualityTier, Release, SharedFile, Track, TransferPhase
-from slskd_mcp.errors import NotFound
+from slskd_mcp.errors import NotFound, ServiceUnavailable
 from slskd_mcp.flow import (
     ChoiceExpired,
     DownloadReport,
@@ -1046,6 +1046,48 @@ async def test_a_request_by_mbid_offers_only_folders_that_fit_it(tmp_path: Path)
 
     assert [c.candidate.username for c in choice.choices] == ["exact"]
     assert not choice.choices[0].candidate.edition_switched
+
+
+async def test_filing_fetches_rich_release_metadata_from_musicbrainz_before_tagging(tmp_path: Path):
+    w = world(tmp_path)
+    await queued(w)
+    w.mb.lookups.clear()
+    rich = replace(
+        w.mb.releases[US],
+        asin="B000002UJQ",
+        disambiguation="US reissue",
+        tracks=tuple(
+            replace(t, isrc=f"GBAYE970137{i}") for i, t in enumerate(w.mb.releases[US].tracks)
+        ),
+    )
+    w.mb.add(rich)
+    [batch] = w.slskd.queued
+    w.slskd.complete(batch)
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "filed"
+    assert w.mb.lookups == [US]
+    [call] = w.filer.calls
+    assert call.release.asin == "B000002UJQ"
+    assert call.release.disambiguation == "US reissue"
+    assert call.release.tracks[0].isrc == "GBAYE9701370"
+
+
+async def test_filing_falls_back_to_stored_release_when_musicbrainz_is_unreachable(tmp_path: Path):
+    w = world(tmp_path)
+    dl_id = await queued(w)
+    stored = w.services.store.download(dl_id)
+    assert stored is not None
+    w.mb.lookup_error = ServiceUnavailable("musicbrainz", "down")
+    [batch] = w.slskd.queued
+    w.slskd.complete(batch)
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "filed"
+    [call] = w.filer.calls
+    assert call.release == stored.release
 
 
 def mp3s(folder: str) -> list[SharedFile]:

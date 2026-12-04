@@ -36,7 +36,7 @@ password = ''                        # or OPENSUBSONIC_PASSWORD
 
 [musicbrainz]
 contact = ''                         # optional, added to the User-Agent
-thin_genre_votes = 2                 # fewer votes than this and a genre is thin
+thin_genre_max = 1                   # raise thin-genre Flag when at most this many genres are voted
 
 [discogs]
 # token = ''                         # optional, or DISCOGS_TOKEN; without one, never called
