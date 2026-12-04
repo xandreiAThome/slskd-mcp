@@ -629,6 +629,24 @@ async def test_a_file_that_reaches_staging_during_the_re_check_is_filed(tmp_path
     assert w.clock.sleeps, "found on a re-check, not the first look"
 
 
+async def test_a_file_that_reaches_staging_after_failing_is_filed_on_next_check(tmp_path: Path):
+    w = world(tmp_path)
+    await queued(w)
+    [batch] = w.slskd.queued
+    w.slskd.complete(batch, write_files=False)
+
+    [first] = await w.flow.check_downloads()
+    assert first.state == "failed"
+    assert any("not in the Staging folder" in f.reason for f in first.failures)
+    waited = len(w.clock.sleeps)
+
+    w.slskd.complete(batch)
+    [recovered] = await w.flow.check_downloads()
+
+    assert recovered.state == "filed", recovered.failures
+    assert len(w.clock.sleeps) == waited, "re-check sleeps only once per settled batch"
+
+
 async def test_with_no_retries_a_failed_file_goes_straight_to_fallback(tmp_path: Path):
     w = world(tmp_path, retry_failed_files=0)
     await queued(w)
