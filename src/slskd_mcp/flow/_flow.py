@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 from collections.abc import Callable, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
@@ -1698,6 +1700,12 @@ def _settled(
 def _missing(folder: Path, names: Sequence[str]) -> list[str]:
     """Expected basenames not in `folder`. When two discs share a basename, slskd renames the
     later one (appending a number), so a name expected twice needs that many lookalikes."""
+    if not folder.is_dir():
+        # On NFS, an earlier `.exists()` / `.is_dir()` check caches a negative dentry for
+        # `folder` (often for `acdirmin=30s`). Reading `folder.parent` triggers close-to-open
+        # revalidation so a newly created subfolder becomes visible immediately.
+        with suppress(OSError):
+            os.listdir(folder.parent)
     present = [p.name for p in folder.iterdir() if p.is_file()] if folder.is_dir() else []
     missing: list[str] = []
     for name in dict.fromkeys(names):
