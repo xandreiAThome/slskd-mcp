@@ -14,7 +14,6 @@ from pydantic import BaseModel, ValidationError
 
 from slskd_mcp.config._models import APP_NAME, Config
 from slskd_mcp.config._retired import RETIRED, Retired
-from slskd_mcp.domain import Layout
 from slskd_mcp.errors import ConfigError
 
 CONFIG_ENV = "SLSKD_MCP_CONFIG"
@@ -98,28 +97,19 @@ _BEETS_IMPORT_OWNED = frozenset(
 
 def _check(config: Config, file: str) -> Config | ConfigError:
     """Rules across keys, each reported at the key to change."""
-    downloads, library = config.slskd_downloads, config.library
-    if downloads.is_relative_to(library) or library.is_relative_to(downloads):
+    staging, ready = config.staging, config.ready
+    if staging.is_relative_to(ready) or ready.is_relative_to(staging):
         return ConfigError(
-            "paths.library and paths.slskd_downloads overlap; neither may be inside the other",
+            "paths.ready and the Staging folder overlap; neither may be inside the other",
             file=file,
             key="paths",
         )
-    if config.layout is Layout.CUSTOM and not (
-        config.layout_custom and config.layout_custom.format
-    ):
-        return ConfigError(
-            "layout = 'custom' needs a raw beets path format here",
-            file=file,
-            key="layout_custom.format",
-        )
     if owned := _owned_beets_key(config.beets):
-        hint = (
-            "use layout = 'custom' with [layout_custom].format"
-            if owned == "paths"
-            else "slskd-mcp sets this itself"
+        return ConfigError(
+            "can't be passed to beets: slskd-mcp sets this itself",
+            file=file,
+            key=f"beets.{owned}",
         )
-        return ConfigError(f"can't be passed to beets: {hint}", file=file, key=f"beets.{owned}")
     return config
 
 
@@ -188,7 +178,7 @@ def _known_keys(parents: tuple[str, ...]) -> list[str]:
 
 
 def _model_in(annotation: object) -> type[BaseModel] | None:
-    """The section model in a field's type, `LayoutCustomConfig | None` included."""
+    """The section model in a field's type, optional sections included."""
     if isinstance(annotation, type) and issubclass(annotation, BaseModel):
         return annotation
     for arg in get_args(annotation):

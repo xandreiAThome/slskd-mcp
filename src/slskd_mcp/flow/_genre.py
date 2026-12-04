@@ -8,12 +8,11 @@ from contextlib import suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from slskd_mcp.domain import Flag, Genre, GenreOverride, Release, SearchTerms, TopLevelGenre
+from slskd_mcp.domain import Flag, Genre, GenreOverride, Release, SearchTerms
 from slskd_mcp.errors import (
     AuthRejected,
     FilingFailed,
     InvalidArguments,
-    LearnedGenresUnreadable,
     NotFound,
     ServiceUnavailable,
 )
@@ -30,60 +29,33 @@ from slskd_mcp.flow._results import (
 )
 from slskd_mcp.flow._services import Services
 from slskd_mcp.flow._text import is_mbid
-from slskd_mcp.genres import (
-    DEFAULT_TABLE,
-    Decided,
-    GenreDecision,
-    GenreMapping,
-    GenreSources,
-    Unclear,
-    decide,
-)
+from slskd_mcp.genres import Decided, GenreSources, decide
 from slskd_mcp.ids import new_id
 
 
 @dataclass(frozen=True)
 class GenreFit:
-    """The genre a Release is queued under, decided before download."""
+    """The specific genres a Release is queued under, decided before download."""
 
     decided: Decided
-    suggested: bool = False
-    """The fit was unclear, so under auto_download the model's suggested Top-level genre was
-    taken without asking."""
     thin: ThinGenre | None = None
     """The thin-genre advisory, saved as a Flag once the Download is queued."""
 
 
-def genre_mapping(s: Services) -> GenreMapping:
-    """The config's `[genres]` table, or the shipped one, plus the learned mappings, unless
-    the learned-mappings file can't be read (check_setup reports it)."""
-    table = s.config.genres if s.config.genres is not None else DEFAULT_TABLE
-    try:
-        learned = s.learned_genres.read()
-    except LearnedGenresUnreadable:
-        learned = {}
-    return GenreMapping(table, learned)
-
-
-def suggested_top_genre(s: Services, name: str | None) -> TopLevelGenre | None:
-    """The configured Top-level genre the model suggested by `name`, if any."""
-    return genre_mapping(s).top_level(name) if name else None
-
-
-async def decide_genre(
-    s: Services, release: Release, suggested: tuple[str, ...] = ()
-) -> GenreDecision:
+async def decide_genre(s: Services, release: Release, suggested: tuple[str, ...] = ()) -> GenreFit:
     """The source chain for `release`. Discogs (with a token), then the artist's genres, are
     looked up only when the Release's own are thin, each only while no earlier source has
     any."""
     sources = GenreSources.of(release, suggested)
     if not is_thin(s, release):
-        return _decide_from(s, sources)
+        decided = _decide_from(s, sources)
+        return GenreFit(decided, thin_genre(s, release, decided))
     sources = replace(sources, discogs=await _discogs_genres(s, release))
     if not sources.discogs and release.credit is not None and release.credit.artist_ids:
         artist = await s.musicbrainz.artist_genres(release.credit.artist_ids[0])
         sources = replace(sources, artist=artist)
-    return _decide_from(s, sources)
+    decided = _decide_from(s, sources)
+    return GenreFit(decided, thin_genre(s, release, decided))
 
 
 async def _discogs_genres(s: Services, release: Release) -> tuple[Genre, ...]:
@@ -98,16 +70,6 @@ async def _discogs_genres(s: Services, release: Release) -> tuple[Genre, ...]:
         return ()
     # Styles are the specific ones ("Art Rock"); genres are broad ("Rock").
     return tuple(Genre(name) for name in (*hit.styles, *hit.genres)) if hit else ()
-
-
-def fit(decision: GenreDecision, suggestion: TopLevelGenre | None) -> GenreFit | Unclear:
-    """A clear decision as is; an unclear one settled by `suggestion` (the model's, taken
-    under auto_download), or left for the user to choose."""
-    if isinstance(decision, Decided):
-        return GenreFit(decision)
-    if suggestion is None:
-        return decision
-    return GenreFit(decision.settle(suggestion), suggested=True)
 
 
 def is_thin(s: Services, release: Release) -> bool:
@@ -214,20 +176,27 @@ def remove_overrides(
     return [(i, OverrideRemoved(i)) for i in saved]
 
 
-def _decide_from(s: Services, sources: GenreSources) -> GenreDecision:
-    return decide(sources, genre_mapping(s), thin_votes=s.config.musicbrainz.thin_genre_votes)
+def _decide_from(s: Services, sources: GenreSources) -> Decided:
+    return decide(sources, thin_votes=s.config.musicbrainz.thin_genre_votes)
+
+
+def _ready_paths(raw_paths: tuple[str, ...], ready: Path) -> tuple[Path, ...]:
+    return tuple(
+        p for raw in raw_paths if (p := Path(raw)).exists() and p.resolve().is_relative_to(ready)
+    )
 
 
 async def _no_longer_thin(
     s: Services, release_group_id: str, genres: tuple[str, ...]
 ) -> tuple[Path, ...]:
     """The Release group has enough votes now: its thin-genre Flag, if any, clears, and only
-    the `genre` tag of its filed files is rewritten (a Download not yet filed is filed with
-    `genres`). Returns the files retagged."""
+    the `genre` tag of files still sitting in the Ready folder is rewritten (a Download not
+    yet tagged will be tagged with `genres`). Files already moved to the Library are never
+    touched. Returns the files retagged."""
     flag = s.store.thin_genre_flag(release_group_id)
     if flag is None:
         return ()
-    paths = tuple(Path(p) for p in flag.library_paths)
+    paths = _ready_paths(flag.library_paths, s.config.ready)
     if paths:
         await s.filer.retag_genre(paths, genres)
     for d in s.store.downloads_of(release_group_id):

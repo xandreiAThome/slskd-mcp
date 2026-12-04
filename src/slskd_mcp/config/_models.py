@@ -9,7 +9,7 @@ from typing import Annotated, Any
 from platformdirs import user_data_path
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
-from slskd_mcp.domain import Layout, QualityTier
+from slskd_mcp.domain import QualityTier
 
 APP_NAME = "slskd-mcp"
 
@@ -39,7 +39,8 @@ class OpenSubsonicConfig(_Section):
 class PathsConfig(_Section):
     slskd_downloads: str
     """slskd's downloads directory, as seen from the MCP host."""
-    library: str
+    ready: str | None = None
+    """Where tagged, renamed Releases land. Defaults to `<slskd_downloads>/ready`."""
     staging_subdir: str = "slskd-mcp"
 
 
@@ -94,16 +95,10 @@ class DownloadConfig(_Section):
         return seconds(self.queue_stall_after)
 
 
-class LayoutCustomConfig(_Section):
-    format: str = ""
-    """A raw beets path format, used only when `layout = 'custom'`."""
-
-
 class Config(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     data_dir: str | None = None
-    layout: Layout = Layout.GENRE_ARTIST_ALBUM_YEAR
     auto_download: bool = False
     slskd: SlskdConfig
     paths: PathsConfig
@@ -111,9 +106,6 @@ class Config(BaseModel):
     opensubsonic: OpenSubsonicConfig
     download: DownloadConfig = DownloadConfig()
     discogs: DiscogsConfig = DiscogsConfig()
-    layout_custom: LayoutCustomConfig | None = None
-    genres: dict[str, list[str]] | None = None
-    """Top-level genre → the MusicBrainz genres under it. Replaces the shipped table."""
     beets: dict[str, Any] = Field(default_factory=lambda: dict[str, Any]())
     """Passed through to the generated beets config, minus the keys slskd-mcp owns."""
 
@@ -123,12 +115,15 @@ class Config(BaseModel):
         return _host_path(self.paths.slskd_downloads)
 
     @property
-    def library(self) -> Path:
-        return _host_path(self.paths.library)
+    def ready(self) -> Path:
+        """The Ready folder on the MCP host: where tagged, renamed Releases land."""
+        if self.paths.ready:
+            return _host_path(self.paths.ready)
+        return self.slskd_downloads / "ready"
 
     @property
     def data_folder(self) -> Path:
-        """state.db, beets.db and the generated beets config. On the MCP host, never the Library."""
+        """state.db lives here. On the MCP host, never the Library."""
         if self.data_dir:
             return _host_path(self.data_dir)
         return user_data_path(APP_NAME, appauthor=False)

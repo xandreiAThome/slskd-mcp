@@ -5,7 +5,7 @@ from __future__ import annotations
 import contextlib
 import secrets
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
@@ -19,33 +19,14 @@ from slskd_mcp.clients.subsonic import ServerInfo, Subsonic
 from slskd_mcp.config import Config, load
 from slskd_mcp.domain import (
     IndexCapabilities,
-    Layout,
     QualityTier,
-    Release,
     SystemClock,
-    TopLevelGenre,
-    Track,
 )
 from slskd_mcp.errors import AuthRejected, ConfigError, ServiceUnavailable
-from slskd_mcp.filing import example_paths, suggest_layout
-from slskd_mcp.genres import DEFAULT_TABLE
 from slskd_mcp.setup._clients import ClientRegistrar, default_register_clients
 from slskd_mcp.setup._io import ConsoleIO, SetupIO, atomic_write_0600
 
 SLSKD_API_KEY_DOCS = "https://github.com/slskd/slskd/blob/master/docs/config.md#api-keys"
-
-_SAMPLE_RELEASE = Release(
-    id="sample",
-    title="OK Computer",
-    artist="Radiohead",
-    date="1997-05-21",
-    country=None,
-    release_group_id="sample",
-    medium_count=1,
-    tracks=(Track(1, 1, "Airbag", None, "sample"),),
-    original_date="1997-05-21",
-)
-_SAMPLE_TOP_GENRE = TopLevelGenre("Rock")
 
 QUALITY_PRESETS: tuple[tuple[str, tuple[QualityTier, ...]], ...] = (
     (
@@ -75,28 +56,21 @@ class SubsonicSetupPort(Protocol):
     async def probe(self) -> IndexCapabilities: ...
 
 
-def _empty_genres() -> dict[str, list[str]]:
-    return {}
-
-
 @dataclass
 class _Draft:
     slskd_url: str = "http://localhost:5030"
     slskd_api_key: str = ""
     downloads: Path | None = None
     staging_subdir: str = "slskd-mcp"
-    library: Path | None = None
+    ready: Path | None = None
     subsonic_url: str = "http://localhost:4533"
     subsonic_user: str = ""
     subsonic_password: str = ""
     subsonic_token: str = ""
-    layout: Layout = Layout.GENRE_ARTIST_ALBUM_YEAR
-    layout_custom_format: str = ""
     quality: tuple[QualityTier, ...] = QUALITY_PRESETS[1][1]
     auto_download: bool = False
     discogs_token: str = ""
     musicbrainz_contact: str = ""
-    genres_extra: dict[str, list[str]] = field(default_factory=_empty_genres)
     secrets_via_env: bool = False
 
 
@@ -114,18 +88,15 @@ def _draft_from_config(cfg: Config) -> _Draft:
         slskd_api_key=cfg.slskd.api_key,
         downloads=Path(cfg.paths.slskd_downloads),
         staging_subdir=cfg.paths.staging_subdir,
-        library=Path(cfg.paths.library),
+        ready=Path(cfg.paths.ready) if cfg.paths.ready else None,
         subsonic_url=cfg.opensubsonic.url,
         subsonic_user=cfg.opensubsonic.user,
         subsonic_password=cfg.opensubsonic.password or "",
         subsonic_token=cfg.opensubsonic.token or "",
-        layout=cfg.layout,
-        layout_custom_format=cfg.layout_custom.format if cfg.layout_custom else "",
         quality=cfg.download.quality,
         auto_download=cfg.auto_download,
         discogs_token=cfg.discogs.token or "",
         musicbrainz_contact=cfg.musicbrainz.contact or "",
-        genres_extra=dict(cfg.genres or {}),
     )
 
 
@@ -174,19 +145,16 @@ async def run_setup(
     # 3. staging_subdir (re-probe if changed)
     await _step_staging_subdir(active_io, draft, slskd)
 
-    # 4. Library path (overlap rule enforced)
-    _step_library(active_io, draft)
+    # 4. Ready folder (optional, defaults to <downloads>/ready; overlap rule with Staging enforced)
+    _step_ready(active_io, draft)
 
     # 5. OpenSubsonic URL and credentials
     await _step_subsonic(active_io, draft, make_subsonic)
 
-    # 6. Layout with preview of each preset
-    await _step_layout(active_io, draft)
-
-    # 7. Quality preset
+    # 6. Quality preset
     _step_quality(active_io, draft)
 
-    # 8. Clients to install into
+    # 7. Clients to install into
     registrar(config_path=config_path, is_default_config=is_default_config, io=active_io)
 
     # Summary & "Change anything?"
@@ -304,16 +272,17 @@ def _paths_overlap(a: Path, b: Path) -> bool:
     return ra == rb or ra in rb.parents or rb in ra.parents
 
 
-def _step_library(io: SetupIO, draft: _Draft) -> None:
+def _step_ready(io: SetupIO, draft: _Draft) -> None:
     assert draft.downloads is not None
-    default_lib = str(draft.library) if draft.library is not None else None
+    staging = draft.downloads / draft.staging_subdir
+    default_ready = draft.ready if draft.ready is not None else draft.downloads / "ready"
     while True:
-        raw = io.ask("Library path", default=default_lib)
+        raw = io.ask("Ready folder (where tagged Releases land)", default=str(default_ready))
         candidate = Path(raw).expanduser()
-        if _paths_overlap(candidate, draft.downloads):
-            io.say("Library path must not overlap with the downloads path.")
+        if _paths_overlap(candidate, staging):
+            io.say("Ready folder must not overlap with the Staging folder.")
             continue
-        draft.library = candidate
+        draft.ready = None if candidate == draft.downloads / "ready" else candidate
         return
 
 
@@ -361,51 +330,6 @@ async def _step_subsonic(
         return
 
 
-async def _step_layout(io: SetupIO, draft: _Draft) -> None:
-    presets = Layout.presets()
-    io.say("Layout presets (example: Radiohead - OK Computer (1997), Rock):")
-    for idx, layout in enumerate(presets, start=1):
-        preview = example_paths(layout, _SAMPLE_RELEASE, _SAMPLE_TOP_GENRE)[0]
-        io.say(f"  {idx}. {layout.value}: {preview}")
-    io.say(f"  {len(presets) + 1}. custom")
-
-    if draft.library is not None and draft.library.is_dir():
-        suggestion = await suggest_layout(draft.library, set(DEFAULT_TABLE.keys()))
-        if suggestion is not None:
-            io.say(f"  Suggested from your Library: {suggestion.layout.value}")
-
-    default_choice = (
-        str(len(presets) + 1)
-        if draft.layout is Layout.CUSTOM
-        else str(presets.index(draft.layout) + 1)
-    )
-    while True:
-        raw = io.ask("Choose layout (1-5)", default=default_choice)
-        if raw.isdigit():
-            num = int(raw)
-            if 1 <= num <= len(presets):
-                draft.layout = presets[num - 1]
-                return
-            if num == len(presets) + 1:
-                while True:
-                    fmt = io.ask(
-                        "Custom beets path format",
-                        default=draft.layout_custom_format or None,
-                    )
-                    try:
-                        preview = example_paths(
-                            Layout.CUSTOM, _SAMPLE_RELEASE, _SAMPLE_TOP_GENRE, custom_format=fmt
-                        )[0]
-                    except ValueError as e:
-                        io.say(f"Invalid format: {e}")
-                        continue
-                    io.say(f"  Preview: {preview}")
-                    draft.layout = Layout.CUSTOM
-                    draft.layout_custom_format = fmt
-                    return
-        io.say("Enter a number from 1 to 5.")
-
-
 def _step_quality(io: SetupIO, draft: _Draft) -> None:
     io.say("Quality presets:")
     default_idx = 2
@@ -429,30 +353,20 @@ def _print_summary(io: SetupIO, draft: _Draft, config_path: Path) -> None:
     io.say(f"  Config file:  {config_path}")
     io.say(f"  slskd:        {draft.slskd_url}")
     io.say(f"  Downloads:    {draft.downloads} (staging: {draft.staging_subdir})")
-    io.say(f"  Library:      {draft.library}")
+    ready_display = (
+        draft.ready
+        if draft.ready is not None
+        else (draft.downloads / "ready" if draft.downloads else "ready")
+    )
+    io.say(f"  Ready folder: {ready_display}")
     if draft.subsonic_token and not draft.subsonic_password:
         io.say(f"  OpenSubsonic: {draft.subsonic_url} (token)")
     else:
         io.say(f"  OpenSubsonic: {draft.subsonic_url} (user: {draft.subsonic_user})")
-    io.say(f"  Layout:       {draft.layout.value}")
     io.say(f"  Quality:      [{', '.join(t.value for t in draft.quality)}]")
 
 
 def _step_advanced(io: SetupIO, draft: _Draft) -> None:
-    # Genres
-    raw_genre = io.ask(
-        "Extra genre mapping (e.g. 'shoegaze=Rock', blank to skip)",
-        default="",
-    )
-    if raw_genre and "=" in raw_genre:
-        sub, _, top = raw_genre.partition("=")
-        if sub.strip() and top.strip():
-            if not draft.genres_extra:
-                draft.genres_extra = {k: list(v) for k, v in DEFAULT_TABLE.items()}
-            subs = draft.genres_extra.setdefault(top.strip(), [])
-            if sub.strip() not in subs:
-                subs.append(sub.strip())
-
     # auto_download
     draft.auto_download = io.confirm("Auto-download clear winners?", default=draft.auto_download)
 
@@ -502,7 +416,6 @@ def _write_config(
 ) -> None:
     doc = existing_doc if existing_doc is not None else tomlkit.document()
 
-    doc["layout"] = _literal(draft.layout.value)
     doc["auto_download"] = draft.auto_download
 
     slskd_sec = _ensure_table(doc, "slskd")
@@ -511,10 +424,12 @@ def _write_config(
 
     paths_sec = _ensure_table(doc, "paths")
     assert draft.downloads is not None
-    assert draft.library is not None
     paths_sec["slskd_downloads"] = _literal(str(draft.downloads))
     paths_sec["staging_subdir"] = _literal(draft.staging_subdir)
-    paths_sec["library"] = _literal(str(draft.library))
+    if draft.ready is not None:
+        paths_sec["ready"] = _literal(str(draft.ready))
+    elif "ready" in paths_sec:
+        del paths_sec["ready"]
 
     sub_sec = _ensure_table(doc, "opensubsonic")
     sub_sec["url"] = draft.subsonic_url
@@ -547,10 +462,6 @@ def _write_config(
         arr.append(tier.value)  # pyright: ignore[reportUnknownMemberType]
     dl_sec["quality"] = arr
 
-    if draft.layout is Layout.CUSTOM and draft.layout_custom_format:
-        lc_sec = _ensure_table(doc, "layout_custom")
-        lc_sec["format"] = _literal(draft.layout_custom_format)
-
     if draft.discogs_token or "discogs" in doc:
         dc_sec = _ensure_table(doc, "discogs")
         dc_sec["token"] = "" if draft.secrets_via_env else draft.discogs_token
@@ -558,11 +469,6 @@ def _write_config(
     if draft.musicbrainz_contact or "musicbrainz" in doc:
         mb_sec = _ensure_table(doc, "musicbrainz")
         mb_sec["contact"] = draft.musicbrainz_contact
-
-    if draft.genres_extra:
-        g_sec = _ensure_table(doc, "genres")
-        for k, v in draft.genres_extra.items():
-            g_sec[k] = v
 
     text = tomlkit.dumps(doc)  # pyright: ignore[reportUnknownMemberType]
 

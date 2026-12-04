@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from slskd_mcp.config import CONFIG_TEMPLATE, Config, Retired, default_config_path, load
-from slskd_mcp.domain import Layout, QualityTier
+from slskd_mcp.domain import QualityTier
 from slskd_mcp.errors import ConfigError
 from tests.fakes.config import MINIMAL
 
@@ -34,8 +34,7 @@ def test_minimal_config_gets_the_documented_defaults(tmp_path: Path):
     assert config.download.duration_tolerance == 5
     assert config.download.shortlist_size == 5
     assert config.musicbrainz.contact == ""
-    assert config.layout is Layout.GENRE_ARTIST_ALBUM_YEAR
-    assert config.library == Path("/music/library")
+    assert config.ready == Path("/music/unsorted/ready")
     assert config.data_folder.name == "slskd-mcp"
 
 
@@ -113,9 +112,6 @@ def test_sections_later_slices_read_still_load(tmp_path: Path):
     later = """
 [discogs]
 token = ''
-
-[genres]
-Rock = ['rock']
 
 [beets]
 asciify_paths = true
@@ -222,21 +218,37 @@ def test_data_dir_moves_the_data_folder(tmp_path: Path):
     assert config.data_folder == Path("/srv/slskd-mcp")
 
 
-def test_the_library_is_required(tmp_path: Path):
-    error = load(write(tmp_path, MINIMAL.replace("library = '/music/library'\n", "")))
+def test_ready_defaults_to_ready_under_slskd_downloads_and_can_be_overridden(tmp_path: Path):
+    config = load(write(tmp_path, MINIMAL + "\n"))
+    assert isinstance(config, Config)
+    assert config.ready == Path("/music/unsorted/ready")
 
-    assert isinstance(error, ConfigError)
-    assert error.key == "paths.library"
+    custom = MINIMAL.replace(
+        "slskd_downloads = '/music/unsorted'",
+        "slskd_downloads = '/music/unsorted'\nready = '/music/ready'",
+    )
+    overridden = load(write(tmp_path, custom))
+    assert isinstance(overridden, Config)
+    assert overridden.ready == Path("/music/ready")
 
 
 @pytest.mark.parametrize(
-    ("downloads", "library"),
-    [("/music", "/music/library"), ("/music/library/incoming", "/music/library")],
+    ("staging_subdir", "ready"),
+    [
+        ("slskd-mcp", "/music/unsorted/slskd-mcp"),
+        ("slskd-mcp", "/music/unsorted/slskd-mcp/ready"),
+        ("slskd-mcp", "/music/unsorted"),
+        ("ready", None),
+    ],
 )
-def test_the_library_and_slskd_downloads_must_not_overlap(
-    tmp_path: Path, downloads: str, library: str
-):
-    text = MINIMAL.replace("/music/unsorted", downloads).replace("/music/library", library)
+def test_ready_and_staging_must_not_overlap(tmp_path: Path, staging_subdir: str, ready: str | None):
+    extra = f"staging_subdir = '{staging_subdir}'"
+    if ready is not None:
+        extra += f"\nready = '{ready}'"
+    text = MINIMAL.replace(
+        "slskd_downloads = '/music/unsorted'",
+        f"slskd_downloads = '/music/unsorted'\n{extra}",
+    )
 
     error = load(write(tmp_path, text))
 
@@ -245,12 +257,13 @@ def test_the_library_and_slskd_downloads_must_not_overlap(
     assert "overlap" in error.problem
 
 
-def test_a_symlink_into_slskd_downloads_still_overlaps(tmp_path: Path):
+def test_a_symlink_into_staging_still_overlaps_ready(tmp_path: Path):
     downloads = tmp_path / "downloads"
-    (downloads / "library").mkdir(parents=True)
-    (tmp_path / "library").symlink_to(downloads / "library")
-    text = MINIMAL.replace("/music/unsorted", str(downloads)).replace(
-        "/music/library", str(tmp_path / "library")
+    (downloads / "slskd-mcp" / "out").mkdir(parents=True)
+    (tmp_path / "ready").symlink_to(downloads / "slskd-mcp" / "out")
+    text = MINIMAL.replace(
+        "slskd_downloads = '/music/unsorted'",
+        f"slskd_downloads = '{downloads}'\nready = '{tmp_path / 'ready'}'",
     )
 
     error = load(write(tmp_path, text))
@@ -262,51 +275,33 @@ def test_a_symlink_into_slskd_downloads_still_overlaps(tmp_path: Path):
 def test_paths_are_absolute_with_home_expanded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.chdir(tmp_path)
-    text = MINIMAL.replace("/music/unsorted", "~/downloads").replace("/music/library", "library")
+    text = MINIMAL.replace(
+        "slskd_downloads = '/music/unsorted'",
+        "slskd_downloads = '~/downloads'\nready = 'ready'",
+    )
 
     config = load(write(tmp_path, "data_dir = '~/data'\n" + text))
 
     assert isinstance(config, Config)
     assert config.slskd_downloads == tmp_path.resolve() / "downloads"
-    assert config.library == tmp_path.resolve() / "library"
+    assert config.ready == tmp_path.resolve() / "ready"
     assert config.data_folder == tmp_path.resolve() / "data"
 
 
-def test_home_under_the_library_overlaps(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setenv("HOME", str(tmp_path / "music"))
-    text = MINIMAL.replace("/music/unsorted", "~/unsorted").replace(
-        "/music/library", str(tmp_path / "music")
-    )
-
+@pytest.mark.parametrize(
+    ("extra", "key"),
+    [
+        ("layout = 'genre-artist-album-year'\n", "layout"),
+        ("\n[layout_custom]\nformat = '$album/$title'\n", "layout_custom"),
+        ("\n[genres]\nRock = ['rock']\n", "genres"),
+    ],
+)
+def test_dropped_v1_keys_are_rejected(tmp_path: Path, extra: str, key: str):
+    text = (extra + MINIMAL) if not extra.startswith("\n") else (MINIMAL + extra)
     error = load(write(tmp_path, text))
 
     assert isinstance(error, ConfigError)
-    assert error.key == "paths"
-
-
-def test_an_unknown_layout_is_an_error(tmp_path: Path):
-    error = load(write(tmp_path, "layout = 'genre-album'\n" + MINIMAL))
-
-    assert isinstance(error, ConfigError)
-    assert error.key == "layout"
-
-
-def test_the_custom_layout_takes_its_format_from_layout_custom(tmp_path: Path):
-    text = "layout = 'custom'\n" + MINIMAL + "\n[layout_custom]\nformat = '$album/$title'\n"
-
-    config = load(write(tmp_path, text))
-
-    assert isinstance(config, Config)
-    assert config.layout is Layout.CUSTOM
-    assert config.layout_custom is not None
-    assert config.layout_custom.format == "$album/$title"
-
-
-def test_the_custom_layout_without_a_format_is_an_error(tmp_path: Path):
-    error = load(write(tmp_path, "layout = 'custom'\n" + MINIMAL))
-
-    assert isinstance(error, ConfigError)
-    assert error.key == "layout_custom.format"
+    assert error.key == key
 
 
 def test_beets_passthrough_takes_keys_slskd_mcp_does_not_own(tmp_path: Path):
@@ -447,8 +442,8 @@ def test_the_template_with_its_blanks_filled_in_loads_to_the_documented_defaults
     config = load(write(tmp_path, filled))
 
     assert isinstance(config, Config)
-    assert config.layout is Layout.GENRE_ARTIST_ALBUM_YEAR
     assert config.auto_download is False
+    assert config.ready == Path("/music/unsorted/ready")
     assert config.download.quality == (
         QualityTier.FLAC,
         QualityTier.FLAC_24,
@@ -457,28 +452,20 @@ def test_the_template_with_its_blanks_filled_in_loads_to_the_documented_defaults
     )
     assert config.download.stall_after == "30m"
     assert config.download.queue_stall_after == "6h"
-    assert config.layout_custom is None
-    assert config.genres is None
     assert config.beets == {}
-
-
-def test_the_template_states_the_layout_explicitly():
-    assert "\nlayout = 'genre-artist-album-year'" in CONFIG_TEMPLATE
 
 
 @pytest.mark.parametrize(
     "key",
     [
-        "data_dir", "layout", "auto_download",
+        "data_dir", "auto_download",
         "[slskd]", "url", "api_key",
-        "[paths]", "slskd_downloads", "library", "staging_subdir",
+        "[paths]", "slskd_downloads", "staging_subdir", "ready",
         "[opensubsonic]", "user", "password", "token",
         "[musicbrainz]", "contact", "thin_genre_votes",
         "[discogs]",
         "[download]", "quality", "duration_tolerance", "shortlist_size", "stall_after",
         "queue_stall_after", "retry_failed_files", "max_fallbacks",
-        "[layout_custom]", "format",
-        "[genres]",
         "[beets]",
     ],
 )  # fmt: skip

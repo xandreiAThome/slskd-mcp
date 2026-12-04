@@ -1,35 +1,30 @@
-"""What filing takes and returns."""
+"""What tagging into the Ready folder takes and returns."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
 
-from slskd_mcp.domain import Release, TopLevelGenre, Track
+from slskd_mcp.domain import Release, Track
 
 
 @dataclass(frozen=True, kw_only=True)
 class ToFile:
-    """What to file: a staged folder, the Release it holds, and the genres it is filed under."""
+    """What to tag and move: a staged folder, the Release it holds, and its specific genres."""
 
     release: Release
     folder: Path
     """The staging subfolder holding the Release's files."""
-    top_genre: TopLevelGenre
-    """The Top-level genre: the first folder level when the Layout includes genre."""
     genres: tuple[str, ...] = ()
     """Up to three specific genres, written to the files' genre tag."""
     track: Track | None = None
-    """Set for a single Track: the folder holds only its file, filed into the Release's
-    folder like the rest of the Release would be."""
-    allow_duplicate: bool = False
-    """File it even when beets.db already has the Release; `%aunique{}` keeps the copies
-    apart."""
+    """Set for a single Track: the folder holds only its file, placed into the Release's
+    folder in the Ready folder like the rest of the Release would be."""
 
 
 @dataclass(frozen=True)
 class FiledFile:
-    """One file as it landed in the Library, with what beets read from the audio itself."""
+    """One file as it landed in the Ready folder, with what beets read from the audio itself."""
 
     path: Path
     format: str
@@ -55,21 +50,11 @@ class Filed:
     files: tuple[FiledFile, ...]
     collisions: tuple[PathCollision, ...] = ()
     left_in_staging: tuple[Path, ...] = ()
-    """Imported files that could not be deleted from Staging. The Release is filed anyway."""
+    """Imported files that could not be deleted from Staging. The Release is in Ready anyway."""
 
     @property
     def paths(self) -> tuple[Path, ...]:
         return tuple(f.path for f in self.files)
-
-
-@dataclass(frozen=True)
-class AlreadyFiled:
-    """beets.db already has this Release (or Track of it), so beets skipped the import: the
-    files stay in Staging."""
-
-    folder: Path
-    existing: tuple[Path, ...]
-    """The folders of the copies already filed."""
 
 
 @dataclass(frozen=True)

@@ -12,7 +12,6 @@ api_key = 'from-file'
 
 [paths]
 slskd_downloads = '/music/unsorted'
-library = '/music/library'
 
 [opensubsonic]
 url = 'http://navidrome.lan:4533'

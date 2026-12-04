@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal, get_args
+from typing import Literal, get_args
 
 from slskd_mcp.domain import (
     Candidate,
@@ -14,12 +14,10 @@ from slskd_mcp.domain import (
     Flag,
     FlagKind,
     GenreOverride,
-    Layout,
     NearMiss,
     Release,
     ReleaseGroupSummary,
     SearchTerms,
-    TopLevelGenre,
     Track,
     Unavailable,
     genre_voting_url,
@@ -38,9 +36,6 @@ class RequestItem:
     """Set for a single Track."""
     query: str | None = None
     """Free text the model couldn't split into fields; goes to MusicBrainz search as is."""
-    genre: str | None = None
-    """The model's suggested Top-level genre: taken under auto_download when the fit is
-    unclear."""
     genres: tuple[str, ...] = ()
     """The model's suggested specific genres: the last genre source."""
 
@@ -92,10 +87,8 @@ class NeedsChoice:
     release: Release
     question: str
     choices: tuple[CandidateChoice, ...]
-    top_genre: TopLevelGenre
-    """The Top-level genre decided for the Release, saved on the Download when queued."""
     target: str
-    """The Library folder the Layout files it in, relative to the Library."""
+    """The Ready-folder subfolder the Release lands in."""
     track: Track | None = None
     """Set for a single Track: only its file is downloaded from the chosen folder."""
     thin_genre: ThinGenre | None = None
@@ -103,27 +96,6 @@ class NeedsChoice:
     kind: Literal["candidate", "fallback"] = "candidate"
     """`fallback`: the shortlist after a Candidate failed (or was switched away from, or went
     offline), its uploader left out."""
-
-
-@dataclass(frozen=True)
-class GenreChoice:
-    choice_id: str
-    top_genre: TopLevelGenre
-
-
-@dataclass(frozen=True)
-class NeedsGenreChoice:
-    """The Release's Top-level genre is unclear: nothing maps, or Top-level genres tie.
-    Choosing one continues where the flow stopped; `remember` learns the fit."""
-
-    release: Release
-    question: str
-    choices: tuple[GenreChoice, ...]
-    genres: tuple[str, ...]
-    """The specific genres found, for the `genre` tag."""
-    track: Track | None = None
-    status: Literal["needs_choice"] = "needs_choice"
-    kind: Literal["genre"] = "genre"
 
 
 @dataclass(frozen=True)
@@ -211,9 +183,6 @@ class NeedsDuplicateChoice:
 @dataclass(frozen=True)
 class Queued:
     download: Download
-    genre_suggested: bool = False
-    """The fit was unclear, so under auto_download the model's suggested Top-level genre was
-    taken without asking."""
     thin_genre: ThinGenre | None = None
     status: Literal["queued"] = "queued"
 
@@ -268,7 +237,6 @@ class QueueFailed:
 
 ItemResult = (
     NeedsChoice
-    | NeedsGenreChoice
     | NeedsDuplicateChoice
     | DuplicateStopped
     | NeedsReleaseGroupChoice
@@ -529,35 +497,4 @@ class Discarded:
 ManageDownloadOutcome = Cancelled | NeedsChoice | UnavailableItem | Discarded | DownloadReport
 """`cancel` cancels; `switch` cancels, then offers a fallback shortlist, or the Release is
 Unavailable when nothing else qualifies; `discard` deletes a `duplicate` Download;
-`file_anyway` files it, reported as `check_downloads` would."""
-
-
-@dataclass(frozen=True)
-class RenderedLayout:
-    """A Layout rendered against the sample Release."""
-
-    layout: Layout
-    custom_format: str | None
-    """The raw beets format; set for `custom` only."""
-    example_paths: tuple[str, ...]
-    """Where the first Track of each disc lands, relative to the Library."""
-
-
-@dataclass(frozen=True)
-class SuggestedLayout(RenderedLayout):
-    reason: str
-    """What in the Library's folders suggested it."""
-
-
-@dataclass(frozen=True)
-class LayoutPreview:
-    presets: tuple[RenderedLayout, ...]
-    custom: RenderedLayout | None
-    """The `custom` format passed in."""
-    current: RenderedLayout
-    """The Layout in the config; after apply, the new one."""
-    suggestion: SuggestedLayout | None
-    """None when the Library has no folders to go by."""
-    beets_config: dict[str, Any]
-    """For a plain beets run: the chosen Layout's, or the current one's when none is chosen."""
-    applied: bool
+`file_anyway` tags and moves it into the Ready folder, reported as `check_downloads` would."""

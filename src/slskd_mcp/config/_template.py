@@ -7,13 +7,9 @@ CONFIG_TEMPLATE = """\
 # Secrets (slskd.api_key, opensubsonic.password or opensubsonic.token, discogs.token) may be
 # set here or in env; env wins. Keep this file private (mode 0600).
 
-# Where state.db, beets.db, the generated beets config and the learned genre mappings live.
-# On this machine, never inside the Library. Defaults to the platform data folder.
+# Where state.db lives. On this machine, never inside the Library.
+# Defaults to the platform data folder.
 # data_dir = '/home/me/.local/share/slskd-mcp'
-
-# How filed Releases are laid out in the Library: genre-artist-album-year,
-# genre-artist-album, artist-album-year, artist-album, or 'custom' (see [layout_custom]).
-layout = 'genre-artist-album-year'
 
 # Queue the recommended Candidate without asking, when it is a clear choice.
 auto_download = false
@@ -25,10 +21,11 @@ api_key = ''                         # or SLSKD_API_KEY; needs the ReadWrite rol
 [paths]
 # slskd's downloads directory, as seen from this machine (not from slskd's container).
 slskd_downloads = '/music/unsorted'
-# The Library. Must not overlap slskd_downloads: neither may be inside the other.
-library = '/music/library'
-# Downloads are staged in slskd_downloads/staging_subdir before filing.
+# Downloads are staged in slskd_downloads/staging_subdir before tagging.
 staging_subdir = 'slskd-mcp'
+# Where tagged, renamed Releases land. Defaults to <slskd_downloads>/ready.
+# Must not overlap the Staging folder: neither may be inside the other.
+# ready = '/music/unsorted/ready'
 
 [opensubsonic]                       # required: the server that indexes the Library
 url = 'http://localhost:4533'
@@ -53,14 +50,6 @@ stall_after = '30m'                  # started, but no bytes moving for this lon
 queue_stall_after = '6h'             # queued remotely, never started, for this long
 retry_failed_files = 1
 max_fallbacks = 3                    # Candidates that may fail before a Release is Unavailable
-
-# Only when layout = 'custom': a raw beets path format.
-# [layout_custom]
-# format = '$albumartist/$album%aunique{}/$track $title'
-
-# Top-level genre → MusicBrainz genres. If present, replaces the shipped table; no merging.
-# [genres]
-# Electronic = ['techno', 'house', 'ambient', 'idm']
 
 # Passed through to beets, merged last. Keys slskd-mcp owns (paths, plugins, import.*,
 # anything about genres...) are refused.

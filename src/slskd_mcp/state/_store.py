@@ -24,7 +24,6 @@ from slskd_mcp.domain import (
     NearMiss,
     Release,
     SearchTerms,
-    TopLevelGenre,
     Track,
     TransferStatus,
     Unavailable,
@@ -283,7 +282,6 @@ def _to_row(d: Download) -> DownloadRow:
         release_id=d.release.id,
         staging_subfolder=d.staging_subfolder,
         queued_at=d.queued_at,
-        top_genre=d.top_genre,
         genres=list(d.genres),
         retries=d.retries,
         release=_json(_release.dump_python(d.release, mode="json")),
@@ -312,7 +310,6 @@ def _from_row(row: DownloadRow) -> Download:
         staging_subfolder=row.staging_subfolder,
         enqueue_failures=tuple(_enqueue_failures.validate_python(row.enqueue_failures)),
         queued_at=row.queued_at,
-        top_genre=_top_genre(row.top_genre),
         genres=tuple(row.genres),
         retries=row.retries,
         arrived=tuple(_transfers.validate_python(row.arrived)),
@@ -341,7 +338,6 @@ def _flag_row(f: Flag) -> FlagRow:
         track=_json(_track.dump_python(f.track, mode="json")) if f.track else None,
         staging_subfolder=f.staging_subfolder,
         request=_json(_terms.dump_python(f.request, mode="json")) if f.request else None,
-        top_genre=f.top_genre,
         genres=list(f.genres),
         discogs_id=f.discogs_id,
         discogs_url=f.discogs_url,
@@ -363,7 +359,6 @@ def _flag(row: FlagRow) -> Flag:
         track=_track.validate_python(row.track) if row.track is not None else None,
         staging_subfolder=row.staging_subfolder,
         request=_terms.validate_python(row.request) if row.request is not None else None,
-        top_genre=_top_genre(row.top_genre),
         genres=tuple(row.genres),
         discogs_id=row.discogs_id,
         discogs_url=row.discogs_url,
@@ -382,7 +377,6 @@ def _unavailable_row(u: Unavailable) -> UnavailableRow:
         recording_id=_recording_id(u.track),
         release=_json(_release.dump_python(u.release, mode="json")),
         track=_json(_track.dump_python(u.track, mode="json")) if u.track else None,
-        top_genre=u.top_genre,
         near_miss=_json(_near_miss.dump_python(u.near_miss, mode="json")) if u.near_miss else None,
         discogs_url=u.discogs_url,
         first_seen=u.first_seen,
@@ -395,7 +389,6 @@ def _unavailable(row: UnavailableRow) -> Unavailable:
     return Unavailable(
         id=row.id,
         release=_release.validate_python(row.release),
-        top_genre=TopLevelGenre(row.top_genre),
         near_miss=_near_miss.validate_python(row.near_miss) if row.near_miss else None,
         first_seen=row.first_seen,
         last_tried=row.last_tried,
@@ -408,7 +401,3 @@ def _unavailable(row: UnavailableRow) -> Unavailable:
 def _json(value: Any) -> dict[str, Any]:
     assert isinstance(value, dict)
     return value  # pyright: ignore[reportUnknownVariableType]
-
-
-def _top_genre(name: str | None) -> TopLevelGenre | None:
-    return None if name is None else TopLevelGenre(name)

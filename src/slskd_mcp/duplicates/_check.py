@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from pathlib import Path
 from typing import Protocol
 
 from slskd_mcp.domain import (
@@ -19,6 +20,7 @@ from slskd_mcp.domain import (
     ReleaseGroup,
     Track,
 )
+from slskd_mcp.filing import scan_ready
 from slskd_mcp.state import Store
 
 
@@ -35,16 +37,43 @@ async def check(
     release: Release,
     group: ReleaseGroup,
     track: Track | None = None,
+    *,
+    ready: Path | None = None,
 ) -> list[Duplicate]:
     """Every Duplicate of `release` (or of `track` on it), strongest first: the Library index
-    by the capability probe's path, then the Downloads and blocking Flags in state.db.
+    by the capability probe's path, Releases sitting in the Ready folder, then the Downloads
+    and blocking Flags in state.db.
 
     `group` carries the other Release IDs of its Release group, as already fetched; a Release
     requested by MBID has only itself there, so its other editions aren't looked for.
     """
     library = await in_library(index, release, group, track)
-    found = [*library, *_downloading(store, release, track), *_held(store, release, track)]
+    ready_hits = in_ready(ready, release, group, track)
+    found = [
+        *library,
+        *ready_hits,
+        *_downloading(store, release, track),
+        *_held(store, release, track),
+    ]
     return sorted(found, key=lambda d: DUPLICATE_KINDS.index(d.kind))
+
+
+def in_ready(
+    ready: Path | None,
+    release: Release,
+    group: ReleaseGroup | None = None,
+    track: Track | None = None,
+) -> list[Duplicate]:
+    """Copies of `release` (or its other editions / `track`) currently sitting in the Ready
+    folder, matched by embedded MusicBrainz IDs or by artist and title."""
+    if ready is None:
+        return []
+    hits = scan_ready(ready)
+    others = [r.id for r in (group.releases if group else ()) if r.id != release.id]
+    found = _releases(hits.releases, release, others, by_name=True)
+    if track is not None:
+        found += _tracks(hits.tracks, release, track)
+    return _strongest_per_album(found)
 
 
 async def in_library(

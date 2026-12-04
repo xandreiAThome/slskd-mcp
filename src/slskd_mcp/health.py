@@ -17,12 +17,10 @@ from slskd_mcp.domain import IndexCapabilities, IndexMode
 from slskd_mcp.errors import (
     AuthRejected,
     ConfigError,
-    LearnedGenresTooNew,
-    LearnedGenresUnreadable,
     ServiceUnavailable,
     StateTooNew,
 )
-from slskd_mcp.state import LearnedGenres, check_openable
+from slskd_mcp.state import check_openable
 
 Status = Literal["ok", "warn", "fail"]
 
@@ -65,14 +63,14 @@ async def check_setup(
             "config",
             "ok",
             "found and parses; no unknown keys, no [beets] keys slskd-mcp owns, and "
-            "paths.library and paths.slskd_downloads don't overlap",
+            "paths.ready and the Staging folder don't overlap",
         ),
         _check_data_folder(config),
         _check_state_db(config),
-        _check_learned_genres(config),
     ]
     checks.append(Check("slskd.api_key", "ok", "set"))
     checks.extend(await _check_slskd(config, slskd(config)))
+    checks.append(_check_ready_folder(config))
     checks.extend(await _check_subsonic(config, subsonic(config)))
     checks.append(Check("discogs.token", "ok", "set" if config.discogs.token else "not set"))
     return checks
@@ -118,25 +116,22 @@ def _check_state_db(config: Config) -> Check:
     return Check("data.state_db", "ok", f"{config.state_db}: at a revision this build knows")
 
 
-def _check_learned_genres(config: Config) -> Check:
-    learned = LearnedGenres.in_folder(config.data_folder)
+def _check_ready_folder(config: Config) -> Check:
+    """Create the Ready folder if missing, and write and delete a file in it."""
+    folder = config.ready
+    probe = folder / f".slskd-mcp-write-test-{secrets.token_hex(6)}"
     try:
-        mappings = learned.read()
-    except LearnedGenresTooNew as e:
+        folder.mkdir(parents=True, exist_ok=True)
+        probe.write_text("slskd-mcp write test\n")
+        probe.unlink()
+    except OSError as e:
         return Check(
-            "data.learned_genres",
+            "paths.ready",
             "fail",
-            str(e),
-            f"upgrade slskd-mcp, or move {learned.path} aside",
+            f"can't write to the Ready folder {folder}: {e.strerror or e}",
+            "set paths.ready to a writable folder that doesn't overlap Staging",
         )
-    except LearnedGenresUnreadable as e:
-        return Check(
-            "data.learned_genres",
-            "fail",
-            f"{e}; the learned mappings are not used, and the file is left alone",
-            f"fix or move {learned.path} aside",
-        )
-    return Check("data.learned_genres", "ok", f"{len(mappings)} learned genre mapping(s)")
+    return Check("paths.ready", "ok", f"{folder} is writable")
 
 
 async def _check_slskd(config: Config, slskd: SlskdHealthPort) -> list[Check]:

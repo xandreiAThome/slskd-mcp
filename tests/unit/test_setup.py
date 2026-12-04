@@ -10,7 +10,7 @@ import pytest
 from slskd_mcp.__main__ import main
 from slskd_mcp.clients.slskd import Access
 from slskd_mcp.config import CONFIG_TEMPLATE, load
-from slskd_mcp.domain import Layout, QualityTier
+from slskd_mcp.domain import QualityTier
 from slskd_mcp.errors import AuthRejected
 from slskd_mcp.setup import run_setup, write_template
 from tests.fakes.clock import FakeClock
@@ -74,11 +74,10 @@ async def test_quick_path_writes_valid_config_0600_and_calls_client_hook(tmp_pat
             "slskd-secret",  # slskd API key
             "",  # downloads path (accept pre-filled from slskd)
             "",  # staging_subdir (accept default slskd-mcp)
-            str(library),  # library path
+            str(library),  # ready path
             "http://localhost:4533",  # OpenSubsonic URL
             "alice",  # OpenSubsonic user
             "sub-secret",  # OpenSubsonic password
-            "1",  # Layout preset 1: genre-artist-album-year
             "2",  # Quality preset 2: CD-quality lossless first (default)
         ],
         confirms=[False],  # Change anything? -> No
@@ -104,11 +103,10 @@ async def test_quick_path_writes_valid_config_0600_and_calls_client_hook(tmp_pat
     assert loaded.slskd.api_key == "slskd-secret"
     assert loaded.paths.slskd_downloads == str(downloads)
     assert loaded.paths.staging_subdir == "slskd-mcp"
-    assert loaded.paths.library == str(library)
+    assert loaded.paths.ready == str(library)
     assert loaded.opensubsonic.url == "http://localhost:4533"
     assert loaded.opensubsonic.user == "alice"
     assert loaded.opensubsonic.password == "sub-secret"
-    assert loaded.layout is Layout.GENRE_ARTIST_ALBUM_YEAR
     assert loaded.download.quality == (
         QualityTier.FLAC,
         QualityTier.FLAC_24,
@@ -162,7 +160,7 @@ async def test_live_check_retries_for_slskd_probe_overlap_and_subsonic(tmp_path:
             str(wrong_downloads),  # -> probe fails
             str(real_downloads),  # -> probe succeeds
             "slskd-mcp",  # staging_subdir
-            str(real_downloads / "nested"),  # -> overlaps downloads, rejected
+            str(real_downloads / "slskd-mcp" / "nested"),  # -> overlaps staging, rejected
             str(library),  # -> ok
             "http://localhost:4533",
             "alice",
@@ -170,7 +168,6 @@ async def test_live_check_retries_for_slskd_probe_overlap_and_subsonic(tmp_path:
             "http://localhost:4533",
             "alice",
             "right-pw",  # -> ok
-            "3",  # artist-album-year
             "3",  # Lossless only
         ],
         confirms=[False],
@@ -196,7 +193,6 @@ async def test_live_check_retries_for_slskd_probe_overlap_and_subsonic(tmp_path:
 
     loaded = load(config_path)
     assert not isinstance(loaded, Exception)
-    assert loaded.layout is Layout.ARTIST_ALBUM_YEAR
     assert loaded.download.quality == (QualityTier.FLAC, QualityTier.FLAC_24)
 
 
@@ -209,7 +205,6 @@ async def test_rerun_preserves_comments_and_untouched_keys_with_mode_0600(tmp_pa
     config_path = tmp_path / "config.toml"
     config_path.write_text(
         "# Top-level user comment\n"
-        "layout = 'artist-album'\n"
         "\n"
         "[slskd]\n"
         "# slskd comment\n"
@@ -219,7 +214,7 @@ async def test_rerun_preserves_comments_and_untouched_keys_with_mode_0600(tmp_pa
         "[paths]\n"
         f"slskd_downloads = '{downloads}'\n"
         "staging_subdir = 'my-staging'\n"
-        f"library = '{library}'\n"
+        f"ready = '{library}'\n"
         "\n"
         "[opensubsonic]\n"
         "url = 'http://localhost:4533'\n"
@@ -237,7 +232,7 @@ async def test_rerun_preserves_comments_and_untouched_keys_with_mode_0600(tmp_pa
 
     # Accept all defaults by passing empty strings
     io = FakeSetupIO(
-        answers=["", "", "", "", "", "", "", "", "", ""],
+        answers=["", "", "", "", "", "", "", "", ""],
         confirms=[False],
     )
 
@@ -261,7 +256,6 @@ async def test_rerun_preserves_comments_and_untouched_keys_with_mode_0600(tmp_pa
     assert not isinstance(loaded, Exception)
     assert loaded.slskd.api_key == "old-key"
     assert loaded.paths.staging_subdir == "my-staging"
-    assert loaded.layout is Layout.ARTIST_ALBUM
 
 
 @pytest.mark.anyio
@@ -285,10 +279,8 @@ async def test_advanced_steps_and_secrets_via_env(tmp_path: Path) -> None:
             "http://localhost:4533",
             "alice",
             "sub-secret",
-            "1",
             "1",  # Best available
             # Advanced answers:
-            "shoegaze=Rock",  # extra genre mapping
             "discogs-tok",  # Discogs token
             "me@example.com",  # MusicBrainz contact
         ],
@@ -315,9 +307,6 @@ async def test_advanced_steps_and_secrets_via_env(tmp_path: Path) -> None:
     assert "discogs-tok" not in raw
     assert "auto_download = true" in raw
     assert 'contact = "me@example.com"' in raw
-    assert '"shoegaze"' in raw
-    assert '"indie rock"' in raw
-    assert "Jazz =" in raw
 
 
 @pytest.mark.anyio
@@ -345,7 +334,6 @@ async def test_subsonic_token_auth_writes_token_and_clears_user_password(tmp_pat
             "http://localhost:4533",
             "",  # blank username -> use API token
             "my-api-token",  # OpenSubsonic API token
-            "1",
             "2",
         ],
         confirms=[False],
@@ -391,7 +379,6 @@ async def test_changing_staging_subdir_reprobes_new_folder(tmp_path: Path) -> No
             "http://localhost:4533",
             "alice",
             "sub-secret",
-            "1",
             "2",
         ],
         confirms=[False],

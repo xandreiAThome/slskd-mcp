@@ -44,7 +44,7 @@ class NotFound(SlskdMcpError):
 
 
 class FilingFailed(SlskdMcpError):
-    """beets could not copy or tag a Download's files into the Library.
+    """beets could not copy or tag a Download's files into the Ready folder.
 
     The import is undone, so the Staging folder can be filed again. `leftovers` lists what the
     undo itself could not remove; while any are left, filing again would collide with them.
@@ -53,23 +53,6 @@ class FilingFailed(SlskdMcpError):
     def __init__(self, message: str, *, leftovers: tuple[Path, ...] = ()) -> None:
         super().__init__(message)
         self.leftovers = leftovers
-
-
-class LearnedGenresUnreadable(SlskdMcpError):
-    """The learned-mappings file can't be read; its mappings are not used, and it is left
-    alone."""
-
-
-class LearnedGenresTooNew(LearnedGenresUnreadable):
-    """The learned-mappings file has a `version` this build doesn't know: a newer slskd-mcp
-    wrote it."""
-
-    def __init__(self, version: object) -> None:
-        super().__init__(
-            f"the learned genre mappings were written by a newer slskd-mcp (version {version}); "
-            "they are not used, and the file is left alone"
-        )
-        self.version = version
 
 
 class StateTooNew(SlskdMcpError):

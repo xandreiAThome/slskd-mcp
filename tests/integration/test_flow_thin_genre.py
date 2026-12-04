@@ -227,7 +227,7 @@ async def test_retry_before_filing_updates_the_genres_the_download_files_with(tm
     assert w.filer.retags == []
     saved = w.services.store.download(queued.download.id)
     assert saved is not None
-    assert (saved.top_genre, saved.genres) == (queued.download.top_genre, ("idm",))
+    assert saved.genres == ("idm",)
     assert w.services.store.flags() == []
 
 
