@@ -51,9 +51,9 @@ from slskd_mcp.flow._genre import (
     override_genres,
     queued_under,
     raise_thin_genre,
+    refresh_thin,
     remove_overrides,
     retry_thin_genre,
-    thin_genre,
 )
 from slskd_mcp.flow._resolve import (
     Wanted,
@@ -496,8 +496,7 @@ class Flow:
             return self._unavailable(s, search, genre, near_miss, tuple(searched))
 
         # 6. Confirm, or queue the top Candidate
-        suggested = genre.thin.suggested if genre.thin is not None else genre.decided.genres
-        genre = replace(genre, thin=thin_genre(s, release, suggested))
+        genre = refresh_thin(s, release, genre)
         if search.auto:
             # An uploader gone offline before the batch was queued: the next Candidate.
             for candidate in candidates:

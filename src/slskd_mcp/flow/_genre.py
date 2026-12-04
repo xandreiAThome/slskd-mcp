@@ -40,6 +40,8 @@ class GenreFit:
     decided: Decided
     thin: ThinGenre | None = None
     """The thin-genre advisory, saved as a Flag once the Download is queued."""
+    fallback: tuple[str, ...] = ()
+    """Suggested genres from the fallback chain (Discogs, Artist, suggestion) for thin Flags."""
 
 
 async def decide_genre(s: Services, release: Release, suggested: tuple[str, ...] = ()) -> GenreFit:
@@ -55,8 +57,13 @@ async def decide_genre(s: Services, release: Release, suggested: tuple[str, ...]
         artist = await s.musicbrainz.artist_genres(release.credit.artist_ids[0])
         sources = replace(sources, artist=artist)
     decided = decide(sources)
-    fallback = decide(sources.without_musicbrainz)
-    return GenreFit(decided, thin_genre(s, release, fallback.genres))
+    fallback = decide(sources.without_musicbrainz).genres
+    return GenreFit(decided, thin_genre(s, release, fallback), fallback)
+
+
+def refresh_thin(s: Services, release: Release, genre: GenreFit) -> GenreFit:
+    """Re-evaluate the thin-genre advisory against current overrides, keeping fallback genres."""
+    return replace(genre, thin=thin_genre(s, release, genre.fallback))
 
 
 async def _discogs_genres(s: Services, release: Release) -> tuple[Genre, ...]:

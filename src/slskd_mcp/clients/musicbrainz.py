@@ -612,21 +612,20 @@ def _track_to_domain(
                 arrangers.append(rel.artist.name)
             elif rel.type == "remixer":
                 remixers.append(rel.artist.name)
-        if rel.work is not None:
+        if rel.work is not None and rel.type == "performance":
             works.append(rel.work)
-            if rel.type == "performance":
-                work_languages.extend(rel.work.languages)
-                if rel.work.language:
-                    work_languages.append(rel.work.language)
-                for wrel in rel.work.relations:
-                    if wrel.artist is None or not wrel.artist.name:
-                        continue
-                    if wrel.type == "composer":
-                        composers.append(wrel.artist.name)
-                        if wrel.artist.sort_name:
-                            composer_sorts.append(wrel.artist.sort_name)
-                    elif wrel.type == "lyricist":
-                        lyricists.append(wrel.artist.name)
+            work_languages.extend(rel.work.languages)
+            if rel.work.language:
+                work_languages.append(rel.work.language)
+            for wrel in rel.work.relations:
+                if wrel.artist is None or not wrel.artist.name:
+                    continue
+                if wrel.type == "composer":
+                    composers.append(wrel.artist.name)
+                    if wrel.artist.sort_name:
+                        composer_sorts.append(wrel.artist.sort_name)
+                elif wrel.type == "lyricist":
+                    lyricists.append(wrel.artist.name)
     last_work = works[-1] if works else None
     parsed = Track(
         medium=medium.position,
