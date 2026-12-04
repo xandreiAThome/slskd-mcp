@@ -18,6 +18,10 @@ def _read_line(prompt: str) -> str:
     return input(prompt)
 
 
+def _label(prompt: str) -> str:
+    return prompt if prompt.endswith((":", "?")) else f"{prompt}:"
+
+
 async def _ask_questionary(question: questionary.Question) -> Any:
     result: Any = await question.unsafe_ask_async()
     if result is None:
@@ -70,10 +74,11 @@ class ConsoleIO:
         if self._is_interactive():
             if secret:
                 label = f"{prompt} (leave blank to keep current)" if default else prompt
-                raw_q = cast(str, await _ask_questionary(questionary.password(label)))
+                raw_q = cast(str, await _ask_questionary(questionary.password(_label(label))))
             else:
                 raw_q = cast(
-                    str, await _ask_questionary(questionary.text(prompt, default=default or ""))
+                    str,
+                    await _ask_questionary(questionary.text(_label(prompt), default=default or "")),
                 )
             stripped = raw_q.strip()
             if not stripped and default is not None:
@@ -119,7 +124,7 @@ class ConsoleIO:
             return cast(
                 str,
                 await _ask_questionary(
-                    questionary.select(prompt, choices=items, default=q_default)
+                    questionary.select(_label(prompt), choices=items, default=q_default)
                 ),
             )
 
@@ -158,7 +163,7 @@ class ConsoleIO:
             ]
             return cast(
                 list[str],
-                await _ask_questionary(questionary.checkbox(prompt, choices=q_choices)),
+                await _ask_questionary(questionary.checkbox(_label(prompt), choices=q_choices)),
             )
 
         self.say(prompt)
@@ -197,7 +202,7 @@ class ConsoleIO:
                 str,
                 await _ask_questionary(
                     questionary.path(
-                        prompt,
+                        _label(prompt),
                         default=default or "",
                         only_directories=only_directories,
                     )

@@ -493,17 +493,19 @@ async def test_console_io_interactive_questionary_inside_running_event_loop(
     from slskd_mcp.setup import ConsoleIO
 
     orig_text = questionary.text
+    seen_messages: list[str] = []
     io = ConsoleIO(interactive=True)
 
+    def _fake_text(message: str, **kw: object) -> questionary.Question:
+        seen_messages.append(message)
+        return orig_text(message, input=pipe_in, output=DummyOutput(), **kw)  # type: ignore[arg-type]
+
     with create_pipe_input() as pipe_in:
-        monkeypatch.setattr(
-            questionary,
-            "text",
-            lambda message, **kw: orig_text(message, input=pipe_in, output=DummyOutput(), **kw),
-        )
+        monkeypatch.setattr(questionary, "text", _fake_text)
         pipe_in.send_text("http://localhost:5030\r")
         answer = await io.ask("slskd URL")
         assert answer == "http://localhost:5030"
+        assert seen_messages == ["slskd URL:"]
 
         pipe_in.send_text("\x03")
         with pytest.raises(KeyboardInterrupt):
