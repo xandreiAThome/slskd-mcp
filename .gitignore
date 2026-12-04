@@ -15,3 +15,6 @@ dev-state.db
 
 # Local dev data_dir and scratch files
 temp/
+
+# Local Claude Code subagent definitions
+.claude/agents/
