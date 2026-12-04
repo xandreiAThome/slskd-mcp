@@ -30,7 +30,7 @@ class CommandResult:
 
 
 class ClientRegistrar(Protocol):
-    def __call__(
+    async def __call__(
         self,
         *,
         config_path: Path,
@@ -552,7 +552,7 @@ def _write_jsonc_config(
     path.write_text(merged, encoding="utf-8")
 
 
-def _register_one(
+async def _register_one(
     spec: _ClientSpec,
     *,
     launch: _LaunchCommand,
@@ -566,7 +566,7 @@ def _register_one(
         remove_cmd, add_cmd = _cli_commands(spec, launch)
         io.say(f"\n{spec.name}: will run:")
         io.say(f"  {shlex.join(add_cmd)}")
-        if not io.confirm(f"Register {SERVER_NAME} in {spec.name}?", default=True):
+        if not await io.confirm(f"Register {SERVER_NAME} in {spec.name}?", default=True):
             return False
         if remove_cmd is not None:
             run_cmd(remove_cmd)
@@ -589,7 +589,7 @@ def _register_one(
         if use_cli
         else f"Register {SERVER_NAME} in {spec.name}?"
     )
-    if not io.confirm(prompt, default=True):
+    if not await io.confirm(prompt, default=True):
         return False
 
     try:
@@ -602,7 +602,7 @@ def _register_one(
     return True
 
 
-def default_register_clients(
+async def default_register_clients(
     *,
     config_path: Path,
     is_default_config: bool,
@@ -653,7 +653,7 @@ def default_register_clients(
         if registered:
             defaults.append(label)
 
-    selected_labels = io.checkbox(
+    selected_labels = await io.checkbox(
         "Select MCP clients to register slskd-mcp in",
         choices,
         default=defaults,
@@ -663,7 +663,7 @@ def default_register_clients(
         spec = label_to_spec.get(label)
         if spec is None:
             continue
-        if _register_one(
+        if await _register_one(
             spec,
             launch=launch,
             io=io,

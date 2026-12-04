@@ -32,7 +32,7 @@ class FakeSetupIO:
         if self._cancel_at is not None and len(self.prompts) == self._cancel_at:
             raise KeyboardInterrupt
 
-    def ask(self, prompt: str, *, default: str | None = None, secret: bool = False) -> str:
+    async def ask(self, prompt: str, *, default: str | None = None, secret: bool = False) -> str:
         del secret
         self._record_prompt(prompt)
         if not self._answers:
@@ -44,13 +44,15 @@ class FakeSetupIO:
             return default
         return raw
 
-    def confirm(self, prompt: str, *, default: bool = False) -> bool:
+    async def confirm(self, prompt: str, *, default: bool = False) -> bool:
         self._record_prompt(prompt)
         if not self._confirms:
             return default
         return self._confirms.pop(0)
 
-    def select(self, prompt: str, choices: Sequence[str], *, default: str | None = None) -> str:
+    async def select(
+        self, prompt: str, choices: Sequence[str], *, default: str | None = None
+    ) -> str:
         self._record_prompt(prompt)
         if not self._selects:
             if default is not None:
@@ -64,7 +66,7 @@ class FakeSetupIO:
         # Allow matching by prefix or substring for convenience in tests? Better exact match!
         raise AssertionError(f"Scripted select {raw!r} not in choices {list(choices)!r}")
 
-    def checkbox(
+    async def checkbox(
         self,
         prompt: str,
         choices: Sequence[str],
@@ -82,7 +84,7 @@ class FakeSetupIO:
                 )
         return picked
 
-    def path(
+    async def path(
         self,
         prompt: str,
         *,
@@ -91,7 +93,7 @@ class FakeSetupIO:
     ) -> str:
         del only_directories
         if self._paths is None:
-            return self.ask(prompt, default=default)
+            return await self.ask(prompt, default=default)
         self._record_prompt(prompt)
         if not self._paths:
             if default is not None:

@@ -19,7 +19,7 @@ from tests.fakes.slskd import FakeSlskd
 from tests.fakes.subsonic import FakeSubsonic
 
 
-def _noop_registrar(*, config_path: Path, is_default_config: bool, io: object) -> None:
+async def _noop_registrar(*, config_path: Path, is_default_config: bool, io: object) -> None:
     del config_path, is_default_config, io
 
 
@@ -64,7 +64,7 @@ async def test_quick_path_writes_valid_config_0600_and_calls_client_hook(tmp_pat
     fake_subsonic = FakeSubsonic()
     hook_calls: list[tuple[Path, bool]] = []
 
-    def registrar(*, config_path: Path, is_default_config: bool, io: object) -> None:
+    async def registrar(*, config_path: Path, is_default_config: bool, io: object) -> None:
         del io
         hook_calls.append((config_path, is_default_config))
 
@@ -447,7 +447,8 @@ def test_bare_cli_on_tty_prints_setup_hint(
     assert "slskd-mcp setup" in capsys.readouterr().err
 
 
-def test_console_io_non_tty_select_checkbox_and_path(
+@pytest.mark.anyio
+async def test_console_io_non_tty_select_checkbox_and_path(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     from slskd_mcp.setup import ConsoleIO
@@ -465,20 +466,48 @@ def test_console_io_non_tty_select_checkbox_and_path(
 
     io = ConsoleIO(interactive=False)
 
-    picked = io.select("Pick one", ["Alpha", "Beta", "Gamma"], default="Alpha")
+    picked = await io.select("Pick one", ["Alpha", "Beta", "Gamma"], default="Alpha")
     assert picked == "Beta"
 
-    checked_default = io.checkbox("Pick many", ["A", "B", "C"], default=["B"])
+    checked_default = await io.checkbox("Pick many", ["A", "B", "C"], default=["B"])
     assert checked_default == ["B"]
 
-    checked_custom = io.checkbox("Pick many", ["A", "B", "C"], default=["B"])
+    checked_custom = await io.checkbox("Pick many", ["A", "B", "C"], default=["B"])
     assert checked_custom == ["A", "C"]
 
-    chosen_path = io.path("Folder", default="/tmp/default", only_directories=True)
+    chosen_path = await io.path("Folder", default="/tmp/default", only_directories=True)
     assert chosen_path == "/tmp/music"
     out = capsys.readouterr().out
     assert "1. Alpha" in out
     assert "2. Beta" in out
+
+
+@pytest.mark.anyio
+async def test_console_io_interactive_questionary_inside_running_event_loop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import questionary
+    from prompt_toolkit.input.defaults import create_pipe_input
+    from prompt_toolkit.output.base import DummyOutput
+
+    from slskd_mcp.setup import ConsoleIO
+
+    orig_text = questionary.text
+    io = ConsoleIO(interactive=True)
+
+    with create_pipe_input() as pipe_in:
+        monkeypatch.setattr(
+            questionary,
+            "text",
+            lambda message, **kw: orig_text(message, input=pipe_in, output=DummyOutput(), **kw),
+        )
+        pipe_in.send_text("http://localhost:5030\r")
+        answer = await io.ask("slskd URL")
+        assert answer == "http://localhost:5030"
+
+        pipe_in.send_text("\x03")
+        with pytest.raises(KeyboardInterrupt):
+            await io.ask("slskd URL")
 
 
 @pytest.mark.anyio

@@ -171,13 +171,13 @@ async def _run_section(
         assert slskd is not None
         await _step_downloads(io, draft, slskd)
         await _step_staging_subdir(io, draft, slskd)
-        _step_ready(io, draft)
+        await _step_ready(io, draft)
     elif section == _SECTION_SUBSONIC:
         await _step_subsonic(io, draft, make_subsonic)
     elif section == _SECTION_QUALITY:
-        _step_quality(io, draft)
+        await _step_quality(io, draft)
     elif section == _SECTION_CLIENTS:
-        applied = registrar(
+        applied = await registrar(
             config_path=config_path,
             is_default_config=is_default_config,
             io=io,
@@ -224,7 +224,7 @@ async def run_setup(
         # Summary & 4-option menu
         while True:
             _print_summary(active_io, draft, config_path)
-            action = active_io.select(
+            action = await active_io.select(
                 "What would you like to do?",
                 [
                     _SUMMARY_SAVE,
@@ -237,9 +237,9 @@ async def run_setup(
             if action == _SUMMARY_SAVE:
                 break
             if action == _SUMMARY_OPTIONAL:
-                _step_advanced(active_io, draft)
+                await _step_advanced(active_io, draft)
             elif action == _SUMMARY_EDIT:
-                section = active_io.select(
+                section = await active_io.select(
                     "Which section would you like to edit?",
                     list(_ALL_SECTIONS),
                 )
@@ -273,8 +273,8 @@ async def _step_slskd(
     make_slskd: Callable[[str, str], SlskdSetupPort],
 ) -> SlskdSetupPort:
     while True:
-        url = io.ask("slskd URL", default=draft.slskd_url)
-        api_key = io.ask(
+        url = await io.ask("slskd URL", default=draft.slskd_url)
+        api_key = await io.ask(
             "slskd API key",
             default=draft.slskd_api_key or None,
             secret=True,
@@ -315,7 +315,7 @@ async def _step_downloads(io: SetupIO, draft: _Draft, slskd: SlskdSetupPort) -> 
 
     io.say("Hint: slskd's downloads directory as seen from this machine.")
     while True:
-        raw = io.path("Downloads path", default=default_downloads, only_directories=True)
+        raw = await io.path("Downloads path", default=default_downloads, only_directories=True)
         candidate, exists = _expand_dir(raw)
         if not exists:
             io.say(f"Directory does not exist: {candidate}")
@@ -352,7 +352,7 @@ async def _step_staging_subdir(io: SetupIO, draft: _Draft, slskd: SlskdSetupPort
     assert draft.downloads is not None
     probed_subdir = draft.staging_subdir
     while True:
-        raw = io.ask("Staging subdirectory (inside downloads)", default=draft.staging_subdir)
+        raw = await io.ask("Staging subdirectory (inside downloads)", default=draft.staging_subdir)
         if not raw or Path(raw).is_absolute() or ".." in Path(raw).parts:
             io.say("staging_subdir must be a relative subfolder name without '..'.")
             continue
@@ -373,18 +373,18 @@ def _paths_overlap(a: Path, b: Path) -> bool:
     return ra == rb or ra in rb.parents or rb in ra.parents
 
 
-def _step_ready(io: SetupIO, draft: _Draft) -> None:
+async def _step_ready(io: SetupIO, draft: _Draft) -> None:
     assert draft.downloads is not None
     staging = draft.downloads / draft.staging_subdir
     default_ready = draft.ready if draft.ready is not None else draft.downloads / "ready"
     io.say("Hint: where tagged Releases wait for you to move into your Library.")
     while True:
-        raw = io.path(
+        raw = await io.path(
             "Ready folder",
             default=str(default_ready),
             only_directories=True,
         )
-        candidate = Path(raw).expanduser()
+        candidate, _ = _expand_dir(raw)
         if _paths_overlap(candidate, staging):
             io.say("Ready folder must not overlap with the Staging folder.")
             continue
@@ -398,18 +398,18 @@ async def _step_subsonic(
     make_subsonic: Callable[[str, str, str, str], SubsonicSetupPort],
 ) -> None:
     while True:
-        url = io.ask("OpenSubsonic URL", default=draft.subsonic_url)
+        url = await io.ask("OpenSubsonic URL", default=draft.subsonic_url)
         default_auth = (
             _AUTH_TOKEN if draft.subsonic_token and not draft.subsonic_password else _AUTH_PASSWORD
         )
-        auth_method = io.select(
+        auth_method = await io.select(
             "OpenSubsonic authentication method",
             [_AUTH_PASSWORD, _AUTH_TOKEN],
             default=default_auth,
         )
         if auth_method == _AUTH_PASSWORD:
-            user = io.ask("OpenSubsonic username", default=draft.subsonic_user)
-            password = io.ask(
+            user = await io.ask("OpenSubsonic username", default=draft.subsonic_user)
+            password = await io.ask(
                 "OpenSubsonic password",
                 default=draft.subsonic_password or None,
                 secret=True,
@@ -418,7 +418,7 @@ async def _step_subsonic(
         else:
             user = ""
             password = ""
-            token = io.ask(
+            token = await io.ask(
                 "OpenSubsonic API token",
                 default=draft.subsonic_token or None,
                 secret=True,
@@ -442,7 +442,7 @@ async def _step_subsonic(
         return
 
 
-def _step_quality(io: SetupIO, draft: _Draft) -> None:
+async def _step_quality(io: SetupIO, draft: _Draft) -> None:
     choices: list[str] = []
     label_to_tiers: dict[str, tuple[QualityTier, ...]] = {}
     default_label: str | None = None
@@ -452,7 +452,7 @@ def _step_quality(io: SetupIO, draft: _Draft) -> None:
         label_to_tiers[display] = tiers
         if tiers == draft.quality:
             default_label = display
-    picked = io.select(
+    picked = await io.select(
         "Quality preset",
         choices,
         default=default_label or choices[1],
@@ -479,14 +479,16 @@ def _print_summary(io: SetupIO, draft: _Draft, config_path: Path) -> None:
     io.say(f"  Quality:      [{', '.join(t.value for t in draft.quality)}]")
 
 
-def _step_advanced(io: SetupIO, draft: _Draft) -> None:
+async def _step_advanced(io: SetupIO, draft: _Draft) -> None:
     # auto_download
     io.say("Hint: skip confirmation when a single clear best Candidate is found.")
-    draft.auto_download = io.confirm("Auto-download clear winners?", default=draft.auto_download)
+    draft.auto_download = await io.confirm(
+        "Auto-download clear winners?", default=draft.auto_download
+    )
 
     # Discogs token
     io.say("Hint: optional fallback genre source when MusicBrainz votes are thin.")
-    draft.discogs_token = io.ask(
+    draft.discogs_token = await io.ask(
         "Discogs personal access token (optional)",
         default=draft.discogs_token,
         secret=True,
@@ -494,14 +496,14 @@ def _step_advanced(io: SetupIO, draft: _Draft) -> None:
 
     # MusicBrainz contact
     io.say("Hint: optional email or URL appended to the MusicBrainz User-Agent.")
-    draft.musicbrainz_contact = io.ask(
+    draft.musicbrainz_contact = await io.ask(
         "MusicBrainz User-Agent contact (email or URL, optional)",
         default=draft.musicbrainz_contact,
     )
 
     # Secrets via env
     io.say("Hint: leave API keys/passwords empty in config.toml and supply them via env vars.")
-    draft.secrets_via_env = io.confirm(
+    draft.secrets_via_env = await io.confirm(
         "Pass secrets by environment variables instead of storing them in the config file?",
         default=draft.secrets_via_env,
     )

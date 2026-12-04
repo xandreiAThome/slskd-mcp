@@ -14,21 +14,29 @@ from typing import Any, Protocol, cast
 import questionary
 
 
-def _ask_questionary(question: questionary.Question) -> Any:
-    result: Any = question.ask()
+def _read_line(prompt: str) -> str:
+    return input(prompt)
+
+
+async def _ask_questionary(question: questionary.Question) -> Any:
+    result: Any = await question.unsafe_ask_async()
     if result is None:
         raise KeyboardInterrupt
     return result
 
 
 class SetupIO(Protocol):
-    def ask(self, prompt: str, *, default: str | None = None, secret: bool = False) -> str: ...
+    async def ask(
+        self, prompt: str, *, default: str | None = None, secret: bool = False
+    ) -> str: ...
 
-    def confirm(self, prompt: str, *, default: bool = False) -> bool: ...
+    async def confirm(self, prompt: str, *, default: bool = False) -> bool: ...
 
-    def select(self, prompt: str, choices: Sequence[str], *, default: str | None = None) -> str: ...
+    async def select(
+        self, prompt: str, choices: Sequence[str], *, default: str | None = None
+    ) -> str: ...
 
-    def checkbox(
+    async def checkbox(
         self,
         prompt: str,
         choices: Sequence[str],
@@ -36,7 +44,7 @@ class SetupIO(Protocol):
         default: Sequence[str] = (),
     ) -> list[str]: ...
 
-    def path(
+    async def path(
         self,
         prompt: str,
         *,
@@ -58,13 +66,15 @@ class ConsoleIO:
             return self._interactive
         return bool(sys.stdin.isatty() and sys.stdout.isatty())
 
-    def ask(self, prompt: str, *, default: str | None = None, secret: bool = False) -> str:
+    async def ask(self, prompt: str, *, default: str | None = None, secret: bool = False) -> str:
         if self._is_interactive():
             if secret:
                 label = f"{prompt} (leave blank to keep current)" if default else prompt
-                raw_q = cast(str, _ask_questionary(questionary.password(label)))
+                raw_q = cast(str, await _ask_questionary(questionary.password(label)))
             else:
-                raw_q = cast(str, _ask_questionary(questionary.text(prompt, default=default or "")))
+                raw_q = cast(
+                    str, await _ask_questionary(questionary.text(prompt, default=default or ""))
+                )
             stripped = raw_q.strip()
             if not stripped and default is not None:
                 return default
@@ -76,19 +86,19 @@ class ConsoleIO:
             label = f"{prompt} [keep current]: "
         else:
             label = f"{prompt}: "
-        raw = getpass.getpass(label) if secret else input(label)
+        raw = getpass.getpass(label) if secret else _read_line(label)
         stripped = raw.strip()
         if not stripped and default is not None:
             return default
         return stripped
 
-    def confirm(self, prompt: str, *, default: bool = False) -> bool:
+    async def confirm(self, prompt: str, *, default: bool = False) -> bool:
         if self._is_interactive():
-            return cast(bool, _ask_questionary(questionary.confirm(prompt, default=default)))
+            return cast(bool, await _ask_questionary(questionary.confirm(prompt, default=default)))
 
         hint = "Y/n" if default else "y/N"
         while True:
-            raw = input(f"{prompt} [{hint}]: ").strip().lower()
+            raw = _read_line(f"{prompt} [{hint}]: ").strip().lower()
             if not raw:
                 return default
             if raw in {"y", "yes"}:
@@ -97,7 +107,9 @@ class ConsoleIO:
                 return False
             self.say("Please answer y or n.")
 
-    def select(self, prompt: str, choices: Sequence[str], *, default: str | None = None) -> str:
+    async def select(
+        self, prompt: str, choices: Sequence[str], *, default: str | None = None
+    ) -> str:
         items = list(choices)
         if not items:
             raise ValueError("select() requires at least one choice")
@@ -106,7 +118,9 @@ class ConsoleIO:
             q_default = default if default in items else items[0]
             return cast(
                 str,
-                _ask_questionary(questionary.select(prompt, choices=items, default=q_default)),
+                await _ask_questionary(
+                    questionary.select(prompt, choices=items, default=q_default)
+                ),
             )
 
         self.say(prompt)
@@ -114,7 +128,7 @@ class ConsoleIO:
         for idx, choice in enumerate(items, start=1):
             self.say(f"  {idx}. {choice}")
         while True:
-            raw = input(f"Choose (1-{len(items)}) [{default_idx}]: ").strip()
+            raw = _read_line(f"Choose (1-{len(items)}) [{default_idx}]: ").strip()
             if not raw:
                 return items[default_idx - 1]
             if raw.isdigit():
@@ -125,7 +139,7 @@ class ConsoleIO:
                 return raw
             self.say(f"Enter a number from 1 to {len(items)}.")
 
-    def checkbox(
+    async def checkbox(
         self,
         prompt: str,
         choices: Sequence[str],
@@ -144,7 +158,7 @@ class ConsoleIO:
             ]
             return cast(
                 list[str],
-                _ask_questionary(questionary.checkbox(prompt, choices=q_choices)),
+                await _ask_questionary(questionary.checkbox(prompt, choices=q_choices)),
             )
 
         self.say(prompt)
@@ -152,7 +166,7 @@ class ConsoleIO:
             mark = "x" if choice in default_set else " "
             self.say(f"  {idx}. [{mark}] {choice}")
         while True:
-            raw = input(
+            raw = _read_line(
                 "Enter comma-separated numbers (Enter to keep checked, 'none' for none): "
             ).strip()
             if not raw:
@@ -171,7 +185,7 @@ class ConsoleIO:
                 return selected
             self.say(f"Enter numbers between 1 and {len(items)}, separated by commas.")
 
-    def path(
+    async def path(
         self,
         prompt: str,
         *,
@@ -181,7 +195,7 @@ class ConsoleIO:
         if self._is_interactive():
             result = cast(
                 str,
-                _ask_questionary(
+                await _ask_questionary(
                     questionary.path(
                         prompt,
                         default=default or "",
@@ -194,7 +208,7 @@ class ConsoleIO:
                 return default
             return stripped
 
-        return self.ask(prompt, default=default)
+        return await self.ask(prompt, default=default)
 
     def say(self, text: str) -> None:
         print(text)
