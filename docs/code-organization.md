@@ -111,7 +111,7 @@ A seam exists only where something actually varies:
 | `health.SlskdHealthPort` | `clients.slskd.Slskd` | `tests/fakes/slskd.py`, for tool tests of `check_setup` |
 | `health.SubsonicHealthPort` (and `server.LibraryIndexPort`, which adds `capabilities` for the probe at start), `duplicates.LibraryIndexPort` | `clients.subsonic.Subsonic` | `tests/fakes/subsonic.py`, an in-memory Library index whose probe follows what it holds |
 | Clock (`domain.Clock`) | `domain.SystemClock`: `time.monotonic`, UTC now, `asyncio.sleep` | `tests/fakes/clock.py`, a settable clock whose `sleep` advances time, for the MusicBrainz queue, polling, stall thresholds and choice expiry |
-| `setup.SetupIO` | `setup.ConsoleIO`: stdin/stdout prompts and `getpass` | `tests/fakes/setup.py` (`FakeSetupIO`), scripted answers and recorded output |
+| `setup.SetupIO` | `setup.ConsoleIO`: `questionary` widgets on TTY (`ask`, `confirm`, `select`, `checkbox`, `path`) with plain stdin/stdout + `getpass` fallback when non-TTY | `tests/fakes/setup.py` (`FakeSetupIO`), scripted answers/selections and recorded output |
 | `setup.SlskdSetupPort`, `setup.SubsonicSetupPort` | `clients.slskd.Slskd`, `clients.subsonic.Subsonic` | `tests/fakes/slskd.py`, `tests/fakes/subsonic.py` |
 | `setup.ClientRegistrar` | `setup.default_register_clients`: 8-client detection and CLI/JSONC registration | stub callable in `tests/unit/test_setup.py`; `default_register_clients` tested directly with fake `which`/`run_cmd` in `tests/unit/test_setup_clients.py` |
 

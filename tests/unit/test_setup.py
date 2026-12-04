@@ -72,15 +72,20 @@ async def test_quick_path_writes_valid_config_0600_and_calls_client_hook(tmp_pat
         answers=[
             "http://localhost:5030",  # slskd URL
             "slskd-secret",  # slskd API key
-            "",  # downloads path (accept pre-filled from slskd)
             "",  # staging_subdir (accept default slskd-mcp)
-            str(library),  # ready path
             "http://localhost:4533",  # OpenSubsonic URL
             "alice",  # OpenSubsonic user
             "sub-secret",  # OpenSubsonic password
-            "2",  # Quality preset 2: CD-quality lossless first (default)
         ],
-        confirms=[False],  # Change anything? -> No
+        paths=[
+            "",  # downloads path (accept pre-filled from slskd)
+            str(library),  # ready path
+        ],
+        selects=[
+            "Username + password",  # OpenSubsonic auth method
+            "CD-quality lossless first (default): [flac, flac-24, mp3-320, mp3-v0]",  # Quality
+            "Save and finish",  # Summary menu
+        ],
     )
 
     code = await run_setup(
@@ -157,20 +162,26 @@ async def test_live_check_retries_for_slskd_probe_overlap_and_subsonic(tmp_path:
             "readonly",  # -> 403 ReadWrite retry
             "http://localhost:5030",
             "good-key",  # -> ok
-            str(wrong_downloads),  # -> probe fails
-            str(real_downloads),  # -> probe succeeds
             "slskd-mcp",  # staging_subdir
-            str(real_downloads / "slskd-mcp" / "nested"),  # -> overlaps staging, rejected
-            str(library),  # -> ok
             "http://localhost:4533",
             "alice",
             "wrong-pw",  # -> auth failed, retry
             "http://localhost:4533",
             "alice",
             "right-pw",  # -> ok
-            "3",  # Lossless only
         ],
-        confirms=[False],
+        paths=[
+            str(wrong_downloads),  # -> probe fails
+            str(real_downloads),  # -> probe succeeds
+            str(real_downloads / "slskd-mcp" / "nested"),  # -> overlaps staging, rejected
+            str(library),  # -> ok
+        ],
+        selects=[
+            "Username + password",  # attempt 1
+            "Username + password",  # attempt 2
+            "Lossless only: [flac, flac-24]",  # Quality
+            "Save and finish",  # Summary menu
+        ],
     )
 
     code = await run_setup(
@@ -232,8 +243,9 @@ async def test_rerun_preserves_comments_and_untouched_keys_with_mode_0600(tmp_pa
 
     # Accept all defaults by passing empty strings
     io = FakeSetupIO(
-        answers=["", "", "", "", "", "", "", "", ""],
-        confirms=[False],
+        answers=["", "", "", "", "", ""],
+        paths=["", ""],
+        selects=["", "", ""],
     )
 
     code = await run_setup(
@@ -274,18 +286,21 @@ async def test_advanced_steps_and_secrets_via_env(tmp_path: Path) -> None:
             "http://localhost:5030",
             "slskd-secret",
             "",
-            "",
-            str(library),
             "http://localhost:4533",
             "alice",
             "sub-secret",
-            "1",  # Best available
             # Advanced answers:
             "discogs-tok",  # Discogs token
             "me@example.com",  # MusicBrainz contact
         ],
+        paths=["", str(library)],
+        selects=[
+            "Username + password",
+            "Best available: [flac-24, flac, mp3-320, mp3-v0]",
+            "Configure optional settings",
+            "Save and finish",
+        ],
         confirms=[
-            True,  # Change anything? -> Yes
             True,  # auto_download -> True
             True,  # Pass secrets by env -> True
         ],
@@ -329,14 +344,15 @@ async def test_subsonic_token_auth_writes_token_and_clears_user_password(tmp_pat
             "http://localhost:5030",
             "slskd-secret",
             "",
-            "",
-            str(library),
             "http://localhost:4533",
-            "",  # blank username -> use API token
             "my-api-token",  # OpenSubsonic API token
-            "2",
         ],
-        confirms=[False],
+        paths=["", str(library)],
+        selects=[
+            "API token",
+            "CD-quality lossless first (default): [flac, flac-24, mp3-320, mp3-v0]",
+            "Save and finish",
+        ],
     )
 
     code = await run_setup(
@@ -373,15 +389,20 @@ async def test_changing_staging_subdir_reprobes_new_folder(tmp_path: Path) -> No
         answers=[
             "http://localhost:5030",
             "slskd-secret",
-            "",  # downloads path (probed with default slskd-mcp)
             "custom-staging",  # changed staging_subdir -> must re-probe
-            str(library),
             "http://localhost:4533",
             "alice",
             "sub-secret",
-            "2",
         ],
-        confirms=[False],
+        paths=[
+            "",  # downloads path (probed with default slskd-mcp)
+            str(library),
+        ],
+        selects=[
+            "Username + password",
+            "CD-quality lossless first (default): [flac, flac-24, mp3-320, mp3-v0]",
+            "Save and finish",
+        ],
     )
 
     code = await run_setup(
@@ -424,3 +445,110 @@ def test_bare_cli_on_tty_prints_setup_hint(
 
     assert code == 0
     assert "slskd-mcp setup" in capsys.readouterr().err
+
+
+def test_console_io_non_tty_select_checkbox_and_path(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from slskd_mcp.setup import ConsoleIO
+
+    inputs = iter(
+        [
+            "99",  # invalid select -> re-prompt
+            "2",  # valid select -> Beta
+            "",  # checkbox -> accept defaults
+            "1,3",  # checkbox -> select 1 and 3
+            "/tmp/music",  # path
+        ]
+    )
+    monkeypatch.setattr("builtins.input", lambda _prompt="": next(inputs))
+
+    io = ConsoleIO(interactive=False)
+
+    picked = io.select("Pick one", ["Alpha", "Beta", "Gamma"], default="Alpha")
+    assert picked == "Beta"
+
+    checked_default = io.checkbox("Pick many", ["A", "B", "C"], default=["B"])
+    assert checked_default == ["B"]
+
+    checked_custom = io.checkbox("Pick many", ["A", "B", "C"], default=["B"])
+    assert checked_custom == ["A", "C"]
+
+    chosen_path = io.path("Folder", default="/tmp/default", only_directories=True)
+    assert chosen_path == "/tmp/music"
+    out = capsys.readouterr().out
+    assert "1. Alpha" in out
+    assert "2. Beta" in out
+
+
+@pytest.mark.anyio
+async def test_ctrl_c_cancels_cleanly_without_modifying_config(tmp_path: Path) -> None:
+    downloads = tmp_path / "downloads"
+    downloads.mkdir()
+    config_path = tmp_path / "config.toml"
+    original = "# existing config\n"
+    config_path.write_text(original, encoding="utf-8")
+
+    io = FakeSetupIO(answers=["http://localhost:5030"], cancel_at=2)
+    code = await run_setup(
+        config_path,
+        io=io,
+        slskd_factory=lambda url, key: FakeSlskd(downloads, FakeClock()),
+        subsonic_factory=lambda url, user, pw, tok: FakeSubsonic(),
+        register_clients=_noop_registrar,
+    )
+
+    assert code == 130
+    assert "Setup cancelled; no files were changed." in io.lines
+    assert config_path.read_text(encoding="utf-8") == original
+
+
+@pytest.mark.anyio
+async def test_summary_menu_edit_section_and_cancel_without_saving(tmp_path: Path) -> None:
+    downloads = tmp_path / "downloads"
+    downloads.mkdir()
+    library = tmp_path / "library"
+    library.mkdir()
+    config_path = tmp_path / "config.toml"
+
+    fake_slskd = FakeSlskd(downloads, FakeClock())
+    fake_subsonic = FakeSubsonic()
+
+    # Jump back to 4/5 Quality from summary, change preset, then Cancel without saving
+    io = FakeSetupIO(
+        answers=[
+            "http://localhost:5030",
+            "slskd-secret",
+            "",  # staging_subdir
+            "http://localhost:4533",
+            "alice",
+            "sub-secret",
+        ],
+        paths=["", str(library)],
+        selects=[
+            "Username + password",  # OpenSubsonic auth method
+            "CD-quality lossless first (default): [flac, flac-24, mp3-320, mp3-v0]",  # Quality
+            "Edit a setting above",  # Summary menu
+            "4/5 Quality",  # Pick section to edit
+            "Lossless only: [flac, flac-24]",  # New quality
+            "Cancel without saving",  # Summary menu -> cancel
+        ],
+    )
+
+    code = await run_setup(
+        config_path,
+        io=io,
+        slskd_factory=lambda url, key: fake_slskd,
+        subsonic_factory=lambda url, user, pw, tok: fake_subsonic,
+        register_clients=_noop_registrar,
+    )
+
+    assert code == 130
+    assert not config_path.exists()
+    assert "Setup cancelled; no files were changed." in io.lines
+    output = "\n".join(io.lines)
+    assert "1/5 slskd" in output
+    assert "2/5 Paths" in output
+    assert "3/5 OpenSubsonic" in output
+    assert "4/5 Quality" in output
+    assert "5/5 MCP clients" in output

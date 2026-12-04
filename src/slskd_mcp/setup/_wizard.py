@@ -119,6 +119,27 @@ def _expand_dir(raw: str) -> tuple[Path, bool]:
     return candidate, candidate.is_dir()
 
 
+_SECTION_SLSKD = "1/5 slskd"
+_SECTION_PATHS = "2/5 Paths"
+_SECTION_SUBSONIC = "3/5 OpenSubsonic"
+_SECTION_QUALITY = "4/5 Quality"
+_SECTION_CLIENTS = "5/5 MCP clients"
+
+_AUTH_PASSWORD = "Username + password"
+_AUTH_TOKEN = "API token"
+
+_SUMMARY_SAVE = "Save and finish"
+_SUMMARY_OPTIONAL = "Configure optional settings"
+_SUMMARY_EDIT = "Edit a setting above"
+_SUMMARY_CANCEL = "Cancel without saving"
+
+_CANCELLED_MSG = "Setup cancelled; no files were changed."
+
+
+def _section_header(io: SetupIO, title: str) -> None:
+    io.say(f"\n=== {title} ===")
+
+
 async def run_setup(
     config_path: Path,
     *,
@@ -136,31 +157,84 @@ async def run_setup(
 
     draft, existing_doc = _load_existing(config_path)
 
-    # 1. slskd URL and API key
-    slskd = await _step_slskd(active_io, draft, make_slskd)
+    try:
+        # 1/5 slskd
+        _section_header(active_io, _SECTION_SLSKD)
+        slskd = await _step_slskd(active_io, draft, make_slskd)
 
-    # 2. Downloads path (pre-filled from slskd if it exists on this host) + probe
-    await _step_downloads(active_io, draft, slskd)
+        # 2/5 Paths
+        _section_header(active_io, _SECTION_PATHS)
+        await _step_downloads(active_io, draft, slskd)
+        await _step_staging_subdir(active_io, draft, slskd)
+        _step_ready(active_io, draft)
 
-    # 3. staging_subdir (re-probe if changed)
-    await _step_staging_subdir(active_io, draft, slskd)
+        # 3/5 OpenSubsonic
+        _section_header(active_io, _SECTION_SUBSONIC)
+        await _step_subsonic(active_io, draft, make_subsonic)
 
-    # 4. Ready folder (optional, defaults to <downloads>/ready; overlap rule with Staging enforced)
-    _step_ready(active_io, draft)
+        # 4/5 Quality
+        _section_header(active_io, _SECTION_QUALITY)
+        _step_quality(active_io, draft)
 
-    # 5. OpenSubsonic URL and credentials
-    await _step_subsonic(active_io, draft, make_subsonic)
+        # 5/5 MCP clients
+        _section_header(active_io, _SECTION_CLIENTS)
+        registrar(config_path=config_path, is_default_config=is_default_config, io=active_io)
 
-    # 6. Quality preset
-    _step_quality(active_io, draft)
-
-    # 7. Clients to install into
-    registrar(config_path=config_path, is_default_config=is_default_config, io=active_io)
-
-    # Summary & "Change anything?"
-    _print_summary(active_io, draft, config_path)
-    if active_io.confirm("Change anything?", default=False):
-        _step_advanced(active_io, draft)
+        # Summary & 4-option menu
+        while True:
+            _print_summary(active_io, draft, config_path)
+            action = active_io.select(
+                "What would you like to do?",
+                [
+                    _SUMMARY_SAVE,
+                    _SUMMARY_OPTIONAL,
+                    _SUMMARY_EDIT,
+                    _SUMMARY_CANCEL,
+                ],
+                default=_SUMMARY_SAVE,
+            )
+            if action == _SUMMARY_SAVE:
+                break
+            if action == _SUMMARY_OPTIONAL:
+                _step_advanced(active_io, draft)
+            elif action == _SUMMARY_EDIT:
+                section = active_io.select(
+                    "Which section would you like to edit?",
+                    [
+                        _SECTION_SLSKD,
+                        _SECTION_PATHS,
+                        _SECTION_SUBSONIC,
+                        _SECTION_QUALITY,
+                        _SECTION_CLIENTS,
+                    ],
+                )
+                if section == _SECTION_SLSKD:
+                    _section_header(active_io, _SECTION_SLSKD)
+                    slskd = await _step_slskd(active_io, draft, make_slskd)
+                elif section == _SECTION_PATHS:
+                    _section_header(active_io, _SECTION_PATHS)
+                    await _step_downloads(active_io, draft, slskd)
+                    await _step_staging_subdir(active_io, draft, slskd)
+                    _step_ready(active_io, draft)
+                elif section == _SECTION_SUBSONIC:
+                    _section_header(active_io, _SECTION_SUBSONIC)
+                    await _step_subsonic(active_io, draft, make_subsonic)
+                elif section == _SECTION_QUALITY:
+                    _section_header(active_io, _SECTION_QUALITY)
+                    _step_quality(active_io, draft)
+                elif section == _SECTION_CLIENTS:
+                    _section_header(active_io, _SECTION_CLIENTS)
+                    registrar(
+                        config_path=config_path,
+                        is_default_config=is_default_config,
+                        io=active_io,
+                    )
+            elif action == _SUMMARY_CANCEL:
+                active_io.say(_CANCELLED_MSG)
+                return 130
+    except KeyboardInterrupt:
+        active_io.say(_CANCELLED_MSG)
+        return 130
 
     _write_config(config_path, draft, existing_doc)
     active_io.say(f"Wrote {config_path} (mode 0600).")
@@ -213,8 +287,9 @@ async def _step_downloads(io: SetupIO, draft: _Draft, slskd: SlskdSetupPort) -> 
     elif reported is not None and _expand_dir(reported)[1]:
         default_downloads = reported
 
+    io.say("Hint: slskd's downloads directory as seen from this machine.")
     while True:
-        raw = io.ask("Downloads path", default=default_downloads)
+        raw = io.path("Downloads path", default=default_downloads, only_directories=True)
         candidate, exists = _expand_dir(raw)
         if not exists:
             io.say(f"Directory does not exist: {candidate}")
@@ -276,8 +351,13 @@ def _step_ready(io: SetupIO, draft: _Draft) -> None:
     assert draft.downloads is not None
     staging = draft.downloads / draft.staging_subdir
     default_ready = draft.ready if draft.ready is not None else draft.downloads / "ready"
+    io.say("Hint: where tagged Releases wait for you to move into your Library.")
     while True:
-        raw = io.ask("Ready folder (where tagged Releases land)", default=str(default_ready))
+        raw = io.path(
+            "Ready folder",
+            default=str(default_ready),
+            only_directories=True,
+        )
         candidate = Path(raw).expanduser()
         if _paths_overlap(candidate, staging):
             io.say("Ready folder must not overlap with the Staging folder.")
@@ -293,11 +373,16 @@ async def _step_subsonic(
 ) -> None:
     while True:
         url = io.ask("OpenSubsonic URL", default=draft.subsonic_url)
-        user = io.ask(
-            "OpenSubsonic username (leave blank to use an API token)",
-            default=draft.subsonic_user,
+        default_auth = (
+            _AUTH_TOKEN if draft.subsonic_token and not draft.subsonic_password else _AUTH_PASSWORD
         )
-        if user:
+        auth_method = io.select(
+            "OpenSubsonic authentication method",
+            [_AUTH_PASSWORD, _AUTH_TOKEN],
+            default=default_auth,
+        )
+        if auth_method == _AUTH_PASSWORD:
+            user = io.ask("OpenSubsonic username", default=draft.subsonic_user)
             password = io.ask(
                 "OpenSubsonic password",
                 default=draft.subsonic_password or None,
@@ -305,6 +390,7 @@ async def _step_subsonic(
             )
             token = ""
         else:
+            user = ""
             password = ""
             token = io.ask(
                 "OpenSubsonic API token",
@@ -331,20 +417,21 @@ async def _step_subsonic(
 
 
 def _step_quality(io: SetupIO, draft: _Draft) -> None:
-    io.say("Quality presets:")
-    default_idx = 2
-    for idx, (label, tiers) in enumerate(QUALITY_PRESETS, start=1):
-        io.say(f"  {idx}. {label}: [{', '.join(t.value for t in tiers)}]")
+    choices: list[str] = []
+    label_to_tiers: dict[str, tuple[QualityTier, ...]] = {}
+    default_label: str | None = None
+    for label, tiers in QUALITY_PRESETS:
+        display = f"{label}: [{', '.join(t.value for t in tiers)}]"
+        choices.append(display)
+        label_to_tiers[display] = tiers
         if tiers == draft.quality:
-            default_idx = idx
-    while True:
-        raw = io.ask("Choose quality preset (1-4)", default=str(default_idx))
-        if raw.isdigit():
-            num = int(raw)
-            if 1 <= num <= len(QUALITY_PRESETS):
-                draft.quality = QUALITY_PRESETS[num - 1][1]
-                return
-        io.say("Enter a number from 1 to 4.")
+            default_label = display
+    picked = io.select(
+        "Quality preset",
+        choices,
+        default=default_label or choices[1],
+    )
+    draft.quality = label_to_tiers[picked]
 
 
 def _print_summary(io: SetupIO, draft: _Draft, config_path: Path) -> None:
@@ -368,9 +455,11 @@ def _print_summary(io: SetupIO, draft: _Draft, config_path: Path) -> None:
 
 def _step_advanced(io: SetupIO, draft: _Draft) -> None:
     # auto_download
+    io.say("Hint: skip confirmation when a single clear best Candidate is found.")
     draft.auto_download = io.confirm("Auto-download clear winners?", default=draft.auto_download)
 
     # Discogs token
+    io.say("Hint: optional fallback genre source when MusicBrainz votes are thin.")
     draft.discogs_token = io.ask(
         "Discogs personal access token (optional)",
         default=draft.discogs_token,
@@ -378,12 +467,14 @@ def _step_advanced(io: SetupIO, draft: _Draft) -> None:
     )
 
     # MusicBrainz contact
+    io.say("Hint: optional email or URL appended to the MusicBrainz User-Agent.")
     draft.musicbrainz_contact = io.ask(
         "MusicBrainz User-Agent contact (email or URL, optional)",
         default=draft.musicbrainz_contact,
     )
 
     # Secrets via env
+    io.say("Hint: leave API keys/passwords empty in config.toml and supply them via env vars.")
     draft.secrets_via_env = io.confirm(
         "Pass secrets by environment variables instead of storing them in the config file?",
         default=draft.secrets_via_env,

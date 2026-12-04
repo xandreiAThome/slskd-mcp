@@ -9,10 +9,11 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tomllib
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, Protocol
+from typing import Literal, Protocol, cast
 
 from slskd_mcp.setup._io import SetupIO
 
@@ -207,6 +208,24 @@ def _is_detected(spec: _ClientSpec, which: Callable[[str], str | None]) -> bool:
     if spec.config_path.exists():
         return True
     return any(d.is_dir() for d in spec.detect_dirs)
+
+
+def _is_registered(spec: _ClientSpec) -> bool:
+    if not spec.config_path.exists():
+        return False
+    try:
+        text = spec.config_path.read_text(encoding="utf-8")
+        if spec.format_kind == "toml":
+            data: object = tomllib.loads(text)
+        else:
+            data = json.loads(_strip_jsonc(text))
+    except (OSError, ValueError, json.JSONDecodeError, tomllib.TOMLDecodeError):
+        return False
+    if not isinstance(data, dict):
+        return False
+    root = cast(dict[str, object], data)
+    section = root.get(spec.section_key)
+    return isinstance(section, dict) and SERVER_NAME in section
 
 
 def _cli_commands(
@@ -622,7 +641,26 @@ def default_register_clients(
         io.say("No supported MCP clients detected.")
         return
 
+    choices: list[str] = []
+    defaults: list[str] = []
+    label_to_spec: dict[str, _ClientSpec] = {}
     for spec in detected:
+        registered = _is_registered(spec)
+        label = f"{spec.name} (already registered)" if registered else spec.name
+        choices.append(label)
+        label_to_spec[label] = spec
+        if registered:
+            defaults.append(label)
+
+    selected_labels = io.checkbox(
+        "Select MCP clients to register slskd-mcp in",
+        choices,
+        default=defaults,
+    )
+    for label in selected_labels:
+        spec = label_to_spec.get(label)
+        if spec is None:
+            continue
         _register_one(
             spec,
             launch=launch,

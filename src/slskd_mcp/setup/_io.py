@@ -5,10 +5,13 @@ from __future__ import annotations
 import contextlib
 import getpass
 import os
+import sys
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, cast
+
+import questionary
 
 
 class SetupIO(Protocol):
@@ -16,13 +19,52 @@ class SetupIO(Protocol):
 
     def confirm(self, prompt: str, *, default: bool = False) -> bool: ...
 
+    def select(self, prompt: str, choices: Sequence[str], *, default: str | None = None) -> str: ...
+
+    def checkbox(
+        self,
+        prompt: str,
+        choices: Sequence[str],
+        *,
+        default: Sequence[str] = (),
+    ) -> list[str]: ...
+
+    def path(
+        self,
+        prompt: str,
+        *,
+        default: str | None = None,
+        only_directories: bool = True,
+    ) -> str: ...
+
     def say(self, text: str) -> None: ...
 
 
 class ConsoleIO:
-    """Default stdin/stdout + getpass implementation of `SetupIO`."""
+    """Interactive `questionary` (TTY) + plain stdin/stdout fallback implementation of `SetupIO`."""
+
+    def __init__(self, *, interactive: bool | None = None) -> None:
+        self._interactive = interactive
+
+    def _is_interactive(self) -> bool:
+        if self._interactive is not None:
+            return self._interactive
+        return bool(sys.stdin.isatty() and sys.stdout.isatty())
 
     def ask(self, prompt: str, *, default: str | None = None, secret: bool = False) -> str:
+        if self._is_interactive():
+            if secret:
+                label = f"{prompt} (leave blank to keep current)" if default else prompt
+                raw_q = cast(str | None, questionary.password(label).ask())
+            else:
+                raw_q = cast(str | None, questionary.text(prompt, default=default or "").ask())
+            if raw_q is None:
+                raise KeyboardInterrupt
+            stripped = raw_q.strip()
+            if not stripped and default is not None:
+                return default
+            return stripped
+
         if default is not None and not secret:
             label = f"{prompt} [{default}]: "
         elif default is not None and secret:
@@ -36,6 +78,12 @@ class ConsoleIO:
         return stripped
 
     def confirm(self, prompt: str, *, default: bool = False) -> bool:
+        if self._is_interactive():
+            result = cast(bool | None, questionary.confirm(prompt, default=default).ask())
+            if result is None:
+                raise KeyboardInterrupt
+            return result
+
         hint = "Y/n" if default else "y/N"
         while True:
             raw = input(f"{prompt} [{hint}]: ").strip().lower()
@@ -46,6 +94,111 @@ class ConsoleIO:
             if raw in {"n", "no"}:
                 return False
             self.say("Please answer y or n.")
+
+    def select(self, prompt: str, choices: Sequence[str], *, default: str | None = None) -> str:
+        items = list(choices)
+        if not items:
+            raise ValueError("select() requires at least one choice")
+
+        if self._is_interactive():
+            q_default = default if default in items else items[0]
+            result = cast(
+                str | None,
+                questionary.select(prompt, choices=items, default=q_default).ask(),
+            )
+            if result is None:
+                raise KeyboardInterrupt
+            return result
+
+        self.say(prompt)
+        default_idx = items.index(default) + 1 if default in items else 1
+        for idx, choice in enumerate(items, start=1):
+            self.say(f"  {idx}. {choice}")
+        while True:
+            raw = input(f"Choose (1-{len(items)}) [{default_idx}]: ").strip()
+            if not raw:
+                return items[default_idx - 1]
+            if raw.isdigit():
+                num = int(raw)
+                if 1 <= num <= len(items):
+                    return items[num - 1]
+            if raw in items:
+                return raw
+            self.say(f"Enter a number from 1 to {len(items)}.")
+
+    def checkbox(
+        self,
+        prompt: str,
+        choices: Sequence[str],
+        *,
+        default: Sequence[str] = (),
+    ) -> list[str]:
+        items = list(choices)
+        if not items:
+            return []
+        default_set = set(default)
+
+        if self._is_interactive():
+            q_choices = [
+                questionary.Choice(title=item, value=item, checked=item in default_set)
+                for item in items
+            ]
+            result = cast(
+                list[str] | None,
+                questionary.checkbox(prompt, choices=q_choices).ask(),
+            )
+            if result is None:
+                raise KeyboardInterrupt
+            return result
+
+        self.say(prompt)
+        for idx, choice in enumerate(items, start=1):
+            mark = "x" if choice in default_set else " "
+            self.say(f"  {idx}. [{mark}] {choice}")
+        while True:
+            raw = input(
+                "Enter comma-separated numbers (Enter to keep checked, 'none' for none): "
+            ).strip()
+            if not raw:
+                return [c for c in items if c in default_set]
+            if raw.lower() == "none":
+                return []
+            parts = [p.strip() for p in raw.split(",") if p.strip()]
+            if parts and all(p.isdigit() and 1 <= int(p) <= len(items) for p in parts):
+                seen: set[int] = set()
+                selected: list[str] = []
+                for p in parts:
+                    idx = int(p)
+                    if idx not in seen:
+                        seen.add(idx)
+                        selected.append(items[idx - 1])
+                return selected
+            self.say(f"Enter numbers between 1 and {len(items)}, separated by commas.")
+
+    def path(
+        self,
+        prompt: str,
+        *,
+        default: str | None = None,
+        only_directories: bool = True,
+    ) -> str:
+        if self._is_interactive():
+            result = cast(
+                str | None,
+                questionary.path(
+                    prompt,
+                    default=default or "",
+                    only_directories=only_directories,
+                ).ask(),
+            )
+            if result is None:
+                raise KeyboardInterrupt
+            stripped = result.strip()
+            if not stripped and default is not None:
+                return default
+            return stripped
+
+        return self.ask(prompt, default=default)
 
     def say(self, text: str) -> None:
         print(text)
