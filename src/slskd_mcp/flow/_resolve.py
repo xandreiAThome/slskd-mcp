@@ -114,33 +114,23 @@ async def find_track(mb: MusicBrainzPort, wanted: Wanted) -> Found:
     terms = wanted.terms
     title = terms.track or ""
     tried: list[str] = []
-    for mode in _modes(terms):
-        tried.append(_SEARCH_NAMES[mode])
-        recordings = await mb.search_recordings(terms, mode)
-        the_song = [
-            r for r in recordings if _same_title(r.title, title) and _leads(terms.artist, r.artist)
-        ]
-        on_albums = _on_the_artists_albums(the_song, terms.artist, _same_artist)
-        chosen = (
-            _most_released(on_albums)
-            if terms.artist is not None
-            else _most_released_per_artist(on_albums)
-        )
-        if chosen:
-            limit = MAX_CLOSE if terms.artist is None else None
-            return _found_recordings(chosen, wanted, tried, limit=limit)
-        close = _on_the_artists_albums(
-            [r for r in recordings if _near(terms.artist, title, r.artist, r.title)],
-            terms.artist,
-            _near_artist,
-        )
-        if close:
-            return _found_recordings(close, wanted, tried, close=True)
+    found = await _search_recordings(mb, terms, title, wanted, tried)
+    if found is not None:
+        return found
     browsed = await _browse_artist(mb, terms, tried)
     if browsed:
         return Found(browsed, wanted, tuple(tried))
     if terms.artist and terms.track:
-        fallback = await _title_only_tracks(mb, title, wanted, tried)
+        tried.append(_TITLE_ONLY)
+        fallback = await _search_recordings(
+            mb,
+            SearchTerms(track=title),
+            title,
+            wanted,
+            tried,
+            record_modes=False,
+            force_close=True,
+        )
         if fallback is not None:
             return fallback
     return Found([], wanted, tuple(tried))
@@ -235,21 +225,36 @@ async def _title_only_releases(
     return []
 
 
-async def _title_only_tracks(
-    mb: MusicBrainzPort, title: str, wanted: Wanted, tried: list[str]
+async def _search_recordings(
+    mb: MusicBrainzPort,
+    terms: SearchTerms,
+    title: str,
+    wanted: Wanted,
+    tried: list[str],
+    *,
+    record_modes: bool = True,
+    force_close: bool = False,
 ) -> Found | None:
-    """Fallback recording search without `artist`; always returns close=True."""
-    tried.append(_TITLE_ONLY)
-    title_only = SearchTerms(track=title)
-    for mode in _modes(title_only):
-        recordings = await mb.search_recordings(title_only, mode)
-        the_song = [r for r in recordings if _same_title(r.title, title)]
-        chosen = _most_released_per_artist(_on_the_artists_albums(the_song, None, _same_artist))
+    """Search recordings across modes, returning the first exact or close match."""
+    for mode in _modes(terms):
+        if record_modes:
+            tried.append(_SEARCH_NAMES[mode])
+        recordings = await mb.search_recordings(terms, mode)
+        the_song = [
+            r for r in recordings if _same_title(r.title, title) and _leads(terms.artist, r.artist)
+        ]
+        on_releases = _on_the_artists_albums(the_song, terms.artist, _same_artist)
+        chosen = (
+            _most_released(on_releases)
+            if terms.artist is not None
+            else _most_released_per_artist(on_releases)
+        )
         if chosen:
-            return _found_recordings(chosen, wanted, tried, close=True)
+            limit = MAX_CLOSE if terms.artist is None else None
+            return _found_recordings(chosen, wanted, tried, close=force_close, limit=limit)
         close = _on_the_artists_albums(
-            [r for r in recordings if _near(None, title, r.artist, r.title)],
-            None,
+            [r for r in recordings if _near(terms.artist, title, r.artist, r.title)],
+            terms.artist,
             _near_artist,
         )
         if close:

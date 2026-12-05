@@ -1200,7 +1200,7 @@ async def test_filing_falls_back_to_stored_release_when_musicbrainz_is_unreachab
 async def test_request_release_appends_fallback_hint_on_musicbrainz_503(tmp_path: Path):
     w = world(tmp_path)
     w.mb.search_error = ServiceUnavailable(
-        "musicbrainz", "busy: still answering 503 after backing off"
+        "musicbrainz", "busy: still answering 503 after backing off", status_code=503
     )
 
     [result] = await w.flow.request([RequestItem(artist="Radiohead", release="OK Computer")])
@@ -1214,7 +1214,7 @@ async def test_request_release_appends_fallback_hint_on_musicbrainz_503(tmp_path
 async def test_request_release_omits_503_hint_when_mbid_is_set(tmp_path: Path):
     w = world(tmp_path)
     w.mb.lookup_error = ServiceUnavailable(
-        "musicbrainz", "busy: still answering 503 after backing off"
+        "musicbrainz", "busy: still answering 503 after backing off", status_code=503
     )
 
     [result] = await w.flow.request([RequestItem(mbid=US)])
@@ -1226,7 +1226,7 @@ async def test_request_release_omits_503_hint_when_mbid_is_set(tmp_path: Path):
 async def test_request_release_omits_503_hint_when_track_is_set(tmp_path: Path):
     w = world(tmp_path)
     w.mb.search_error = ServiceUnavailable(
-        "musicbrainz", "busy: still answering 503 after backing off"
+        "musicbrainz", "busy: still answering 503 after backing off", status_code=503
     )
 
     [result] = await w.flow.request([RequestItem(artist="Radiohead", track="Paranoid Android")])

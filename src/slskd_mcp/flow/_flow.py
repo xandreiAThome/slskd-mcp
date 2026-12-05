@@ -320,7 +320,7 @@ class Flow:
                 if (
                     isinstance(e, ServiceUnavailable)
                     and e.service == "musicbrainz"
-                    and "503" in e.detail
+                    and e.status_code == 503
                     and not item.mbid
                     and not item.track
                 ):

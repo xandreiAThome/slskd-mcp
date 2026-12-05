@@ -291,7 +291,9 @@ class MusicBrainz:
                 "musicbrainz", f"request failed: {type(reply).__name__}"
             ) from reply
         if reply.status_code == 503:
-            raise ServiceUnavailable("musicbrainz", "busy: still answering 503 after backing off")
+            raise ServiceUnavailable(
+                "musicbrainz", "busy: still answering 503 after backing off", status_code=503
+            )
         return reply
 
     async def _send(
