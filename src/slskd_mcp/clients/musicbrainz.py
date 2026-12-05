@@ -212,7 +212,7 @@ class MusicBrainz:
             groups += [
                 _group_summary(g, _credit_name(g.artist_credit), _BROWSED_SCORE)
                 for g in page.release_groups
-                if _is_eligible_release("official", g)
+                if _is_allowed_primary_type(g)
             ]
             offset += len(page.release_groups)
             if not page.release_groups or offset >= page.release_group_count:
@@ -362,10 +362,12 @@ def _search_params(
     return {**params, "query": " AND ".join([*clauses, _ELIGIBLE_RELEASE])}
 
 
+def _is_allowed_primary_type(group: _WireReleaseGroup) -> bool:
+    return (group.primary_type or "").casefold() in _ALLOWED_PRIMARY_TYPES
+
+
 def _is_eligible_release(status: str | None, group: _WireReleaseGroup) -> bool:
-    return (status or "").casefold() in _ALLOWED_STATUSES and (
-        group.primary_type or ""
-    ).casefold() in _ALLOWED_PRIMARY_TYPES
+    return (status or "").casefold() in _ALLOWED_STATUSES and _is_allowed_primary_type(group)
 
 
 def _group_summary(group: _WireReleaseGroup, artist: str, score: int) -> ReleaseGroupSummary:

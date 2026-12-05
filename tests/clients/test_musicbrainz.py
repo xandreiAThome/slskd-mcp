@@ -1010,7 +1010,7 @@ async def test_release_search_allows_album_ep_single_and_pseudo_release_only():
         }
 
     body = {
-        "count": 7,
+        "count": 8,
         "releases": [
             _rel("r1", "rg-album", "Title", "Official", "Album", 100),
             _rel("r2", "rg-ep", "Title", "Official", "EP", 99),

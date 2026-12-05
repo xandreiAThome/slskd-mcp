@@ -616,3 +616,16 @@ async def test_single_track_prefers_no_secondary_types_within_same_primary_type_
 
     assert isinstance(result, NeedsChoice)
     assert result.release.release_group_id == "rg-ep"
+
+
+async def test_pseudo_release_fallback_excludes_bootleg_and_prefers_official(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    bootleg = replace(ok_computer(), id="rel-boot", status="Bootleg")
+    pseudo = replace(ok_computer(), id="rel-pseudo", status="Pseudo-Release")
+    w.mb.add_group(bootleg, pseudo)
+    share_flac(w, "u")
+
+    [result] = await w.flow.request([OK_COMPUTER])
+
+    assert isinstance(result, NeedsChoice)
+    assert result.release.id == "rel-pseudo"

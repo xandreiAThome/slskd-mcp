@@ -140,19 +140,30 @@ async def find_track(mb: MusicBrainzPort, wanted: Wanted) -> Found:
     return Found([], wanted, tuple(tried))
 
 
+_EXCLUDED_STATUSES = frozenset({"bootleg", "promotion"})
+
+
 async def soulseek_target(
     mb: MusicBrainzPort, summary: ReleaseGroupSummary, wanted: Wanted
 ) -> SoulseekTarget | None:
     """The Release group's Releases, and the one to aim for; None when none fits."""
-    releases = await mb.release_group_releases(summary.id)
+    releases = tuple(
+        r
+        for r in await mb.release_group_releases(summary.id)
+        if (r.status or "").casefold() not in _EXCLUDED_STATUSES
+    )
     title = wanted.terms.track
     if title:
         releases = tuple(r for r in releases if track_on(r, wanted.recording_ids, title))
     if not releases:
         return None
-    # A request by fields names no edition: aim at an official one, and let ranking switch to
-    # whichever edition a folder fits.
-    target = next((r for r in releases if (r.status or "").casefold() == "official"), releases[0])
+    # A request by fields names no edition: aim at an official one (or pseudo-release fallback),
+    # and let ranking switch to whichever edition a folder fits.
+    target = (
+        next((r for r in releases if (r.status or "").casefold() == "official"), None)
+        or next((r for r in releases if (r.status or "").casefold() == "pseudo-release"), None)
+        or releases[0]
+    )
     group = ReleaseGroup(summary.id, summary.title, summary.artist, releases)
     track = track_on(target, wanted.recording_ids, title) if title else None
     return SoulseekTarget(group, target, track)
@@ -174,6 +185,8 @@ def _found_recordings(
     limit: int | None = None,
 ) -> Found:
     groups = _unique(g for r in recordings for g in r.release_groups)
+    if groups and not close and wanted.terms.artist is not None:
+        groups = list(_preferred_groups(tuple(groups)))
     ids = frozenset(r.id for r in recordings)
     cap = MAX_CLOSE if close else (limit if limit is not None else len(groups))
     return Found(groups[:cap], Wanted(wanted.input, wanted.terms, ids), tuple(tried), close)
