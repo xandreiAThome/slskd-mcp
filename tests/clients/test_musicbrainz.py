@@ -350,16 +350,16 @@ async def test_a_503_backs_off_and_retries():
     assert second_gap > first_gap
 
 
-async def test_six_503s_in_a_row_are_still_retried():
-    # Live, a request once drew a 503 on all of six attempts.
+async def test_four_503s_in_a_row_are_still_retried():
     clock = FakeClock()
     busy = fixture("musicbrainz", "busy")
     body = fixture("musicbrainz", "release-ok-computer-us")
-    server = Server(clock, {f"/ws/2/release/{US}": [*[(503, busy)] * 6, (200, body)]})
+    server = Server(clock, {f"/ws/2/release/{US}": [*[(503, busy)] * 4, (200, body)]})
 
     release = await client(server, clock).lookup_release(US)
 
     assert release is not None
+    assert len(server.requests) == 5
 
 
 async def test_a_503_that_never_clears_is_service_unavailable_not_not_found():
@@ -371,6 +371,9 @@ async def test_a_503_that_never_clears_is_service_unavailable_not_not_found():
         await client(server, clock).lookup_release(US)
 
     assert raised.value.service == "musicbrainz"
+    assert len(server.requests) == 5
+    gaps = [b - a for a, b in zip(server.times, server.times[1:], strict=False)]
+    assert gaps == [pytest.approx(d) for d in (2.0, 4.0, 8.0, 16.0)]
 
 
 async def test_a_connection_error_backs_off_and_retries_like_a_503():

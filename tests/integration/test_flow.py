@@ -21,6 +21,7 @@ from slskd_mcp.flow import (
     ChoiceExpired,
     DownloadReport,
     Flow,
+    ItemError,
     NeedsChoice,
     NotFoundItem,
     Queued,
@@ -1194,6 +1195,54 @@ async def test_filing_falls_back_to_stored_release_when_musicbrainz_is_unreachab
     assert report.state == "filed"
     [call] = w.filer.calls
     assert call.release == stored.release
+
+
+async def test_request_release_appends_fallback_hint_on_musicbrainz_503(tmp_path: Path):
+    w = world(tmp_path)
+    w.mb.search_error = ServiceUnavailable(
+        "musicbrainz", "busy: still answering 503 after backing off"
+    )
+
+    [result] = await w.flow.request([RequestItem(artist="Radiohead", release="OK Computer")])
+
+    assert isinstance(result, ItemError)
+    assert result.service == "musicbrainz"
+    assert "musicbrainz.org" in result.message
+    assert "mbid" in result.message
+
+
+async def test_request_release_omits_503_hint_when_mbid_is_set(tmp_path: Path):
+    w = world(tmp_path)
+    w.mb.lookup_error = ServiceUnavailable(
+        "musicbrainz", "busy: still answering 503 after backing off"
+    )
+
+    [result] = await w.flow.request([RequestItem(mbid=US)])
+
+    assert isinstance(result, ItemError)
+    assert "musicbrainz.org" not in result.message
+
+
+async def test_request_release_omits_503_hint_when_track_is_set(tmp_path: Path):
+    w = world(tmp_path)
+    w.mb.search_error = ServiceUnavailable(
+        "musicbrainz", "busy: still answering 503 after backing off"
+    )
+
+    [result] = await w.flow.request([RequestItem(artist="Radiohead", track="Paranoid Android")])
+
+    assert isinstance(result, ItemError)
+    assert "musicbrainz.org" not in result.message
+
+
+async def test_request_release_omits_503_hint_on_non_503_musicbrainz_error(tmp_path: Path):
+    w = world(tmp_path)
+    w.mb.search_error = ServiceUnavailable("musicbrainz", "request failed: ConnectError")
+
+    [result] = await w.flow.request([RequestItem(artist="Radiohead", release="OK Computer")])
+
+    assert isinstance(result, ItemError)
+    assert "musicbrainz.org" not in result.message
 
 
 def mp3s(folder: str) -> list[SharedFile]:

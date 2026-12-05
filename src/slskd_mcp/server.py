@@ -105,8 +105,10 @@ Flow:
 1. request_release with up to 20 items. Clean the user's words into fields first: `artist` and \
 `release` for a Release, `artist` and `track` for a single Track (add `release` when the user \
 names the Release it is on), or `mbid` for a MusicBrainz Release ID or musicbrainz.org/release/… \
-URL. Use `query` only for text you can't split. The server resolves each item in MusicBrainz, \
-searches Soulseek and ranks the folders it finds.
+URL. Omit `artist` when the user only gives a Release or Track name, or when a prefix might be \
+a franchise, game or show (e.g. soundtracks) rather than the credited artist — don't guess or \
+blindly split on `-`. Use `query` only for text you can't split. The server resolves each item \
+in MusicBrainz, searches Soulseek and ranks the folders it finds.
 2. A `needs_choice` result asks something. kind `release_group`: more than one Release group \
 fits, or MusicBrainz has only close matches; ask which one and pass its `choice_id` to \
 choose, which continues the request. kind \
@@ -969,7 +971,12 @@ class RequestItemIn(BaseModel):
     mbid: str | None = Field(
         default=None, description="A MusicBrainz Release ID, or a musicbrainz.org/release/… URL"
     )
-    artist: str | None = None
+    artist: str | None = Field(
+        default=None,
+        description="The credited artist. Omit when the user only gives a Release or Track name, "
+        "or when a prefix might be a franchise, game or show (e.g. soundtracks) rather than the "
+        "credited artist — don't guess or blindly split on '-'",
+    )
     release: str | None = Field(default=None, description="The Release's title, e.g. 'OK Computer'")
     track: str | None = Field(
         default=None,

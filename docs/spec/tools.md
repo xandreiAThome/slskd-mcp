@@ -9,7 +9,7 @@ Workflow-step tools: the server enforces the order of steps (MusicBrainz → gen
 ### `request_release(items[], auto_download?, allow_duplicate?)`
 
 - Up to ~20 items. Each item takes `artist` / `release` / `track` / `mbid` (or a MusicBrainz URL), or a free-text `query` as a fallback.
-- The model cleans messy user text into fields first; `query` is for whatever it can't split and goes to MusicBrainz search as-is.
+- The model cleans messy user text into fields first, omitting `artist` when the user only gives a Release or Track name or when a prefix might be a franchise/game/show (soundtracks) rather than the credited artist; `query` is for whatever it can't split and goes to MusicBrainz search as-is.
 - `auto_download` per call overrides config in both directions.
 - Per-item result, one of:
   - `needs_choice` (see the choice protocol below);

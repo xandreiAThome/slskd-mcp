@@ -45,6 +45,7 @@ class FakeMusicBrainz:
         """What MusicBrainz links to each URL."""
         self.url_lookups: list[str] = []
         self.lookup_error: ServiceUnavailable | None = None
+        self.search_error: ServiceUnavailable | None = None
 
     # --- Scenario setup -------------------------------------------------------------
 
@@ -97,6 +98,8 @@ class FakeMusicBrainz:
         self, terms: SearchTerms, mode: SearchMode
     ) -> list[ReleaseGroupSummary]:
         self.searches.append(("release", mode))
+        if self.search_error is not None:
+            raise self.search_error
         return [
             _searched(g.summary)
             for g in self._searchable(mode)
@@ -108,6 +111,8 @@ class FakeMusicBrainz:
         self, terms: SearchTerms, mode: SearchMode
     ) -> list[RecordingSummary]:
         self.searches.append(("recording", mode))
+        if self.search_error is not None:
+            raise self.search_error
         found: dict[str, RecordingSummary] = {}
         for g in self._searchable(mode):
             if terms.release and not _same(terms.release, g.summary.title):

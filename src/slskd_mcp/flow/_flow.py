@@ -145,6 +145,12 @@ FILING_RETRY_HINT = (
     "has room), then retry, or dismiss it (delete_files removes the folder)."
 )
 
+MUSICBRAINZ_503_HINT = (
+    "You can search musicbrainz.org directly for the Release URL or MBID and retry "
+    "request_release with mbid (or ask the user for the MusicBrainz URL if you have no web "
+    "access)."
+)
+
 
 @dataclass(frozen=True)
 class _Requeued:
@@ -310,7 +316,16 @@ class Flow:
             try:
                 results.append(await self._request_one(s, item, auto, allow_duplicate))
             except (ServiceUnavailable, AuthRejected) as e:
-                results.append(ItemError(item.describe(), e.service, str(e)))
+                message = str(e)
+                if (
+                    isinstance(e, ServiceUnavailable)
+                    and e.service == "musicbrainz"
+                    and "503" in e.detail
+                    and not item.mbid
+                    and not item.track
+                ):
+                    message = f"{message}. {MUSICBRAINZ_503_HINT}"
+                results.append(ItemError(item.describe(), e.service, message))
         return results
 
     async def _request_one(
@@ -343,7 +358,8 @@ class Flow:
                 )
             hit = elsewhere.hit
             reason = (
-                f"MusicBrainz has no official Release matching this, after {_listed(found.tried)}"
+                f"MusicBrainz has no official Release matching {_searched_fields(item.terms)}, "
+                f"after {_listed(found.tried)}"
             )
             flag = s.store.raise_flag(
                 Flag(
@@ -2019,6 +2035,21 @@ def _search_texts(release: Release, track: Track | None = None) -> list[str]:
 def _listed(things: Sequence[str]) -> str:
     """ "a", "a and b", "a, b and c"."""
     return " and ".join(filter(None, [", ".join(things[:-1]), things[-1]]))
+
+
+def _searched_fields(terms: SearchTerms) -> str:
+    """Format the non-empty search fields for a missing-release Flag reason."""
+    parts = [
+        f'{name}="{value}"'
+        for name, value in (
+            ("artist", terms.artist),
+            ("release", terms.release),
+            ("track", terms.track),
+            ("query", terms.query),
+        )
+        if value
+    ]
+    return ", ".join(parts) if parts else "this"
 
 
 def _question(release: Release, track: Track | None = None, *, fallback: bool = False) -> str:
