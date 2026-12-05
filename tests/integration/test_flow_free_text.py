@@ -123,7 +123,7 @@ async def test_a_loose_search_returning_something_else_counts_as_finding_nothing
     [result] = await w.flow.request([OK_COMPUTER])
 
     assert isinstance(result, Flagged)
-    assert [mode for _, mode in w.mb.searches] == list(SearchMode)
+    assert [mode for _, mode in w.mb.searches] == [*SearchMode, *SearchMode]
 
 
 async def test_a_close_match_from_a_loose_search_is_asked_about_not_picked(tmp_path: Path):
@@ -181,7 +181,9 @@ async def test_a_release_missing_after_every_retry_is_flagged_and_nothing_downlo
     assert result.flag == "missing-release"
     assert "Radiohead" in result.input
     assert "web" in result.hint
-    assert [mode for _, mode in w.mb.searches] == list(SearchMode)
+    assert [mode for _, mode in w.mb.searches] == [*SearchMode, *SearchMode]
+    assert 'artist="Radiohead", release="OK Computer"' in result.reason
+    assert "title-only" in result.reason
     assert w.mb.browsed_artists == ["artist-Radiohead"]
     assert w.slskd.searches == []
     for ran in ("exact", "unquoted", "dismax", "the artist's Release groups"):
@@ -334,9 +336,13 @@ async def test_a_single_track_missing_from_musicbrainz_is_flagged(tmp_path: Path
     [result] = await w.flow.request([PARANOID])
 
     assert isinstance(result, Flagged)
-    assert [kind for kind, _ in w.mb.searches] == ["recording"] * 3
+    assert [kind for kind, _ in w.mb.searches] == ["recording"] * 6
     assert "unquoted" in result.reason
-    assert "artist" not in result.reason, "no release named, so no artist browse ran"
+    assert "title-only" in result.reason
+    assert 'artist="Radiohead", track="Paranoid Android"' in result.reason
+    assert "artist's Release groups" not in result.reason, (
+        "no release named, so no artist browse ran"
+    )
 
 
 async def test_twenty_items_each_get_a_result(tmp_path: Path):
@@ -395,3 +401,231 @@ async def test_confirming_together_once_every_row_is_decided_has_expired(tmp_pat
         await w.flow.choose(choice_id)
 
     assert isinstance(await w.flow.choose(together), ChoiceExpired)
+
+
+# --- Title-only fallback and omitting artist -----------------------------------------
+
+
+async def test_release_title_only_fallback_finds_franchise_prefixed_soundtrack(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    soundtrack = replace(
+        ok_computer(),
+        title="Genshin Impact - Realm of Tranquil Eternity",
+        artist="Yu-Peng Chen & HOYO-MiX",
+    )
+    w.mb.add_group(soundtrack, any_terms=True)
+    share_flac(w, "u")
+
+    [result] = await w.flow.request(
+        [RequestItem(artist="Genshin Impact", release="Realm of Tranquil Eternity")]
+    )
+
+    assert isinstance(result, NeedsReleaseGroupChoice)
+    assert [c.release_group.title for c in result.choices] == [
+        "Genshin Impact - Realm of Tranquil Eternity"
+    ]
+    assert "nothing named exactly" in result.question
+
+
+async def test_track_title_only_fallback_asks_to_confirm(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    w.mb.add_group(ok_computer())
+    share_flac(w, "u")
+
+    [result] = await w.flow.request([RequestItem(artist="Wrong Artist", track="Paranoid Android")])
+
+    assert isinstance(result, NeedsReleaseGroupChoice)
+    assert [c.release_group.id for c in result.choices] == [ok_computer().release_group_id]
+    assert "nothing named exactly" in result.question
+
+
+async def test_track_without_artist_with_multiple_artists_offers_each_artist(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    other = replace(
+        ok_computer(JP),
+        release_group_id=OTHER_GROUP,
+        artist="Weezer",
+        title="Blue Album",
+    )
+    w.mb.add_group(ok_computer())
+    w.mb.add_group(other)
+    share_flac(w, "u")
+
+    [result] = await w.flow.request([RequestItem(track="Paranoid Android")])
+
+    assert isinstance(result, NeedsReleaseGroupChoice)
+    assert {c.release_group.artist for c in result.choices} == {"Radiohead", "Weezer"}
+    assert "Which of these" in result.question
+
+
+async def test_release_and_track_without_artist_proceed_on_single_exact_match(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    w.mb.add_group(ok_computer())
+    share_flac(w, "u")
+
+    [rel_result] = await w.flow.request([RequestItem(release="OK Computer")])
+    assert isinstance(rel_result, NeedsChoice)
+    assert rel_result.release.id == US
+
+    [track_result] = await w.flow.request([RequestItem(track="Paranoid Android")])
+    assert isinstance(track_result, NeedsChoice)
+    assert track_result.track is not None
+    assert track_result.track.title == "Paranoid Android"
+
+
+async def test_release_only_substring_matches_prefixed_and_suffixed_title(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    soundtrack = replace(
+        ok_computer(),
+        title="Genshin Impact - Realm of Tranquil Eternity (Original Game Soundtrack)",
+        artist="Yu-Peng Chen & HOYO-MiX",
+    )
+    w.mb.add_group(soundtrack, found_by=SearchMode.UNQUOTED, any_terms=True)
+    share_flac(w, "u")
+
+    [result] = await w.flow.request([RequestItem(release="Realm of Tranquil Eternity")])
+
+    assert isinstance(result, NeedsReleaseGroupChoice)
+    assert [c.release_group.title for c in result.choices] == [
+        "Genshin Impact - Realm of Tranquil Eternity (Original Game Soundtrack)"
+    ]
+    assert "nothing named exactly" in result.question
+
+
+async def test_query_substring_matches_suffixed_title(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    soundtrack = replace(
+        ok_computer(),
+        title="Genshin Impact - Realm of Tranquil Eternity (Original Game Soundtrack)",
+        artist="Yu-Peng Chen & HOYO-MiX",
+    )
+    w.mb.add_group(soundtrack, any_terms=True)
+    share_flac(w, "u")
+
+    [result] = await w.flow.request(
+        [RequestItem(query="Genshin Impact - Realm of Tranquil Eternity")]
+    )
+
+    assert isinstance(result, NeedsReleaseGroupChoice)
+    assert [c.release_group.title for c in result.choices] == [
+        "Genshin Impact - Realm of Tranquil Eternity (Original Game Soundtrack)"
+    ]
+    assert "nothing named exactly" in result.question
+
+
+async def test_same_titled_album_ep_and_single_are_offered_with_primary_type(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    album = replace(
+        ok_computer(), id="rel-album", release_group_id="rg-album", primary_type="Album"
+    )
+    ep = replace(ok_computer(), id="rel-ep", release_group_id="rg-ep", primary_type="EP")
+    single = replace(
+        ok_computer(), id="rel-single", release_group_id="rg-single", primary_type="Single"
+    )
+    w.mb.add_group(album)
+    w.mb.add_group(ep)
+    w.mb.add_group(single)
+
+    [result] = await w.flow.request([RequestItem(artist="Radiohead", release="OK Computer")])
+
+    assert isinstance(result, NeedsReleaseGroupChoice)
+    assert [(c.release_group.id, c.release_group.primary_type) for c in result.choices] == [
+        ("rg-album", "Album"),
+        ("rg-ep", "EP"),
+        ("rg-single", "Single"),
+    ]
+
+
+async def test_single_track_prefers_album_over_ep_over_single(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    single = replace(
+        ok_computer(), id="rel-single", release_group_id="rg-single", primary_type="Single"
+    )
+    ep = replace(ok_computer(), id="rel-ep", release_group_id="rg-ep", primary_type="EP")
+    album = replace(
+        ok_computer(), id="rel-album", release_group_id="rg-album", primary_type="Album"
+    )
+    w.mb.add_group(single)
+    w.mb.add_group(ep)
+    w.mb.add_group(album)
+    share_flac(w, "u")
+
+    [result] = await w.flow.request([RequestItem(artist="Radiohead", track="Paranoid Android")])
+
+    assert isinstance(result, NeedsChoice)
+    assert result.release.release_group_id == "rg-album"
+
+
+async def test_single_track_prefers_primary_type_tier_over_no_secondary_types(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    single = replace(
+        ok_computer(),
+        id="rel-single",
+        release_group_id="rg-single",
+        primary_type="Single",
+        secondary_types=(),
+    )
+    comp = replace(
+        ok_computer(),
+        id="rel-comp",
+        release_group_id="rg-comp",
+        primary_type="Album",
+        secondary_types=("Compilation",),
+    )
+    w.mb.add_group(single)
+    w.mb.add_group(comp)
+    share_flac(w, "u")
+
+    [result] = await w.flow.request([RequestItem(artist="Radiohead", track="Paranoid Android")])
+
+    assert isinstance(result, NeedsChoice)
+    assert result.release.release_group_id == "rg-comp"
+
+
+async def test_single_track_prefers_no_secondary_types_within_same_primary_type_tier(
+    tmp_path: Path,
+):
+    w = free_text_world(tmp_path)
+    live_ep = replace(
+        ok_computer(),
+        id="rel-ep-live",
+        release_group_id="rg-ep-live",
+        primary_type="EP",
+        secondary_types=("Live",),
+    )
+    studio_ep = replace(
+        ok_computer(),
+        id="rel-ep",
+        release_group_id="rg-ep",
+        primary_type="EP",
+        secondary_types=(),
+    )
+    single = replace(
+        ok_computer(),
+        id="rel-single",
+        release_group_id="rg-single",
+        primary_type="Single",
+        secondary_types=(),
+    )
+    w.mb.add_group(live_ep)
+    w.mb.add_group(studio_ep)
+    w.mb.add_group(single)
+    share_flac(w, "u")
+
+    [result] = await w.flow.request([RequestItem(artist="Radiohead", track="Paranoid Android")])
+
+    assert isinstance(result, NeedsChoice)
+    assert result.release.release_group_id == "rg-ep"
+
+
+async def test_pseudo_release_fallback_excludes_bootleg_and_prefers_official(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    bootleg = replace(ok_computer(), id="rel-boot", status="Bootleg")
+    pseudo = replace(ok_computer(), id="rel-pseudo", status="Pseudo-Release")
+    w.mb.add_group(bootleg, pseudo)
+    share_flac(w, "u")
+
+    [result] = await w.flow.request([OK_COMPUTER])
+
+    assert isinstance(result, NeedsChoice)
+    assert result.release.id == "rel-pseudo"

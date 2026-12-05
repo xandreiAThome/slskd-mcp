@@ -41,7 +41,9 @@ class SlskdPort(Protocol):
 
 
 class MusicBrainzPort(Protocol):
-    async def lookup_release(self, mbid: str) -> Release | None: ...
+    async def lookup_release(
+        self, mbid: str, *, retries: bool = True, request_timeout: float | None = None
+    ) -> Release | None: ...
     async def release_group_releases(self, release_group_id: str) -> tuple[Release, ...]: ...
     async def search_releases(
         self, terms: SearchTerms, mode: SearchMode

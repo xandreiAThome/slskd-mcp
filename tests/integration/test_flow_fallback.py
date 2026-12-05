@@ -276,10 +276,10 @@ async def test_a_failed_override_download_gets_no_fallback(tmp_path: Path):
     w = world(tmp_path)
     w.mb.releases.clear()
     [flagged] = await w.flow.request([RequestItem(artist="Nobody", release="Nothing")])
-    assert isinstance(flagged, Flagged) and flagged.override_choice_id is not None
+    assert isinstance(flagged, Flagged)
     w.slskd.share("u", folder_of(("Song", 200), folder="@@u\\Nobody\\Nothing"))
     w.slskd.share("v", folder_of(("Song", 200), folder="@@v\\Nobody\\Nothing"))
-    offered = await w.flow.choose(flagged.override_choice_id)
+    [(_, offered)] = await w.flow.manage_pending("download_override", ids=[flagged.flag_id])
     assert isinstance(offered, NeedsOverrideChoice)
     await w.flow.choose(offered.choices[0].choice_id)
     batch = list(w.slskd.queued)[-1]
@@ -637,9 +637,9 @@ async def test_an_override_download_cannot_be_switched(tmp_path: Path):
     w = world(tmp_path)
     w.mb.releases.clear()
     [flagged] = await w.flow.request([RequestItem(artist="Nobody", release="Nothing")])
-    assert isinstance(flagged, Flagged) and flagged.override_choice_id is not None
+    assert isinstance(flagged, Flagged)
     w.slskd.share("u", folder_of(("Song", 200), folder="@@u\\Nobody\\Nothing"))
-    offered = await w.flow.choose(flagged.override_choice_id)
+    [(_, offered)] = await w.flow.manage_pending("download_override", ids=[flagged.flag_id])
     assert isinstance(offered, NeedsOverrideChoice)
     queued = await w.flow.choose(offered.choices[0].choice_id)
     assert isinstance(queued, Queued)

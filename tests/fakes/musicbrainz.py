@@ -35,6 +35,7 @@ class FakeMusicBrainz:
         self.releases: dict[str, Release] = {}
         self.groups: dict[str, _Group] = {}
         self.lookups: list[str] = []
+        self.lookup_calls: list[tuple[str, bool, float | None]] = []
         self.searches: list[tuple[str, SearchMode]] = []
         """(`release` or `recording`, mode) of each search, in order."""
         self.browsed_artists: list[str] = []
@@ -44,6 +45,7 @@ class FakeMusicBrainz:
         """What MusicBrainz links to each URL."""
         self.url_lookups: list[str] = []
         self.lookup_error: ServiceUnavailable | None = None
+        self.search_error: ServiceUnavailable | None = None
 
     # --- Scenario setup -------------------------------------------------------------
 
@@ -73,6 +75,8 @@ class FakeMusicBrainz:
             first_release_date=min((r.date for r in releases if r.date), default=None),
             score=score,
             disambiguation=disambiguation,
+            primary_type=first.primary_type,
+            secondary_types=first.secondary_types,
         )
         artist = artist_id or f"artist-{first.artist}"
         self.groups[summary.id] = _Group(summary, found_by, artist, any_terms)
@@ -80,8 +84,11 @@ class FakeMusicBrainz:
 
     # --- The MusicBrainz interface ---------------------------------------------------
 
-    async def lookup_release(self, mbid: str) -> Release | None:
+    async def lookup_release(
+        self, mbid: str, *, retries: bool = True, request_timeout: float | None = None
+    ) -> Release | None:
         self.lookups.append(mbid)
+        self.lookup_calls.append((mbid, retries, request_timeout))
         if self.lookup_error is not None:
             raise self.lookup_error
         return self.releases.get(mbid)
@@ -93,6 +100,8 @@ class FakeMusicBrainz:
         self, terms: SearchTerms, mode: SearchMode
     ) -> list[ReleaseGroupSummary]:
         self.searches.append(("release", mode))
+        if self.search_error is not None:
+            raise self.search_error
         return [
             _searched(g.summary)
             for g in self._searchable(mode)
@@ -104,6 +113,8 @@ class FakeMusicBrainz:
         self, terms: SearchTerms, mode: SearchMode
     ) -> list[RecordingSummary]:
         self.searches.append(("recording", mode))
+        if self.search_error is not None:
+            raise self.search_error
         found: dict[str, RecordingSummary] = {}
         for g in self._searchable(mode):
             if terms.release and not _same(terms.release, g.summary.title):

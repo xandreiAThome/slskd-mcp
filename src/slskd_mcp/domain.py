@@ -185,6 +185,10 @@ class ReleaseGroupSummary:
     """MusicBrainz's search score, 0 to 100; 100 for a browsed Release group."""
     disambiguation: str | None = None
     """What tells Release groups of one title apart, e.g. "Blue Album"."""
+    primary_type: str | None = None
+    """Primary Release group type: "Album", "EP", "Single"…"""
+    secondary_types: tuple[str, ...] = ()
+    """Secondary Release group types, e.g. ("Soundtrack",) or ("Live",)."""
 
     @property
     def year(self) -> str | None:

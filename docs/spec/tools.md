@@ -9,13 +9,13 @@ Workflow-step tools: the server enforces the order of steps (MusicBrainz → gen
 ### `request_release(items[], auto_download?, allow_duplicate?)`
 
 - Up to ~20 items. Each item takes `artist` / `release` / `track` / `mbid` (or a MusicBrainz URL), or a free-text `query` as a fallback.
-- The model cleans messy user text into fields first; `query` is for whatever it can't split and goes to MusicBrainz search as-is.
+- The model cleans messy user text into fields first, omitting `artist` when the user only gives a Release or Track name or when a prefix might be a franchise/game/show (soundtracks) rather than the credited artist; `query` is for whatever it can't split and goes to MusicBrainz search as-is.
 - `auto_download` per call overrides config in both directions.
 - Per-item result, one of:
   - `needs_choice` (see the choice protocol below);
   - `queued` (under `auto_download`);
   - `unavailable` (with near-miss and its saved `unavailable_id`);
-  - `flagged` (`missing-release`, with its saved `flag_id`, a Discogs link or a "search the web" hint, and an `override_choice_id` for the missing-release override);
+  - `flagged` (`missing-release`, with its saved `flag_id`, and a Discogs link or a "search the web" hint);
   - `duplicate_stopped` (`same-release`: the existing copies under `duplicates`, nothing searched or queued);
   - `not_found` (the input isn't a MusicBrainz Release ID or URL, or MusicBrainz has no such Release; not a Flag);
   - `queue_failed` (a single Track's file isn't on the edition the chosen folder fits). An uploader gone offline before the batch is queued is not reported: under `auto_download` the next Candidate is queued, and `unavailable` is returned when none is left ([downloads.md](downloads.md));
@@ -30,11 +30,11 @@ Continues the flow wherever it stopped; may return another `needs_choice`. Besid
 
 | Kind | Raised by |
 |---|---|
-| Release group | Ambiguous request by fields or free text, or only close matches ([`request-flow.md`](request-flow.md)); each choice shows title, artist and `disambiguation`, and `first_release_date` only when known |
+| Release group | Ambiguous request by fields or free text, or only close matches ([`request-flow.md`](request-flow.md)); each choice shows title, artist, `primary_type` (`Album`, `EP`, or `Single`) and `disambiguation`, and `first_release_date` only when known |
 | Duplicate | `other-edition`, `track-elsewhere`, `possible`, `downloading`, `held` ([`duplicates.md`](duplicates.md)); `duplicates` lists them strongest first, and the one choice, `download_anyway`, goes on to the Soulseek search |
 | Candidate | The top-N shortlist with quality detail |
 | Near-miss | Nothing qualified; accept the best near-miss once |
-| Missing-release override | Download a Release missing from MusicBrainz, unchecked. If nobody shares a folder for it, choosing the `override_choice_id` returns `unavailable` with the missing-release `flag_id` and no `unavailable_id`: nothing new is saved, and retrying that Flag offers the override again |
+| Missing-release override | Download a Release missing from MusicBrainz, unchecked (raised by `manage_pending` `download_override`). If nobody shares a folder for it, `download_override` returns `unavailable` with the missing-release `flag_id` and no `unavailable_id`: nothing new is saved, and `download_override` can be called again later |
 | Fallback shortlist | After a failed or switched Download ([`downloads.md`](downloads.md)) |
 
 ### Choice protocol
@@ -79,7 +79,8 @@ Entries plus counts per kind. Kinds: `missing-release`, `weak-match`, `filing-fa
 - `dismiss`: optional `delete_files`.
 - `override_genre` and `remove_override`. `override_genre` takes Release group MBIDs, whether or not a thin-genre Flag is raised on them, or thin-genre Flag IDs, as `ids` (or `kind: thin-genre` / `all`, which pick every thin-genre Flag's Release group) and returns `overridden`; `remove_override` takes Release group MBIDs as `ids` (or `kind: genre-override` / `all`) and returns `override_removed`.
 - Retrying a `thin-genre` Flag returns `retagged` (enough votes now: the genres written and the files retagged) or `thin_genre` (still too few; the Flag stays).
-- `set_elsewhere_url`.
+- `set_elsewhere_url`: takes one `missing-release` Flag ID as `ids` and an http(s) `url`.
+- `download_override`: takes one `missing-release` Flag ID as `ids` (with no staged override download yet). Searches Soulseek unchecked and returns a `needs_choice` (`missing_release_override`, handled with `choose`) or `unavailable` (with the `flag_id`). Only after searching `musicbrainz.org` and getting user approval.
 
 "Pending" is a tool name only, not a glossary term. Behaviour is in [`state.md`](state.md).
 

@@ -225,19 +225,21 @@ async def test_a_misspelt_release_is_not_swapped_for_whatever_dismax_ranks_first
 
 
 async def test_a_free_text_query_with_stray_syntax_finds_the_release_it_names(tmp_path: Path):
-    # Even escaped, the query puts albums titled "AC/DC" at 100, and AC/DC's Back in Black
-    # at 68, below a dozen others. Only Back in Black matches what the query names.
+    # Even escaped, the query puts albums titled "AC/DC" at 100 (including AC/DC's own
+    # self-titled compilation), and AC/DC's Back in Black at 68. Non-AC/DC "AC/DC" albums
+    # are dropped; only Release groups matching both artist and title in the query remain.
+    acdc_compilation = "301900ef-42b8-41d2-bce8-031411d574f7"
     result = await request(
         tmp_path,
         RequestItem(query="AC/DC: Back in Black [Remastered]"),
         {
             "release free text": recorded("search-releases-acdc-free-text"),
-            f"browse {BACK_IN_BLACK} @0": recorded("browse-back-in-black"),
+            f"browse {acdc_compilation} @0": recorded("browse-back-in-black"),
         },
     )
 
     assert isinstance(result, UnavailableItem)
-    assert result.release.release_group_id == BACK_IN_BLACK
+    assert result.release.release_group_id == acdc_compilation
 
 
 async def test_same_titled_release_groups_by_one_artist_are_asked_about(tmp_path: Path):

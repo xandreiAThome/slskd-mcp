@@ -21,15 +21,24 @@ from slskd_mcp.flow._services import DiscogsPort, Services
 
 _WEB_LINK = re.compile(r"^https?://[^\s/]+\.[^\s/]+\S*$")
 
+SEARCH_MB_FIRST = (
+    "If you have web access, search musicbrainz.org directly for the Release URL or MBID and "
+    "retry request_release with mbid before telling the user it is missing or offering the "
+    "override; never call manage_pending download_override without user approval. "
+)
 SAVE_ELSEWHERE = (
     "If it exists, save the link with manage_pending set_elsewhere_url; once it is added to "
     "MusicBrainz, retry the Flag."
 )
 NO_CHECK_HINT = (
-    "No Discogs check ran (no discogs.token is set). Search the web for it. " + SAVE_ELSEWHERE
+    SEARCH_MB_FIRST
+    + "No Discogs check ran (no discogs.token is set). Search the web for it. "
+    + SAVE_ELSEWHERE
 )
 NOTHING_ON_DISCOGS_HINT = (
-    "Discogs has no official release of it either. Search the web for it. " + SAVE_ELSEWHERE
+    SEARCH_MB_FIRST
+    + "Discogs has no official release of it either. Search the web for it. "
+    + SAVE_ELSEWHERE
 )
 
 
@@ -58,7 +67,9 @@ async def check_elsewhere(s: Services, terms: SearchTerms) -> Elsewhere:
         hit = await discogs.find(terms)
     except (ServiceUnavailable, AuthRejected) as e:
         return Elsewhere(
-            f"Discogs couldn't be checked ({e}). Search the web for it. " + SAVE_ELSEWHERE
+            SEARCH_MB_FIRST
+            + f"Discogs couldn't be checked ({e}). Search the web for it. "
+            + SAVE_ELSEWHERE
         )
     if hit is None:
         return Elsewhere(NOTHING_ON_DISCOGS_HINT)
@@ -69,7 +80,8 @@ async def check_elsewhere(s: Services, terms: SearchTerms) -> Elsewhere:
         if linked is not None:
             return Elsewhere("", hit, linked)
     hint = (
-        f"It exists on Discogs: {hit.url} ({DISCOGS_ATTRIBUTION}). Add it to MusicBrainz from "
+        SEARCH_MB_FIRST
+        + f"It exists on Discogs: {hit.url} ({DISCOGS_ATTRIBUTION}). Add it to MusicBrainz from "
         "that release (Harmony or the Discogs importer take this URL), then retry the Flag."
     )
     return Elsewhere(hint, hit)
@@ -96,6 +108,7 @@ def _summary(release: Release) -> ReleaseGroupSummary:
         artist=release.artist,
         first_release_date=release.original_date,
         score=100,
+        primary_type=release.primary_type,
     )
 
 

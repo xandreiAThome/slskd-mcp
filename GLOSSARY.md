@@ -11,11 +11,11 @@ A single recording as it appears on a release; one audio file.
 _Avoid_: Song
 
 **Release**:
-A specific edition of an album as MusicBrainz models it (e.g. "OK Computer, 1997 UK CD"); the unit that gets tagged.
+A specific edition of an album, EP, or single as MusicBrainz models it (e.g. "OK Computer, 1997 UK CD"); the unit that gets tagged.
 _Avoid_: Album (when the edition matters)
 
 **Release group**:
-The abstract album that groups all its editions (e.g. "OK Computer").
+The abstract album, EP, or single that groups all its editions (e.g. "OK Computer").
 _Avoid_: Album (when the edition doesn't matter)
 
 **Artist credit**:

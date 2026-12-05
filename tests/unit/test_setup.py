@@ -322,6 +322,7 @@ async def test_advanced_steps_and_secrets_via_env(tmp_path: Path) -> None:
     assert "discogs-tok" not in raw
     assert "auto_download = true" in raw
     assert 'contact = "me@example.com"' in raw
+    assert "Auto-download: yes" in "\n".join(io.lines)
 
 
 @pytest.mark.anyio
@@ -545,7 +546,7 @@ async def test_summary_menu_edit_section_and_cancel_without_saving(tmp_path: Pat
     fake_slskd = FakeSlskd(downloads, FakeClock())
     fake_subsonic = FakeSubsonic()
 
-    # Jump back to 4/5 Quality from summary, change preset, then Cancel without saving
+    # Jump back to 4/5 Downloads from summary, change preset, then Cancel without saving
     io = FakeSetupIO(
         answers=[
             "http://localhost:5030",
@@ -560,7 +561,7 @@ async def test_summary_menu_edit_section_and_cancel_without_saving(tmp_path: Pat
             "Username + password",  # OpenSubsonic auth method
             "CD-quality lossless first (default): [flac, flac-24, mp3-320, mp3-v0]",  # Quality
             "Edit a setting above",  # Summary menu
-            "4/5 Quality",  # Pick section to edit
+            "4/5 Downloads",  # Pick section to edit
             "Lossless only: [flac, flac-24]",  # New quality
             "Cancel without saving",  # Summary menu -> cancel
         ],
@@ -581,5 +582,6 @@ async def test_summary_menu_edit_section_and_cancel_without_saving(tmp_path: Pat
     assert "1/5 slskd" in output
     assert "2/5 Paths" in output
     assert "3/5 OpenSubsonic" in output
-    assert "4/5 Quality" in output
+    assert "4/5 Downloads" in output
     assert "5/5 MCP clients" in output
+    assert "Auto-download: no" in output

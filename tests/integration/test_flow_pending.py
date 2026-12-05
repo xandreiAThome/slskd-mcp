@@ -13,7 +13,7 @@ import anyio
 import pytest
 
 from slskd_mcp.domain import Flag, Genre
-from slskd_mcp.errors import NotFound
+from slskd_mcp.errors import InvalidArguments, NotFound
 from slskd_mcp.flow import (
     Dismissed,
     DownloadReport,
@@ -474,10 +474,9 @@ async def test_a_missing_release_found_on_retry_clears_the_flag(tmp_path: Path):
 async def test_the_missing_release_override_downloads_unchecked_and_holds_it(tmp_path: Path):
     w = world(tmp_path)
     flagged = await missing(w)
-    assert flagged.override_choice_id is not None
     w.slskd.share("u", folder_of(("Song", 200), ("Other", 180), folder="@@u\\Nobody\\Nothing"))
 
-    offered = await w.flow.choose(flagged.override_choice_id)
+    [(_, offered)] = await w.flow.manage_pending("download_override", ids=[flagged.flag_id])
 
     assert isinstance(offered, NeedsOverrideChoice)
     [choice] = offered.choices
@@ -510,17 +509,45 @@ async def test_the_missing_release_override_downloads_unchecked_and_holds_it(tmp
 async def test_an_override_nobody_shares_is_unavailable_and_keeps_the_flag(tmp_path: Path):
     w = world(tmp_path)
     flagged = await missing(w)
-    assert flagged.override_choice_id is not None
 
-    offered = await w.flow.choose(flagged.override_choice_id)
+    [(_, offered)] = await w.flow.manage_pending("download_override", ids=[flagged.flag_id])
 
     assert isinstance(offered, OverrideUnavailableItem)
     assert offered.status == "unavailable"
-    assert offered.flag_id == flagged.flag_id, "retry the missing-release Flag to try again"
+    assert offered.flag_id == flagged.flag_id, "download_override can search again later"
     assert offered.searched == ("Nobody Nothing",)
     pending = w.flow.list_pending()
     assert [f.id for f in pending.flags] == [flagged.flag_id]
     assert pending.unavailables == (), "no MusicBrainz Release to save an Unavailable by"
+
+
+async def test_download_override_rejects_bad_arguments(tmp_path: Path):
+    w = world(tmp_path)
+    weak_id = await weak_match(w)
+    flagged = await missing(w)
+
+    with pytest.raises(InvalidArguments):
+        await w.flow.manage_pending("download_override")
+    with pytest.raises(InvalidArguments):
+        await w.flow.manage_pending("download_override", ids=[])
+    with pytest.raises(InvalidArguments):
+        await w.flow.manage_pending("download_override", ids=[flagged.flag_id, weak_id])
+    with pytest.raises(InvalidArguments):
+        await w.flow.manage_pending("download_override", kind="missing-release")
+    with pytest.raises(InvalidArguments):
+        await w.flow.manage_pending("download_override", every=True)
+    with pytest.raises(InvalidArguments):
+        await w.flow.manage_pending("download_override", ids=[weak_id])
+    with pytest.raises(NotFound):
+        await w.flow.manage_pending("download_override", ids=["fl-missing"])
+
+
+async def test_download_override_rejects_already_staged_missing_release(tmp_path: Path):
+    w = world(tmp_path)
+    flag = await staged_override(w, OK_COMPUTER, ALBUM_FOLDER, *TRACKS)
+
+    with pytest.raises(InvalidArguments):
+        await w.flow.manage_pending("download_override", ids=[flag.id])
 
 
 async def staged_override(
@@ -530,9 +557,9 @@ async def staged_override(
     the missing-release Flag on the staged folder."""
     w.mb.releases.clear()
     [flagged] = await w.flow.request([item])
-    assert isinstance(flagged, Flagged) and flagged.override_choice_id is not None
+    assert isinstance(flagged, Flagged)
     w.slskd.share("u", folder_of(*files, folder=folder))
-    offered = await w.flow.choose(flagged.override_choice_id)
+    [(_, offered)] = await w.flow.manage_pending("download_override", ids=[flagged.flag_id])
     assert isinstance(offered, NeedsOverrideChoice)
     queued = await w.flow.choose(offered.choices[0].choice_id)
     assert isinstance(queued, Queued)

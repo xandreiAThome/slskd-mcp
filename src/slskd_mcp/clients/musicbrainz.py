@@ -30,7 +30,7 @@ from slskd_mcp.errors import ServiceUnavailable
 BASE_URL = "https://musicbrainz.org/ws/2"
 MIN_INTERVAL = 1.1
 """Seconds between requests: live, exactly 1.0 s drew a 503 on over a third of them."""
-RETRY_DELAYS = backoff_delays(2.0, 6)  # 2, 4, 8, 16, 32, 64 s
+RETRY_DELAYS = backoff_delays(2.0, 4)  # 2, 4, 8, 16 s
 PAGE_SIZE = 100
 
 _LOOKUP_INC = (
@@ -45,9 +45,9 @@ many pages at most."""
 _BROWSED_SCORE = 100
 """A browsed Release group has no search score; it was named exactly, so it counts as a full
 match."""
-_OFFICIAL_ALBUM = "status:official AND primarytype:album"
-"""Secondary types (live, compilation…) can't be excluded in the query; they are dropped
-from what comes back."""
+_ELIGIBLE_RELEASE = 'status:(official OR "pseudo-release") AND primarytype:(album OR ep OR single)'
+_ALLOWED_STATUSES = frozenset({"official", "pseudo-release"})
+_ALLOWED_PRIMARY_TYPES = frozenset({"album", "ep", "single"})
 _LUCENE_SPECIAL = re.compile(r'([+\-&|!(){}\[\]^"~*?:\\/])')
 _LUCENE_OPERATOR = re.compile(r"\b(AND|OR|NOT)\b")
 _NO_LABEL = "[no label]"
@@ -80,9 +80,20 @@ class MusicBrainz:
     async def aclose(self) -> None:
         await self._http.aclose()
 
-    async def lookup_release(self, mbid: str) -> Release | None:
+    async def lookup_release(
+        self,
+        mbid: str,
+        *,
+        retries: bool = True,
+        request_timeout: float | None = None,
+    ) -> Release | None:
         """The Release with its tracklist, or None when the MBID is unknown or malformed."""
-        response = await self._get(f"/release/{mbid}", {"inc": _LOOKUP_INC})
+        response = await self._get(
+            f"/release/{mbid}",
+            {"inc": _LOOKUP_INC},
+            retries=retries,
+            request_timeout=request_timeout,
+        )
         if response.status_code in (400, 404):
             return None
         _raise_for_status(response)
@@ -124,7 +135,7 @@ class MusicBrainz:
             return _by_score(
                 _group_summary(r.release_group, _credit_name(r.artist_credit), r.score)
                 for r in page.releases
-                if r.release_group and _is_official_album(r.status, r.release_group)
+                if r.release_group and _is_eligible_release(r.status, r.release_group)
             )
 
         params = _search_params(fields, terms.query, mode)
@@ -150,7 +161,7 @@ class MusicBrainz:
                         r.release_group, _credit_name(r.artist_credit) or artist, rec.score
                     )
                     for r in rec.releases
-                    if r.release_group and _is_official_album(r.status, r.release_group)
+                    if r.release_group and _is_eligible_release(r.status, r.release_group)
                 )
                 if groups:
                     recordings.append(
@@ -180,7 +191,7 @@ class MusicBrainz:
         return sorted(artists, key=lambda a: -a.score)
 
     async def artist_release_groups(self, artist_id: str) -> list[ReleaseGroupSummary]:
-        """The artist's album Release groups without secondary types, in MusicBrainz's order."""
+        """The artist's Album, EP and Single Release groups, in MusicBrainz's order."""
         groups: list[ReleaseGroupSummary] = []
         offset = 0
         while True:
@@ -188,7 +199,7 @@ class MusicBrainz:
                 "/release-group",
                 {
                     "artist": artist_id,
-                    "type": "album",
+                    "type": "album|ep|single",
                     "inc": "artist-credits",
                     "limit": str(PAGE_SIZE),
                     "offset": str(offset),
@@ -201,7 +212,7 @@ class MusicBrainz:
             groups += [
                 _group_summary(g, _credit_name(g.artist_credit), _BROWSED_SCORE)
                 for g in page.release_groups
-                if _is_official_album("official", g)
+                if _is_allowed_primary_type(g)
             ]
             offset += len(page.release_groups)
             if not page.release_groups or offset >= page.release_group_count:
@@ -256,31 +267,43 @@ class MusicBrainz:
                 return kept
         return []
 
-    async def _get(self, path: str, params: dict[str, str]) -> httpx.Response:
+    async def _get(
+        self,
+        path: str,
+        params: dict[str, str],
+        *,
+        retries: bool = True,
+        request_timeout: float | None = None,
+    ) -> httpx.Response:
         """The response, after backing off and retrying a 503 or a failed connection."""
         params = {**params, "fmt": "json"}
+        delays = RETRY_DELAYS if retries else ()
         async with self._throttle.lock:
             await self._throttle.wait_turn()
-            reply = await self._send(path, params)
-            for delay in RETRY_DELAYS:
+            reply = await self._send(path, params, request_timeout=request_timeout)
+            for delay in delays:
                 if isinstance(reply, httpx.Response) and reply.status_code != 503:
                     return reply
                 await self._throttle.wait_turn(extra_delay=max(delay, _retry_after(reply)))
-                reply = await self._send(path, params)
+                reply = await self._send(path, params, request_timeout=request_timeout)
         if isinstance(reply, httpx.TransportError):
             raise ServiceUnavailable(
                 "musicbrainz", f"request failed: {type(reply).__name__}"
             ) from reply
         if reply.status_code == 503:
-            raise ServiceUnavailable("musicbrainz", "busy: still answering 503 after backing off")
+            raise ServiceUnavailable(
+                "musicbrainz", "busy: still answering 503 after backing off", status_code=503
+            )
         return reply
 
     async def _send(
-        self, path: str, params: dict[str, str]
+        self, path: str, params: dict[str, str], *, request_timeout: float | None = None
     ) -> httpx.Response | httpx.TransportError:
         """The response, or the transport error to retry like a 503."""
         try:
-            return await self._http.get(path, params=params)
+            if request_timeout is None:
+                return await self._http.get(path, params=params)
+            return await self._http.get(path, params=params, timeout=request_timeout)
         except httpx.TransportError as e:
             return e
         except httpx.HTTPError as e:
@@ -336,15 +359,15 @@ def _search_params(
         clauses = [f"{name}:({_words(value)})" for name, value in present]
     if query:
         clauses.insert(0, f"({_words(query)})")
-    return {**params, "query": " AND ".join([*clauses, _OFFICIAL_ALBUM])}
+    return {**params, "query": " AND ".join([*clauses, _ELIGIBLE_RELEASE])}
 
 
-def _is_official_album(status: str | None, group: _WireReleaseGroup) -> bool:
-    return (
-        (status or "").casefold() == "official"
-        and (group.primary_type or "").casefold() == "album"
-        and not group.secondary_types
-    )
+def _is_allowed_primary_type(group: _WireReleaseGroup) -> bool:
+    return (group.primary_type or "").casefold() in _ALLOWED_PRIMARY_TYPES
+
+
+def _is_eligible_release(status: str | None, group: _WireReleaseGroup) -> bool:
+    return (status or "").casefold() in _ALLOWED_STATUSES and _is_allowed_primary_type(group)
 
 
 def _group_summary(group: _WireReleaseGroup, artist: str, score: int) -> ReleaseGroupSummary:
@@ -356,6 +379,8 @@ def _group_summary(group: _WireReleaseGroup, artist: str, score: int) -> Release
         first_release_date=group.first_release_date or None,
         score=score,
         disambiguation=group.disambiguation or None,
+        primary_type=group.primary_type or None,
+        secondary_types=tuple(group.secondary_types),
     )
 
 

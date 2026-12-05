@@ -423,6 +423,23 @@ async def test_another_editions_label_catalogue_number_and_media_do_not_weaken_t
     assert isinstance(outcome, Filed), "the Release is pinned by MBID; the edition is chosen"
 
 
+async def test_another_editions_album_id_year_and_country_do_not_weaken_the_match(
+    tmp_path: Path,
+):
+    f = Folders(tmp_path)
+    release = ok_computer_with_tag_fields()
+    for path in stage_release(f.staged, release):
+        tags = mutagen.flac.FLAC(path)
+        tags["musicbrainz_albumid"] = "e5a79f4f-24d3-4420-a0d0-77e1d626492e"
+        tags["date"] = "2015-11-06"
+        tags["releasecountry"] = "XE"
+        tags.save()
+
+    outcome = await file(f.filer(), release, f.staged)
+
+    assert isinstance(outcome, Filed), "the Release is pinned by MBID; the edition is chosen"
+
+
 async def test_the_target_folder_shown_before_download_is_where_the_release_is_filed(
     tmp_path: Path,
 ):

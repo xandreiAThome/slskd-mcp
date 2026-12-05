@@ -21,6 +21,7 @@ from slskd_mcp.flow import (
     ChoiceExpired,
     DownloadReport,
     Flow,
+    ItemError,
     NeedsChoice,
     NotFoundItem,
     Queued,
@@ -419,11 +420,83 @@ async def test_a_succeeded_download_is_filed_in_the_same_call(tmp_path: Path):
 async def test_a_filed_download_is_no_longer_followed(tmp_path: Path):
     w = world(tmp_path)
     dl = await settled(w)
-    await w.flow.check_downloads()
+    [filed] = await w.flow.check_downloads()
+    assert filed.state == "filed"
 
     assert await w.flow.check_downloads() == []
+    [retained] = await w.flow.check_downloads(download_ids=[dl])
+    assert retained == filed
+
+
+async def test_settled_download_report_expires_after_24_hours(tmp_path: Path):
+    w = world(tmp_path)
+    dl = await settled(w)
+    [filed] = await w.flow.check_downloads()
+
+    w.clock.advance(24 * 3600 - 1)
+    assert await w.flow.check_downloads(download_ids=[dl]) == [filed]
+
+    w.clock.advance(1)
     with pytest.raises(NotFound):
         await w.flow.check_downloads(download_ids=[dl])
+
+
+async def test_settled_download_cache_evicts_oldest_past_200(tmp_path: Path):
+    w = world(tmp_path, auto_download=True)
+    share_flac(w, "alice")
+    ids: list[str] = []
+    for _ in range(201):
+        [res] = await w.flow.request([RequestItem(mbid=US)], allow_duplicate=True)
+        assert isinstance(res, Queued)
+        w.slskd.complete(list(w.slskd.queued)[-1])
+        [report] = await w.flow.check_downloads(download_ids=[res.download.id])
+        assert report.state == "filed"
+        ids.append(res.download.id)
+
+    with pytest.raises(NotFound):
+        await w.flow.check_downloads(download_ids=[ids[0]])
+    [second] = await w.flow.check_downloads(download_ids=[ids[1]])
+    assert second.state == "filed"
+    [latest] = await w.flow.check_downloads(download_ids=[ids[-1]])
+    assert latest.state == "filed"
+
+
+async def test_cancelling_check_downloads_mid_filing_still_commits_settled_report(tmp_path: Path):
+    w = world(tmp_path)
+    dl = await settled(w)
+    w.filer.hold = anyio.Event()
+    w.filer.entered = anyio.Event()
+
+    async def check_with_cancel(scope_holder: list[anyio.CancelScope]) -> None:
+        with anyio.CancelScope() as scope:
+            scope_holder.append(scope)
+            await w.flow.check_downloads(download_ids=[dl])
+
+    scopes: list[anyio.CancelScope] = []
+    async with anyio.create_task_group() as tg:
+        tg.start_soon(check_with_cancel, scopes)
+        await w.filer.entered.wait()
+        scopes[0].cancel()
+        w.filer.hold.set()
+
+    assert await w.flow.check_downloads() == []
+    [report] = await w.flow.check_downloads(download_ids=[dl])
+    assert report.state == "filed"
+    assert report.library_paths
+
+
+async def test_filing_enrichment_uses_single_attempt_with_10s_timeout_and_falls_back(
+    tmp_path: Path,
+):
+    w = world(tmp_path)
+    dl = await settled(w)
+    w.mb.lookup_calls.clear()
+    w.mb.lookup_error = ServiceUnavailable("musicbrainz", "request failed: ReadTimeout")
+
+    [report] = await w.flow.check_downloads(download_ids=[dl])
+
+    assert report.state == "filed"
+    assert w.mb.lookup_calls == [(US, False, 10.0)]
 
 
 async def test_a_download_is_followed_after_a_restart(tmp_path: Path):
@@ -564,8 +637,8 @@ async def test_files_that_would_not_leave_staging_get_a_note_and_are_not_filed_a
     assert note.kind == "staging-leftover"
     assert note.paths
     assert all(p.parent == report.path for p in note.paths)
-    with pytest.raises(NotFound):
-        await w.flow.check_downloads(download_ids=[dl])
+    assert await w.flow.check_downloads() == []
+    assert await w.flow.check_downloads(download_ids=[dl]) == [report]
     assert len(w.filer.calls) == 1
 
 
@@ -596,8 +669,9 @@ async def test_a_filing_failure_that_left_files_in_the_library_is_not_retried(tm
     assert report.detail is not None
     assert str(leftover) in report.detail
     assert "re-request" in report.detail
-    with pytest.raises(NotFound):
-        await w.flow.check_downloads(download_ids=[dl])
+    assert await w.flow.check_downloads() == []
+    assert await w.flow.check_downloads(download_ids=[dl]) == [report]
+    assert len(w.filer.calls) == 1
 
 
 async def test_succeeded_waits_for_the_files_to_reach_staging(tmp_path: Path):
@@ -1121,6 +1195,54 @@ async def test_filing_falls_back_to_stored_release_when_musicbrainz_is_unreachab
     assert report.state == "filed"
     [call] = w.filer.calls
     assert call.release == stored.release
+
+
+async def test_request_release_appends_fallback_hint_on_musicbrainz_503(tmp_path: Path):
+    w = world(tmp_path)
+    w.mb.search_error = ServiceUnavailable(
+        "musicbrainz", "busy: still answering 503 after backing off", status_code=503
+    )
+
+    [result] = await w.flow.request([RequestItem(artist="Radiohead", release="OK Computer")])
+
+    assert isinstance(result, ItemError)
+    assert result.service == "musicbrainz"
+    assert "musicbrainz.org" in result.message
+    assert "mbid" in result.message
+
+
+async def test_request_release_omits_503_hint_when_mbid_is_set(tmp_path: Path):
+    w = world(tmp_path)
+    w.mb.lookup_error = ServiceUnavailable(
+        "musicbrainz", "busy: still answering 503 after backing off", status_code=503
+    )
+
+    [result] = await w.flow.request([RequestItem(mbid=US)])
+
+    assert isinstance(result, ItemError)
+    assert "musicbrainz.org" not in result.message
+
+
+async def test_request_release_omits_503_hint_when_track_is_set(tmp_path: Path):
+    w = world(tmp_path)
+    w.mb.search_error = ServiceUnavailable(
+        "musicbrainz", "busy: still answering 503 after backing off", status_code=503
+    )
+
+    [result] = await w.flow.request([RequestItem(artist="Radiohead", track="Paranoid Android")])
+
+    assert isinstance(result, ItemError)
+    assert "musicbrainz.org" not in result.message
+
+
+async def test_request_release_omits_503_hint_on_non_503_musicbrainz_error(tmp_path: Path):
+    w = world(tmp_path)
+    w.mb.search_error = ServiceUnavailable("musicbrainz", "request failed: ConnectError")
+
+    [result] = await w.flow.request([RequestItem(artist="Radiohead", release="OK Computer")])
+
+    assert isinstance(result, ItemError)
+    assert "musicbrainz.org" not in result.message
 
 
 def mp3s(folder: str) -> list[SharedFile]:

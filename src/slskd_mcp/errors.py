@@ -20,10 +20,11 @@ class ConfigError(SlskdMcpError):
 class ServiceUnavailable(SlskdMcpError):
     """A service could not be reached, or kept answering 'busy'."""
 
-    def __init__(self, service: str, detail: str) -> None:
+    def __init__(self, service: str, detail: str, *, status_code: int | None = None) -> None:
         super().__init__(f"{service}: {detail}")
         self.service = service
         self.detail = detail
+        self.status_code = status_code
 
 
 class AuthRejected(SlskdMcpError):

@@ -304,7 +304,7 @@ async def test_retried_unavailables_share_one_combined_table(tmp_path: Path):
     assert len(retried["table"]["rows"]) == 2
 
 
-async def test_a_missing_release_carries_its_flag_and_the_override_choice(tmp_path: Path):
+async def test_a_missing_release_carries_its_flag_and_supports_download_override(tmp_path: Path):
     fakes = Fakes(tmp_path)
     fakes.slskd.share("u", folder_of(("Song", 200), folder="@@u\\Nobody\\Nothing"))
 
@@ -313,10 +313,16 @@ async def test_a_missing_release_carries_its_flag_and_the_override_choice(tmp_pa
             client, "request_release", {"items": [{"artist": "Nobody", "release": "Nothing"}]}
         )
         [item] = requested["results"]
-        offered = await call(client, "choose", {"choice_id": item["override_choice_id"]})
+        offered = await call(
+            client,
+            "manage_pending",
+            {"action": "download_override", "ids": [item["flag_id"]]},
+        )
 
     assert item["flag_id"].startswith("fl-")
-    result = offered["result"]
+    assert "override_choice_id" not in item
+    [row] = offered["results"]
+    result = row["result"]
     assert (result["status"], result["kind"]) == ("needs_choice", "missing_release_override")
     [choice] = result["choices"]
     assert choice["folder"] == "@@u\\Nobody\\Nothing"
@@ -331,9 +337,15 @@ async def test_an_override_nobody_shares_is_reported_unavailable(tmp_path: Path)
             client, "request_release", {"items": [{"artist": "Nobody", "release": "Nothing"}]}
         )
         [item] = requested["results"]
-        offered = await call(client, "choose", {"choice_id": item["override_choice_id"]})
+        offered = await call(
+            client,
+            "manage_pending",
+            {"action": "download_override", "ids": [item["flag_id"]]},
+        )
 
-    result = offered["result"]
+    assert "override_choice_id" not in item
+    [row] = offered["results"]
+    result = row["result"]
     assert result["status"] == "unavailable"
     assert result["flag_id"] == item["flag_id"]
     assert "unavailable_id" not in result
@@ -442,9 +454,13 @@ async def test_a_single_item_has_no_combined_table(tmp_path: Path):
 
 async def test_a_release_group_choice_continues_to_the_candidates(tmp_path: Path):
     fakes = Fakes(tmp_path)
-    fakes.mb.add_group(ok_computer(), disambiguation="original")
+    fakes.mb.add_group(replace(ok_computer(), primary_type="Album"), disambiguation="original")
     fakes.mb.add_group(
-        replace(ok_computer(KID_A), release_group_id="0f0f0f0f-1111-4222-8333-444444444444")
+        replace(
+            ok_computer(KID_A),
+            release_group_id="0f0f0f0f-1111-4222-8333-444444444444",
+            primary_type="EP",
+        )
     )
     fakes.slskd.share("u", folder_of(*TRACKS, folder="@@u\\Radiohead\\OK Computer (1997)"))
 
@@ -459,8 +475,10 @@ async def test_a_release_group_choice_continues_to_the_candidates(tmp_path: Path
         first = item["choices"][0]
         assert first["title"] == "OK Computer"
         assert first["artist"] == "Radiohead"
+        assert first["primary_type"] == "Album"
         assert first["disambiguation"] == "original"
         assert first["first_release_date"] is None, "a search knows no first release"
+        assert item["choices"][1]["primary_type"] == "EP"
         chosen = await call(client, "choose", {"choice_id": first["choice_id"]})
 
     assert chosen["result"]["status"] == "needs_choice"

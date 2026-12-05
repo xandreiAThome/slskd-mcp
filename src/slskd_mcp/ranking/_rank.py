@@ -26,7 +26,10 @@ ListFolder = Callable[[str, str], Awaitable[Sequence[SharedFile] | None]]
 
 LISTED_PER_TIER = 3
 
-_DISC_FOLDER = re.compile(r"^(cd|disc|disk)\s*\d+$", re.IGNORECASE)
+_DISC_FOLDER = re.compile(
+    r"^(cd|disc|disk)\s*\d+(?:[\s._:\-–—(].*)?$",  # noqa: RUF001
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -63,7 +66,9 @@ async def rank(
     """Rank `responses` as Candidates for Release `release_id` of `release_group`."""
     target = next(r for r in release_group.releases if r.id == release_id)
     editions = _editions(release_group, target, prefs)
-    judged = [_judge(f, editions, prefs) for f in _folders(responses, target)]
+    judged = [
+        _judge(f, editions, prefs) for f in _folders(responses, merge_discs=target.medium_count > 1)
+    ]
 
     judged = await _list_top_per_tier(judged, editions, prefs, list_folder)
 
@@ -79,7 +84,7 @@ def unchecked(
     """Folders holding audio in an accepted quality tier, best first, with no completeness
     check: for a missing-release override, where `release` is only what was requested."""
     judged: list[_Judged] = []
-    for folder in _folders(responses, release):
+    for folder in _folders(responses, merge_discs=True):
         audio = [f for f in folder.files if is_audio(f)]
         if not audio:
             continue
@@ -97,8 +102,7 @@ def _editions(group: ReleaseGroup, target: Release, prefs: RankingPrefs) -> list
     return [target, *(r for r in group.releases if r.id != target.id)]
 
 
-def _folders(responses: Iterable[UserResponse], target: Release) -> list[_Folder]:
-    merge_discs = target.medium_count > 1
+def _folders(responses: Iterable[UserResponse], *, merge_discs: bool) -> list[_Folder]:
     grouped: dict[tuple[str, str], tuple[UserResponse, set[str], list[SharedFile]]] = {}
     for response in responses:
         for f in response.files:

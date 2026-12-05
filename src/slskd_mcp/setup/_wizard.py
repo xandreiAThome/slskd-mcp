@@ -122,14 +122,14 @@ def _expand_dir(raw: str) -> tuple[Path, bool]:
 _SECTION_SLSKD = "1/5 slskd"
 _SECTION_PATHS = "2/5 Paths"
 _SECTION_SUBSONIC = "3/5 OpenSubsonic"
-_SECTION_QUALITY = "4/5 Quality"
+_SECTION_DOWNLOADS = "4/5 Downloads"
 _SECTION_CLIENTS = "5/5 MCP clients"
 
 _ALL_SECTIONS = (
     _SECTION_SLSKD,
     _SECTION_PATHS,
     _SECTION_SUBSONIC,
-    _SECTION_QUALITY,
+    _SECTION_DOWNLOADS,
     _SECTION_CLIENTS,
 )
 
@@ -174,8 +174,9 @@ async def _run_section(
         await _step_ready(io, draft)
     elif section == _SECTION_SUBSONIC:
         await _step_subsonic(io, draft, make_subsonic)
-    elif section == _SECTION_QUALITY:
+    elif section == _SECTION_DOWNLOADS:
         await _step_quality(io, draft)
+        await _step_auto_download(io, draft)
     elif section == _SECTION_CLIENTS:
         applied = await registrar(
             config_path=config_path,
@@ -460,6 +461,16 @@ async def _step_quality(io: SetupIO, draft: _Draft) -> None:
     draft.quality = label_to_tiers[picked]
 
 
+async def _step_auto_download(io: SetupIO, draft: _Draft) -> None:
+    io.say(
+        "Hint: queue the top-ranked Candidate (and fallbacks on failure) "
+        "without asking for confirmation."
+    )
+    draft.auto_download = await io.confirm(
+        "Auto-download without confirmation?", default=draft.auto_download
+    )
+
+
 def _print_summary(io: SetupIO, draft: _Draft, config_path: Path) -> None:
     io.say("")
     io.say("Summary:")
@@ -477,15 +488,10 @@ def _print_summary(io: SetupIO, draft: _Draft, config_path: Path) -> None:
     else:
         io.say(f"  OpenSubsonic: {draft.subsonic_url} (user: {draft.subsonic_user})")
     io.say(f"  Quality:      [{', '.join(t.value for t in draft.quality)}]")
+    io.say(f"  Auto-download: {'yes' if draft.auto_download else 'no'}")
 
 
 async def _step_advanced(io: SetupIO, draft: _Draft) -> None:
-    # auto_download
-    io.say("Hint: skip confirmation when a single clear best Candidate is found.")
-    draft.auto_download = await io.confirm(
-        "Auto-download clear winners?", default=draft.auto_download
-    )
-
     # Discogs token
     io.say("Hint: optional fallback genre source when MusicBrainz votes are thin.")
     draft.discogs_token = await io.ask(
