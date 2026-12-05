@@ -398,6 +398,40 @@ async def test_a_connection_error_that_never_clears_is_service_unavailable():
     assert "ConnectError" in str(raised.value)
 
 
+async def test_lookup_release_without_retries_makes_one_attempt_with_custom_timeout():
+    clock = FakeClock()
+    busy = fixture("musicbrainz", "busy")
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(503, json=busy)
+
+    mb = MusicBrainz.create(
+        contact="test@example.com", clock=clock, transport=httpx.MockTransport(handler)
+    )
+    with pytest.raises(ServiceUnavailable) as raised:
+        await mb.lookup_release(US, retries=False, request_timeout=10.0)
+
+    assert raised.value.service == "musicbrainz"
+    assert len(seen) == 1
+    assert seen[0].extensions["timeout"]["read"] == 10.0
+
+
+async def test_lookup_release_without_retries_does_not_retry_timeout():
+    clock = FakeClock()
+    server = Server(
+        clock,
+        {f"/ws/2/release/{US}": [httpx.ReadTimeout("timed out"), httpx.ReadTimeout("timed out")]},
+    )
+
+    with pytest.raises(ServiceUnavailable) as raised:
+        await client(server, clock).lookup_release(US, retries=False, request_timeout=10.0)
+
+    assert raised.value.service == "musicbrainz"
+    assert len(server.requests) == 1
+
+
 def busy_for(seconds: int) -> httpx.Response:
     return httpx.Response(
         503, headers={"Retry-After": str(seconds)}, json=fixture("musicbrainz", "busy")

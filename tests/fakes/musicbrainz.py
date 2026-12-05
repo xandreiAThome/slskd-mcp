@@ -35,6 +35,7 @@ class FakeMusicBrainz:
         self.releases: dict[str, Release] = {}
         self.groups: dict[str, _Group] = {}
         self.lookups: list[str] = []
+        self.lookup_calls: list[tuple[str, bool, float | None]] = []
         self.searches: list[tuple[str, SearchMode]] = []
         """(`release` or `recording`, mode) of each search, in order."""
         self.browsed_artists: list[str] = []
@@ -80,8 +81,11 @@ class FakeMusicBrainz:
 
     # --- The MusicBrainz interface ---------------------------------------------------
 
-    async def lookup_release(self, mbid: str) -> Release | None:
+    async def lookup_release(
+        self, mbid: str, *, retries: bool = True, request_timeout: float | None = None
+    ) -> Release | None:
         self.lookups.append(mbid)
+        self.lookup_calls.append((mbid, retries, request_timeout))
         if self.lookup_error is not None:
             raise self.lookup_error
         return self.releases.get(mbid)

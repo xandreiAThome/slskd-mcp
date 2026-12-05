@@ -111,6 +111,9 @@ from slskd_mcp.ids import new_id
 from slskd_mcp.ranking import rank, track_file, unaccepted_tier, unchecked
 
 CHOICE_TTL = 30 * 60.0
+SETTLED_REPORT_TTL = 24 * 60 * 60.0
+SETTLED_REPORT_MAX = 200
+ENRICH_TIMEOUT = 10.0
 MAX_WAIT = 30.0
 POLL_INTERVAL = 2.0
 STAGING_RECHECKS = (0.5, 1.0, 2.0)
@@ -264,6 +267,12 @@ class _PendingChoice:
     expires_at: float
 
 
+@dataclass(frozen=True)
+class _SettledReport:
+    report: DownloadReport
+    expires_at: float
+
+
 class Flow:
     """Holds the in-memory choices, which survive a rebuild of Services. Downloads are saved
     in state.db, so they survive a restart too."""
@@ -273,12 +282,10 @@ class Flow:
         self._choices: dict[str, _PendingChoice] = {}
         self._filing = anyio.Lock()
         self._retrying = anyio.Lock()
-        self._checks_underway = 0
-        """check_downloads calls underway."""
-        self._settled_reports: dict[str, DownloadReport] = {}
-        """The final report of each Download no longer followed, for a check that overlapped
-        the one that settled it. Only overlapping checks can need one, so it is emptied when
-        no check is underway."""
+        self._settled_reports: dict[str, _SettledReport] = {}
+        """Recent final reports of Downloads no longer in state.db, retained for 24 hours
+        (capped at 200 entries) so overlapping checks and retries after a timeout still see
+        the settled outcome."""
         self._staging_rechecked: set[str] = set()
         """Batch IDs that have already gone through the sleeping STAGING_RECHECKS loop.
         Later checks still inspect Staging once without sleeping, so a slow move recovers."""
@@ -779,41 +786,67 @@ class Flow:
 
     # --- check_downloads -----------------------------------------------------------
 
+    def _drop_expired_settled(self, s: Services) -> None:
+        now = s.clock.monotonic()
+        for download_id in [k for k, v in self._settled_reports.items() if v.expires_at <= now]:
+            del self._settled_reports[download_id]
+
+    def _settled_report(self, s: Services, download_id: str) -> DownloadReport | None:
+        self._drop_expired_settled(s)
+        entry = self._settled_reports.get(download_id)
+        return entry.report if entry is not None else None
+
+    def _remember_settled(self, s: Services, download_id: str, report: DownloadReport) -> None:
+        self._drop_expired_settled(s)
+        self._settled_reports.pop(download_id, None)
+        while len(self._settled_reports) >= SETTLED_REPORT_MAX:
+            del self._settled_reports[next(iter(self._settled_reports))]
+        self._settled_reports[download_id] = _SettledReport(
+            report, s.clock.monotonic() + SETTLED_REPORT_TTL
+        )
+
     async def check_downloads(
         self, wait_seconds: float = 0, download_ids: Sequence[str] | None = None
     ) -> list[DownloadReport]:
         s = self._services()
-        self._checks_underway += 1
-        try:
-            return await self._check_downloads(s, wait_seconds, download_ids)
-        finally:
-            self._checks_underway -= 1
-            if not self._checks_underway:
-                self._settled_reports.clear()
+        return await self._check_downloads(s, wait_seconds, download_ids)
 
     async def _check_downloads(
         self, s: Services, wait_seconds: float, download_ids: Sequence[str] | None
     ) -> list[DownloadReport]:
+        retained: dict[str, DownloadReport] = {}
         if download_ids is None:
             downloads = s.store.downloads()
         else:
-            found = {i: s.store.download(i) for i in download_ids}
-            unknown = [i for i, d in found.items() if d is None]
+            downloads: list[Download] = []
+            unknown: list[str] = []
+            for i in download_ids:
+                if (d := s.store.download(i)) is not None:
+                    downloads.append(d)
+                elif (cached := self._settled_report(s, i)) is not None:
+                    retained[i] = cached
+                else:
+                    unknown.append(i)
             if unknown:
                 raise NotFound(f"no Download with ID {', '.join(unknown)}")
-            downloads = [d for d in found.values() if d is not None]
 
         deadline = s.clock.monotonic() + min(max(wait_seconds, 0), MAX_WAIT)
         while True:
             # A retry replaces a Download with one following the new batch.
             downloads = [s.store.download(d.id) or d for d in downloads]
-            reports = [await self._report(s, d) for d in downloads]
+            live_reports = {d.id: await self._report(s, d) for d in downloads}
+            if download_ids is None:
+                reports = list(live_reports.values())
+            else:
+                reports = [
+                    live_reports[i] if i in live_reports else retained[i] for i in download_ids
+                ]
             settled = any(r.state not in UNDERWAY for r in reports)
             remaining = deadline - s.clock.monotonic()
             if settled or remaining <= 0 or not downloads:
                 return reports
             # A fallback queued under auto_download is followed in place of the failed one.
-            downloads = [r.download for r in reports]
+            downloads = [r.download for r in live_reports.values()]
             await s.clock.sleep(min(POLL_INTERVAL, remaining))
 
     async def _report(self, s: Services, d: Download) -> DownloadReport:
@@ -961,7 +994,7 @@ class Flow:
         both find it failed: offer the fallback shortlist, queue the top Candidate under
         auto_download, or mark the Release Unavailable."""
         async with self._falling_back:
-            if (done := self._settled_reports.get(d.id)) is not None:
+            if (done := self._settled_report(s, d.id)) is not None:
                 return done
             current = s.store.download(d.id)
             if current is None:  # cancelled meanwhile
@@ -973,7 +1006,7 @@ class Flow:
                 result = offer
             report = _fallback_report(current, folder, failures, result)
             if s.store.download(d.id) is None:  # replaced or Unavailable: reported once
-                self._settled_reports[d.id] = report
+                self._remember_settled(s, d.id, report)
             return report
 
     def _live_fallback(self, s: Services, d: Download) -> NeedsChoice | None:
@@ -1138,11 +1171,11 @@ class Flow:
         a second caller sees the first one's outcome instead of an emptied Staging folder.
         """
         async with self._filing:
-            if (done := self._settled_reports.get(d.id)) is not None:
+            if (done := self._settled_report(s, d.id)) is not None:
                 return done
             report = await self._file_unlocked(s, d, folder)
             if s.store.download(d.id) is None:
-                self._settled_reports[d.id] = report
+                self._remember_settled(s, d.id, report)
             return report
 
     async def _file_unlocked(self, s: Services, d: Download, folder: Path) -> DownloadReport:
@@ -1176,47 +1209,57 @@ class Flow:
         if release.id == d.release.id:
             release, track = await _enrich_release(s, release, track)
         _staging_dir_exists(folder)
-        try:
-            outcome = await s.filer.file(
-                ToFile(
-                    release=release,
-                    folder=folder,
-                    genres=d.genres,
-                    track=track,
+        report: DownloadReport | None = None
+        with anyio.CancelScope(shield=True):
+            try:
+                outcome = await s.filer.file(
+                    ToFile(
+                        release=release,
+                        folder=folder,
+                        genres=d.genres,
+                        track=track,
+                    )
                 )
-            )
-        except FilingFailed as e:
-            if not e.leftovers:
-                return self._filing_failed(s, reported, folder, e)
-            # Filing again would collide with the leftovers, so the Download is reported once,
-            # like a weak match; its files are still in Staging.
-            s.store.delete_download(d.id)
-            stuck = ", ".join(str(p) for p in e.leftovers)
-            return _settled(
-                reported,
-                folder,
-                "filing_failed",
-                detail=f"{e}. Not tried again: the undo left {stuck} in the Ready folder; "
-                "remove them by hand, then re-request the Release",
-            )
-        # Its record is deleted once filed, or once held as a weak match: the Flag follows the
-        # staged folder from then on, and the Download is reported once.
-        s.store.delete_download(d.id)
-        match outcome:
-            case WeakMatch():
-                return _hold_staged(
-                    s, reported, folder, "weak-match", outcome.reason, outcome.reason
-                )
-            case Filed():
-                notes, thin = _filed_effects(s, d.staging_subfolder, release, adopted_from, outcome)
-                return _settled(
-                    reported,
-                    folder,
-                    "filed",
-                    library_paths=outcome.paths,
-                    notes=notes,
-                    thin_genre=thin,
-                )
+            except FilingFailed as e:
+                if not e.leftovers:
+                    report = self._filing_failed(s, reported, folder, e)
+                else:
+                    # Filing again would collide with the leftovers, so the Download is reported
+                    # once, like a weak match; its files are still in Staging.
+                    s.store.delete_download(d.id)
+                    stuck = ", ".join(str(p) for p in e.leftovers)
+                    report = _settled(
+                        reported,
+                        folder,
+                        "filing_failed",
+                        detail=f"{e}. Not tried again: the undo left {stuck} in the Ready folder; "
+                        "remove them by hand, then re-request the Release",
+                    )
+                    self._remember_settled(s, d.id, report)
+            else:
+                # Its record is deleted once filed, or once held as a weak match: the Flag follows
+                # the staged folder from then on, and the Download is reported once.
+                s.store.delete_download(d.id)
+                match outcome:
+                    case WeakMatch():
+                        report = _hold_staged(
+                            s, reported, folder, "weak-match", outcome.reason, outcome.reason
+                        )
+                    case Filed():
+                        notes, thin = _filed_effects(
+                            s, d.staging_subfolder, release, adopted_from, outcome
+                        )
+                        report = _settled(
+                            reported,
+                            folder,
+                            "filed",
+                            library_paths=outcome.paths,
+                            notes=notes,
+                            thin_genre=thin,
+                        )
+                self._remember_settled(s, d.id, report)
+        assert report is not None
+        return report
 
     def _filing_failed(
         self, s: Services, d: Download, folder: Path, e: FilingFailed
@@ -1653,7 +1696,9 @@ async def _enrich_release(
     if not release.id:
         return release, track
     try:
-        rich = await s.musicbrainz.lookup_release(release.id)
+        rich = await s.musicbrainz.lookup_release(
+            release.id, retries=False, request_timeout=ENRICH_TIMEOUT
+        )
     except ServiceUnavailable:
         return release, track
     if rich is None:

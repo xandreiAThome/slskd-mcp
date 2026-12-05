@@ -26,6 +26,8 @@ class FakeFiler:
         """(paths, genres) of each `retag_genre`."""
         self.hold: anyio.Event | None = None
         """When set, filing waits for this event, as a slow beets import would."""
+        self.entered: anyio.Event | None = None
+        """When set, signalled as soon as `file` begins."""
 
     # --- Scenario setup -------------------------------------------------------------
 
@@ -48,6 +50,8 @@ class FakeFiler:
     async def file(self, to_file: ToFile) -> Filed | WeakMatch:
         self.calls.append(to_file)
         release, folder = to_file.release, to_file.folder
+        if self.entered:
+            self.entered.set()
         if self.hold:
             await self.hold.wait()
         if self._failure:

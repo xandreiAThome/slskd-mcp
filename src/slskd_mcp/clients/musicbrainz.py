@@ -80,9 +80,20 @@ class MusicBrainz:
     async def aclose(self) -> None:
         await self._http.aclose()
 
-    async def lookup_release(self, mbid: str) -> Release | None:
+    async def lookup_release(
+        self,
+        mbid: str,
+        *,
+        retries: bool = True,
+        request_timeout: float | None = None,
+    ) -> Release | None:
         """The Release with its tracklist, or None when the MBID is unknown or malformed."""
-        response = await self._get(f"/release/{mbid}", {"inc": _LOOKUP_INC})
+        response = await self._get(
+            f"/release/{mbid}",
+            {"inc": _LOOKUP_INC},
+            retries=retries,
+            request_timeout=request_timeout,
+        )
         if response.status_code in (400, 404):
             return None
         _raise_for_status(response)
@@ -256,17 +267,25 @@ class MusicBrainz:
                 return kept
         return []
 
-    async def _get(self, path: str, params: dict[str, str]) -> httpx.Response:
+    async def _get(
+        self,
+        path: str,
+        params: dict[str, str],
+        *,
+        retries: bool = True,
+        request_timeout: float | None = None,
+    ) -> httpx.Response:
         """The response, after backing off and retrying a 503 or a failed connection."""
         params = {**params, "fmt": "json"}
+        delays = RETRY_DELAYS if retries else ()
         async with self._throttle.lock:
             await self._throttle.wait_turn()
-            reply = await self._send(path, params)
-            for delay in RETRY_DELAYS:
+            reply = await self._send(path, params, request_timeout=request_timeout)
+            for delay in delays:
                 if isinstance(reply, httpx.Response) and reply.status_code != 503:
                     return reply
                 await self._throttle.wait_turn(extra_delay=max(delay, _retry_after(reply)))
-                reply = await self._send(path, params)
+                reply = await self._send(path, params, request_timeout=request_timeout)
         if isinstance(reply, httpx.TransportError):
             raise ServiceUnavailable(
                 "musicbrainz", f"request failed: {type(reply).__name__}"
@@ -276,11 +295,13 @@ class MusicBrainz:
         return reply
 
     async def _send(
-        self, path: str, params: dict[str, str]
+        self, path: str, params: dict[str, str], *, request_timeout: float | None = None
     ) -> httpx.Response | httpx.TransportError:
         """The response, or the transport error to retry like a 503."""
         try:
-            return await self._http.get(path, params=params)
+            if request_timeout is None:
+                return await self._http.get(path, params=params)
+            return await self._http.get(path, params=params, timeout=request_timeout)
         except httpx.TransportError as e:
             return e
         except httpx.HTTPError as e:
