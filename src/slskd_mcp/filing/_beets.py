@@ -100,8 +100,18 @@ def generated_config(
             "sources": ["coverart", "filesystem", "itunes", "amazon", "albumart"],
         },
         # The import is pinned to the Release by MBID, so the edition is already chosen: a rip
-        # tagged with another edition's label, catalogue number or media is no weaker a match.
-        "match": {"distance_weights": {"label": 0.0, "catalognum": 0.0, "media": 0.0}},
+        # tagged with another edition's album ID, year, country, label, catalogue number or media
+        # is no weaker a match.
+        "match": {
+            "distance_weights": {
+                "album_id": 0.0,
+                "year": 0.0,
+                "country": 0.0,
+                "label": 0.0,
+                "catalognum": 0.0,
+                "media": 0.0,
+            }
+        },
         "paths": paths_config(),
     }
     return _merged(ours, passthrough)
