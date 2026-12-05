@@ -304,7 +304,7 @@ async def test_retried_unavailables_share_one_combined_table(tmp_path: Path):
     assert len(retried["table"]["rows"]) == 2
 
 
-async def test_a_missing_release_carries_its_flag_and_the_override_choice(tmp_path: Path):
+async def test_a_missing_release_carries_its_flag_and_supports_download_override(tmp_path: Path):
     fakes = Fakes(tmp_path)
     fakes.slskd.share("u", folder_of(("Song", 200), folder="@@u\\Nobody\\Nothing"))
 
@@ -313,10 +313,16 @@ async def test_a_missing_release_carries_its_flag_and_the_override_choice(tmp_pa
             client, "request_release", {"items": [{"artist": "Nobody", "release": "Nothing"}]}
         )
         [item] = requested["results"]
-        offered = await call(client, "choose", {"choice_id": item["override_choice_id"]})
+        offered = await call(
+            client,
+            "manage_pending",
+            {"action": "download_override", "ids": [item["flag_id"]]},
+        )
 
     assert item["flag_id"].startswith("fl-")
-    result = offered["result"]
+    assert "override_choice_id" not in item
+    [row] = offered["results"]
+    result = row["result"]
     assert (result["status"], result["kind"]) == ("needs_choice", "missing_release_override")
     [choice] = result["choices"]
     assert choice["folder"] == "@@u\\Nobody\\Nothing"
@@ -331,9 +337,15 @@ async def test_an_override_nobody_shares_is_reported_unavailable(tmp_path: Path)
             client, "request_release", {"items": [{"artist": "Nobody", "release": "Nothing"}]}
         )
         [item] = requested["results"]
-        offered = await call(client, "choose", {"choice_id": item["override_choice_id"]})
+        offered = await call(
+            client,
+            "manage_pending",
+            {"action": "download_override", "ids": [item["flag_id"]]},
+        )
 
-    result = offered["result"]
+    assert "override_choice_id" not in item
+    [row] = offered["results"]
+    result = row["result"]
     assert result["status"] == "unavailable"
     assert result["flag_id"] == item["flag_id"]
     assert "unavailable_id" not in result

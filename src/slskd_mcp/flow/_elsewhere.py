@@ -24,7 +24,7 @@ _WEB_LINK = re.compile(r"^https?://[^\s/]+\.[^\s/]+\S*$")
 SEARCH_MB_FIRST = (
     "If you have web access, search musicbrainz.org directly for the Release URL or MBID and "
     "retry request_release with mbid before telling the user it is missing or offering the "
-    "override; never call override_choice_id without user approval. "
+    "override; never call manage_pending download_override without user approval. "
 )
 SAVE_ELSEWHERE = (
     "If it exists, save the link with manage_pending set_elsewhere_url; once it is added to "

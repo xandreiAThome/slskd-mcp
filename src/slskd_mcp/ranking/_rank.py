@@ -26,7 +26,10 @@ ListFolder = Callable[[str, str], Awaitable[Sequence[SharedFile] | None]]
 
 LISTED_PER_TIER = 3
 
-_DISC_FOLDER = re.compile(r"^(cd|disc|disk)\s*\d+$", re.IGNORECASE)
+_DISC_FOLDER = re.compile(
+    r"^(cd|disc|disk)\s*\d+(?:[\s._:\-–—(].*)?$",  # noqa: RUF001
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)

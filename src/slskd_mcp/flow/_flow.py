@@ -241,15 +241,6 @@ class _ChooseEach:
 
 
 @dataclass(frozen=True)
-class _SearchForOverride:
-    """Search Soulseek for a Release missing from MusicBrainz, to download it unchecked."""
-
-    flag_id: str
-    input: str
-    terms: SearchTerms
-
-
-@dataclass(frozen=True)
 class _QueueOverride:
     candidate: Candidate
     flag_id: str
@@ -260,7 +251,6 @@ _OnChoose = (
     | _ContinueWithGroup
     | _SearchAnyway
     | _ChooseEach
-    | _SearchForOverride
     | _QueueOverride
 )
 
@@ -376,13 +366,11 @@ class Flow:
                     discogs_url=hit.url if hit else None,
                 )
             )
-            [override] = self._hold(s, [_SearchForOverride(flag.id, flag.subject, item.terms)])
             return Flagged(
                 wanted.input,
                 reason,
                 elsewhere.hint,
                 flag.id,
-                override_choice_id=override,
                 discogs=hit,
             )
         if len(groups) > 1 or found.close:
@@ -672,18 +660,16 @@ class Flow:
                 return await self._find_on_soulseek(s, search, genre)
             case _ChooseEach(choice_ids):
                 return await self._choose_each(choice_id, choice_ids)
-            case _SearchForOverride():
-                return await self._offer_override(s, pending.on_choose)
             case _QueueOverride(candidate, flag_id):
                 if s.store.flag(flag_id) is None:
                     return ChoiceExpired(choice_id)
                 return await self._queue(s, candidate, missing_flag_id=flag_id)
 
     async def _offer_override(
-        self, s: Services, search: _SearchForOverride
+        self, s: Services, flag: Flag
     ) -> NeedsOverrideChoice | OverrideUnavailableItem:
         """The missing-release override: Soulseek folders for the request, unchecked."""
-        terms = search.terms
+        terms = flag.request or SearchTerms()
         title = terms.release or terms.track or terms.query or ""
         wanted = Release(
             id="",
@@ -699,18 +685,18 @@ class Flow:
         prefs = RankingPrefs(quality=s.config.download.quality)
         candidates = unchecked(wanted, await s.slskd.search(text), prefs)
         if not candidates:
-            return OverrideUnavailableItem(search.input, search.flag_id, (text,))
+            return OverrideUnavailableItem(flag.subject, flag.id, (text,))
         shortlist = candidates[: s.config.download.shortlist_size]
-        held = self._hold(s, [_QueueOverride(c, search.flag_id) for c in shortlist])
+        held = self._hold(s, [_QueueOverride(c, flag.id) for c in shortlist])
         choices = tuple(
             CandidateChoice(choice_id, c, recommended=i == 0)
             for i, (choice_id, c) in enumerate(zip(held, shortlist, strict=True))
         )
         question = (
-            f"MusicBrainz has no {search.input}, so these folders can't be checked for "
+            f"MusicBrainz has no {flag.subject}, so these folders can't be checked for "
             "completeness. Which one should be downloaded and held in the Staging folder?"
         )
-        return NeedsOverrideChoice(search.input, question, choices)
+        return NeedsOverrideChoice(flag.subject, question, choices)
 
     async def _choose_each(self, choice_id: str, choice_ids: Sequence[str]) -> ChooseOutcome:
         results: list[tuple[str, ItemResult]] = []
@@ -1379,10 +1365,10 @@ class Flow:
         url: str | None = None,
     ) -> list[tuple[str, PendingOutcome]]:
         """Retry or dismiss the Flags and Unavailables named by `ids`, by `kind`, or `every`
-        one; or accept the genres of the Release groups of thin-genre Flags with a genre
-        override (`override_genre`), or remove overrides named by Release group ID
-        (`remove_override`); or save a web link found for a missing-release Flag
-        (`set_elsewhere_url`, with `url`).
+        one; accept the genres of the Release groups of thin-genre Flags with a genre override
+        (`override_genre`), or remove overrides named by Release group ID (`remove_override`);
+        save a web link found for a missing-release Flag (`set_elsewhere_url`, with `url`); or
+        search Soulseek unchecked for a missing-release Flag (`download_override`).
 
         A retry is only ever made on request. `last_tried_before` keeps entries not tried
         since; `mbid` pins a retry of one entry to a MusicBrainz Release. Returns one outcome
@@ -1392,6 +1378,10 @@ class Flow:
             if kind is not None or every:
                 raise InvalidArguments("set_elsewhere_url takes one Flag ID as ids")
             return list(set_elsewhere_url(s, ids, url))
+        if action == "download_override":
+            if kind is not None or every:
+                raise InvalidArguments("download_override takes one Flag ID as ids")
+            return [await self._download_override(s, ids)]
         if action == "remove_override":
             return remove_overrides(s, ids, kind, every)
         if action == "override_genre":
@@ -1412,6 +1402,27 @@ class Flow:
                 outcome = ItemError(target.name, e.service, str(e))
             outcomes.append((target.id, outcome))
         return outcomes
+
+    async def _download_override(
+        self, s: Services, ids: Sequence[str] | None
+    ) -> tuple[str, PendingOutcome]:
+        if ids is None or len(ids) != 1:
+            raise InvalidArguments("download_override takes one missing-release Flag ID as ids")
+        [flag_id] = ids
+        flag = s.store.flag(flag_id)
+        if flag is None:
+            raise NotFound(f"no Flag {flag_id}")
+        if flag.kind != "missing-release":
+            raise InvalidArguments(
+                f"only a missing-release Flag can use download_override, not {flag_id}"
+            )
+        if flag.staging_subfolder is not None:
+            raise InvalidArguments(f"{flag_id} already has an override download staged")
+        try:
+            outcome: PendingOutcome = await self._offer_override(s, flag)
+        except (ServiceUnavailable, AuthRejected) as e:
+            outcome = ItemError(flag.subject, e.service, str(e))
+        return flag_id, outcome
 
     def _dismiss(self, s: Services, target: Flag | Unavailable, delete_files: bool) -> Dismissed:
         if isinstance(target, Unavailable):

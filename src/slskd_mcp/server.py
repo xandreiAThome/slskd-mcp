@@ -137,9 +137,10 @@ or MBID and retry request_release with `mbid` before telling the user it is miss
 offering the unchecked Soulseek override. With a `discogs` release, show its link with the \
 attribution "Data provided by Discogs". Without one, the hint may say to search the web: if \
 you find the Release elsewhere, save the link with manage_pending `set_elsewhere_url` (ids: \
-the Flag, url). If the user wants it anyway, offer the missing-release override: choose its \
-`override_choice_id` to pick a Soulseek folder, downloaded unchecked and held in the Staging \
-folder. `unavailable`: nobody shares it completely; it is saved to retry later.
+the Flag, url). If the user wants it anyway, offer the missing-release override: call \
+manage_pending `download_override` (ids: the Flag) only with user approval to pick a Soulseek \
+folder, downloaded unchecked and held in the Staging folder. `unavailable`: nobody shares it \
+completely; it is saved to retry later.
 3. check_downloads reports progress. Pass wait_seconds (up to 30) to wait for something to \
 finish. Call it again later, or in a later conversation, to follow a Download. A finished \
 Download is tagged and moved into the Ready folder in the same call, with no second confirmation: \
@@ -556,12 +557,6 @@ class FlaggedOut(BaseModel):
     input: str
     reason: str
     hint: str
-    override_choice_id: str | None = Field(
-        default=None,
-        description="missing-release only: choose it only after searching musicbrainz.org "
-        "(if web access is available) and getting user approval, to download a Soulseek folder "
-        "anyway, unchecked; it is held in the Staging folder, not filed",
-    )
     discogs: DiscogsOut | None = Field(
         default=None,
         description="missing-release only: the Discogs release showing it exists elsewhere",
@@ -607,8 +602,8 @@ class OverrideUnavailableOut(BaseModel):
     status: Literal["unavailable"] = "unavailable"
     input: str
     flag_id: str = Field(
-        description="The missing-release Flag, which stays: retry it later with manage_pending "
-        "to offer the override again"
+        description="The missing-release Flag, which stays: call manage_pending download_override "
+        "later to search for it again"
     )
     searched: list[str]
 
@@ -1151,7 +1146,6 @@ def _request_item(result: ItemResult) -> ItemOut:
                 input=result.input,
                 reason=result.reason,
                 hint=result.hint,
-                override_choice_id=result.override_choice_id,
                 discogs=_discogs(result.discogs),
             )
         case OverrideUnavailableItem():
@@ -1729,7 +1723,10 @@ def build_server(app: App) -> MCPServer:
                 "and none is raised again. "
                 "remove_override: remove genre overrides, named by Release group MBID. "
                 "set_elsewhere_url: save a web link (url) showing a missing-release Flag's "
-                "Release exists elsewhere, named by its Flag ID"
+                "Release exists elsewhere, named by its Flag ID. "
+                "download_override: search Soulseek unchecked for a missing-release Flag (named "
+                "by its Flag ID), only after searching musicbrainz.org and getting user approval; "
+                "returns a shortlist to pick with choose, downloaded and held in the Staging folder"
             ),
         ],
         ids: Annotated[

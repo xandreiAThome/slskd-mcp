@@ -126,8 +126,6 @@ class Flagged:
     hint: str
     flag_id: str
     flag: FlagKind = "missing-release"
-    override_choice_id: str | None = None
-    """For a missing Release: choose it to download a folder anyway, unchecked."""
     discogs: DiscogsHit | None = None
     """For a missing Release: the official Discogs release that shows it exists elsewhere.
     Shown with "Data provided by Discogs"."""
@@ -204,7 +202,7 @@ class UnavailableItem:
 class OverrideUnavailableItem:
     """Nobody shares a folder for a missing-release override. Not saved as an Unavailable,
     since there is no MusicBrainz Release to retry it by: the missing-release Flag `flag_id`
-    stays, and retrying it offers the override again."""
+    stays, and `manage_pending download_override` can search for it again."""
 
     input: str
     flag_id: str
@@ -331,7 +329,12 @@ class FilingNote:
 PendingKind = FlagKind | Literal["unavailable", "genre-override"]
 PENDING_KINDS: tuple[PendingKind, ...] = (*get_args(FlagKind), "unavailable", "genre-override")
 PendingAction = Literal[
-    "retry", "dismiss", "override_genre", "remove_override", "set_elsewhere_url"
+    "retry",
+    "dismiss",
+    "override_genre",
+    "remove_override",
+    "set_elsewhere_url",
+    "download_override",
 ]
 
 

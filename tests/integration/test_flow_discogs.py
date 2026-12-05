@@ -54,7 +54,7 @@ async def test_without_a_token_no_discogs_call_is_made(tmp_path: Path):
     assert w.mb.url_lookups == []
     assert result.discogs is None
     assert "musicbrainz.org" in result.hint
-    assert "override_choice_id" in result.hint
+    assert "download_override" in result.hint
     assert "user approval" in result.hint
     assert "No Discogs check ran" in result.hint
     assert "set_elsewhere_url" in result.hint
@@ -68,7 +68,7 @@ async def test_a_release_found_on_discogs_is_flagged_with_its_link(tmp_path: Pat
 
     assert result.discogs == NOTHING_ON_DISCOGS
     assert "musicbrainz.org" in result.hint
-    assert "override_choice_id" in result.hint
+    assert "download_override" in result.hint
     assert "user approval" in result.hint
     assert "https://www.discogs.com/release/4950798" in result.hint
     assert "Data provided by Discogs" in result.hint
@@ -128,7 +128,7 @@ async def test_nothing_on_discogs_either_is_flagged_with_a_web_search_hint(tmp_p
     assert w.discogs.searches != []
     assert result.discogs is None
     assert "musicbrainz.org" in result.hint
-    assert "override_choice_id" in result.hint
+    assert "download_override" in result.hint
     assert "user approval" in result.hint
     assert "Discogs has no official release" in result.hint
     assert "set_elsewhere_url" in result.hint
@@ -143,7 +143,7 @@ async def test_discogs_being_down_still_flags_the_release(tmp_path: Path):
     result = await missing(w)
 
     assert "musicbrainz.org" in result.hint
-    assert "override_choice_id" in result.hint
+    assert "download_override" in result.hint
     assert "user approval" in result.hint
     assert "Discogs couldn't be checked" in result.hint
     assert len(w.flow.list_pending().flags) == 1

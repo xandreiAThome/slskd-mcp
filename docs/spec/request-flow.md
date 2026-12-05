@@ -33,7 +33,7 @@ The steps for one `request_release` item, in order. Any step can stop with a res
   - `dismax` can't take the official-album filter, so it is applied to what comes back, paging on (up to 4 pages) while a page holds no official album.
   - The unquoted search is skipped for a free-text `query` alone (it would repeat the exact one), and the artist browse needs both an artist and a release. Artists tied at the top score are each browsed (up to 5); their Release groups titled as the request names become a Release group choice like any other tie.
   - The `missing-release` result names the searched fields (e.g. `artist="…", release="…"`) and the searches that actually ran.
-- **Missing from MusicBrainz:** check Discogs ([`external-apis.md`](external-apis.md)) if a token is set, then MusicBrainz's URL lookup for that Discogs URL (if it resolves, MusicBrainz has it after all). Otherwise raise a `missing-release` Flag and **download nothing**. If the client has web access, it should search `musicbrainz.org` directly for the Release URL or MBID and retry `request_release` with `mbid` before telling the user it is missing or offering the unchecked Soulseek override. Without a Discogs token, the result says no Discogs check ran and the model may search the web; it can save what it finds with `set_elsewhere_url`. The model can offer a **missing-release override**: an unchecked download (no completeness check, merging disc subfolders such as `CD1/`, `Disc 1/`, … under their shared parent into one Candidate); the staged folder then becomes the Flag's subject.
+- **Missing from MusicBrainz:** check Discogs ([`external-apis.md`](external-apis.md)) if a token is set, then MusicBrainz's URL lookup for that Discogs URL (if it resolves, MusicBrainz has it after all). Otherwise raise a `missing-release` Flag and **download nothing**. If the client has web access, it should search `musicbrainz.org` directly for the Release URL or MBID and retry `request_release` with `mbid` before telling the user it is missing or offering the unchecked Soulseek override. Without a Discogs token, the result says no Discogs check ran and the model may search the web; it can save what it finds with `set_elsewhere_url`. With user approval, the model can run a **missing-release override** via `manage_pending` `download_override` on the Flag: an unchecked download (no completeness check, merging disc subfolders such as `CD1/`, `Disc 1/`, `Disc 1 - Title/`, `CD 2 — Title/` under their shared parent into one Candidate); the staged folder then becomes the Flag's subject.
 
 ## 4. Search
 
@@ -47,7 +47,7 @@ Ranking is fixed code in the server; the model only passes the result on.
 
 ### Candidates
 
-A **Candidate** is one Soulseek user's folder: files grouped by parent directory. When the tracklist has more than one medium, disc subfolders (`CD1/`, `CD2/`) are merged under their shared parent.
+A **Candidate** is one Soulseek user's folder: files grouped by parent directory. When the tracklist has more than one medium, disc subfolders (`CD1/`, `CD2/`, `Disc 1 - Title/`, `CD 2 (Bonus)/`, …) are merged under their shared parent.
 
 ### Quality tiers
 

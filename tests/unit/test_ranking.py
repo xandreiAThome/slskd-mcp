@@ -467,3 +467,30 @@ def test_unchecked_merges_disc_subfolders_under_shared_parent():
     assert candidates[0].folder == "music\\OST"
     assert len(candidates[0].files) == 4
     assert candidates[0].completeness.matched == 4
+
+
+@pytest.mark.parametrize(
+    ("disc1", "disc2"),
+    [
+        ("Disc 1 - Sakura and Violet Thunder", "Disc 2 - Stories of the Floating World"),
+        ("CD 1 — First", "CD 2 — Second"),
+        ("Disc 01. Opening", "Disc 02. Ending"),
+        ("CD1 (Bonus)", "CD2 (Live)"),
+    ],
+)
+async def test_titled_disc_subfolders_merge_in_rank_and_unchecked(disc1: str, disc2: str):
+    target = release(lengths=[200, 180, 240, 210], mediums=[1, 1, 2, 2])
+    files = flac_folder(f"music\\OST\\{disc1}", [200, 180]) + flac_folder(
+        f"music\\OST\\{disc2}", [240, 210]
+    )
+    responses = [user("u", files)]
+
+    ranked = await rank(group(target), target.id, responses, prefs(), shares(*responses))
+    assert len(ranked.candidates) == 1
+    assert ranked.candidates[0].folder == "music\\OST"
+    assert len(ranked.candidates[0].files) == 4
+
+    override = unchecked(target, responses, prefs())
+    assert len(override) == 1
+    assert override[0].folder == "music\\OST"
+    assert len(override[0].files) == 4
