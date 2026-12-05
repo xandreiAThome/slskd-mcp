@@ -103,14 +103,16 @@ An interactive, terse CLI for a technical user. Bare `slskd-mcp` is the stdio se
 3. `staging_subdir`.
 4. Ready folder (`paths.ready`, optional; defaults to `<slskd_downloads>/ready`, overlap with Staging enforced).
 5. OpenSubsonic URL and credentials, checked live.
-6. Quality preset; the config stores the raw list:
-   - Best available: `[flac-24, flac, mp3-320, mp3-v0]`
-   - **CD-quality lossless first (default):** `[flac, flac-24, mp3-320, mp3-v0]`
-   - Lossless only: `[flac, flac-24]`
-   - Space-saving: `[mp3-320, mp3-v0, aac-256]`
+6. Downloads:
+   - Quality preset; the config stores the raw list:
+     - Best available: `[flac-24, flac, mp3-320, mp3-v0]`
+     - **CD-quality lossless first (default):** `[flac, flac-24, mp3-320, mp3-v0]`
+     - Lossless only: `[flac, flac-24]`
+     - Space-saving: `[mp3-320, mp3-v0, aac-256]`
+   - `auto_download` (default `false`: confirm-first).
 7. Clients to install into.
 
-Then a **summary** and "Change anything?", which opens the advanced steps: `auto_download`, Discogs token, MusicBrainz contact, and passing secrets by env instead.
+Then a **summary** and "Change anything?", which opens the advanced steps: Discogs token, MusicBrainz contact, and passing secrets by env instead.
 
 - **Re-runnable as an editor:** current values are the defaults; `tomlkit` keeps comments and keys it didn't ask about.
 - **`setup --template [path]`** writes the full commented template and no prompts or checks.
