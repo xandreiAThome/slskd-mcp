@@ -558,8 +558,9 @@ class FlaggedOut(BaseModel):
     hint: str
     override_choice_id: str | None = Field(
         default=None,
-        description="missing-release only: choose it to download a Soulseek folder anyway, "
-        "unchecked; it is held in the Staging folder, not filed",
+        description="missing-release only: choose it only after searching musicbrainz.org "
+        "(if web access is available) and getting user approval, to download a Soulseek folder "
+        "anyway, unchecked; it is held in the Staging folder, not filed",
     )
     discogs: DiscogsOut | None = Field(
         default=None,

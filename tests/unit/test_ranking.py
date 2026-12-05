@@ -14,7 +14,7 @@ from slskd_mcp.domain import (
     UploaderStatus,
     UserResponse,
 )
-from slskd_mcp.ranking import rank, unaccepted_tier
+from slskd_mcp.ranking import rank, unaccepted_tier, unchecked
 
 pytestmark = pytest.mark.anyio
 
@@ -454,3 +454,16 @@ def test_unaccepted_tier_names_the_real_flac_tier_only_when_not_accepted(
     fmt: str, bit_depth: int | None, accepted: tuple[QualityTier, ...], expected: QualityTier | None
 ):
     assert unaccepted_tier(fmt, bit_depth, accepted) == expected
+
+
+def test_unchecked_merges_disc_subfolders_under_shared_parent():
+    placeholder = release()
+    files = flac_folder("music\\OST\\CD1", [200, 180]) + flac_folder("music\\OST\\CD2", [240, 210])
+    responses = [user("u", files)]
+
+    candidates = unchecked(placeholder, responses, prefs())
+
+    assert len(candidates) == 1
+    assert candidates[0].folder == "music\\OST"
+    assert len(candidates[0].files) == 4
+    assert candidates[0].completeness.matched == 4
