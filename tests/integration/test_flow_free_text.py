@@ -432,9 +432,7 @@ async def test_track_title_only_fallback_asks_to_confirm(tmp_path: Path):
     w.mb.add_group(ok_computer())
     share_flac(w, "u")
 
-    [result] = await w.flow.request(
-        [RequestItem(artist="Wrong Artist", track="Paranoid Android")]
-    )
+    [result] = await w.flow.request([RequestItem(artist="Wrong Artist", track="Paranoid Android")])
 
     assert isinstance(result, NeedsReleaseGroupChoice)
     assert [c.release_group.id for c in result.choices] == [ok_computer().release_group_id]

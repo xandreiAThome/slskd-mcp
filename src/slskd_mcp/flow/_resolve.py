@@ -264,9 +264,7 @@ async def _search_recordings(
 
 def _title_matches(title: str, wanted: str) -> bool:
     return (
-        _same_title(title, wanted)
-        or _alike(title, wanted)
-        or _contains(_key(title), _key(wanted))
+        _same_title(title, wanted) or _alike(title, wanted) or _contains(_key(title), _key(wanted))
     )
 
 
