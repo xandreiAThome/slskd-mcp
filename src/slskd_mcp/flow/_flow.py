@@ -246,13 +246,7 @@ class _QueueOverride:
     flag_id: str
 
 
-_OnChoose = (
-    _QueueCandidate
-    | _ContinueWithGroup
-    | _SearchAnyway
-    | _ChooseEach
-    | _QueueOverride
-)
+_OnChoose = _QueueCandidate | _ContinueWithGroup | _SearchAnyway | _ChooseEach | _QueueOverride
 
 
 @dataclass(frozen=True)
