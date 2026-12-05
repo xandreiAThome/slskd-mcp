@@ -809,11 +809,6 @@ class Flow:
         self, wait_seconds: float = 0, download_ids: Sequence[str] | None = None
     ) -> list[DownloadReport]:
         s = self._services()
-        return await self._check_downloads(s, wait_seconds, download_ids)
-
-    async def _check_downloads(
-        self, s: Services, wait_seconds: float, download_ids: Sequence[str] | None
-    ) -> list[DownloadReport]:
         retained: dict[str, DownloadReport] = {}
         if download_ids is None:
             downloads = s.store.downloads()
@@ -957,7 +952,9 @@ class Flow:
             f"{reason}. Once it is in MusicBrainz, retry the Flag to file it (with its mbid, if "
             "the request alone doesn't find it)"
         )
-        return _flagged_report(d, folder, "missing-release", flag_id, detail)
+        report = _flagged_report(d, folder, "missing-release", flag_id, detail)
+        self._remember_settled(s, d.id, report)
+        return report
 
     # --- Stalled ---------------------------------------------------------------------
 
@@ -1235,7 +1232,6 @@ class Flow:
                         detail=f"{e}. Not tried again: the undo left {stuck} in the Ready folder; "
                         "remove them by hand, then re-request the Release",
                     )
-                    self._remember_settled(s, d.id, report)
             else:
                 # Its record is deleted once filed, or once held as a weak match: the Flag follows
                 # the staged folder from then on, and the Download is reported once.
@@ -1257,6 +1253,7 @@ class Flow:
                             notes=notes,
                             thin_genre=thin,
                         )
+            if s.store.download(d.id) is None:
                 self._remember_settled(s, d.id, report)
         assert report is not None
         return report
