@@ -132,10 +132,12 @@ name, a Download under way, or a Release held in the Staging folder; show `dupli
 choose `download_anyway` only if the user wants it. When a `held` duplicate is the same Release, \
 suggest resolving its Flag (manage_pending) instead.
 `flagged` (missing-release): MusicBrainz has no such Release, so nothing was downloaded; \
-follow the hint. With a `discogs` release, show its link with the attribution "Data provided \
-by Discogs". Without one, the hint may say to search the web: if you find the Release \
-elsewhere, save the link with manage_pending `set_elsewhere_url` (ids: the Flag, url). If the \
-user wants it anyway, offer the missing-release override: choose its \
+follow the hint. If you have web access, search musicbrainz.org directly for the Release URL \
+or MBID and retry request_release with `mbid` before telling the user it is missing or \
+offering the unchecked Soulseek override. With a `discogs` release, show its link with the \
+attribution "Data provided by Discogs". Without one, the hint may say to search the web: if \
+you find the Release elsewhere, save the link with manage_pending `set_elsewhere_url` (ids: \
+the Flag, url). If the user wants it anyway, offer the missing-release override: choose its \
 `override_choice_id` to pick a Soulseek folder, downloaded unchecked and held in the Staging \
 folder. `unavailable`: nobody shares it completely; it is saved to retry later.
 3. check_downloads reports progress. Pass wait_seconds (up to 30) to wait for something to \

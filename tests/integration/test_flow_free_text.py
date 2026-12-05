@@ -471,3 +471,43 @@ async def test_release_and_track_without_artist_proceed_on_single_exact_match(tm
     assert isinstance(track_result, NeedsChoice)
     assert track_result.track is not None
     assert track_result.track.title == "Paranoid Android"
+
+
+async def test_release_only_substring_matches_prefixed_and_suffixed_title(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    soundtrack = replace(
+        ok_computer(),
+        title="Genshin Impact - Realm of Tranquil Eternity (Original Game Soundtrack)",
+        artist="Yu-Peng Chen & HOYO-MiX",
+    )
+    w.mb.add_group(soundtrack, found_by=SearchMode.UNQUOTED, any_terms=True)
+    share_flac(w, "u")
+
+    [result] = await w.flow.request([RequestItem(release="Realm of Tranquil Eternity")])
+
+    assert isinstance(result, NeedsReleaseGroupChoice)
+    assert [c.release_group.title for c in result.choices] == [
+        "Genshin Impact - Realm of Tranquil Eternity (Original Game Soundtrack)"
+    ]
+    assert "nothing named exactly" in result.question
+
+
+async def test_query_substring_matches_suffixed_title(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    soundtrack = replace(
+        ok_computer(),
+        title="Genshin Impact - Realm of Tranquil Eternity (Original Game Soundtrack)",
+        artist="Yu-Peng Chen & HOYO-MiX",
+    )
+    w.mb.add_group(soundtrack, any_terms=True)
+    share_flac(w, "u")
+
+    [result] = await w.flow.request(
+        [RequestItem(query="Genshin Impact - Realm of Tranquil Eternity")]
+    )
+
+    assert isinstance(result, NeedsReleaseGroupChoice)
+    assert [c.release_group.title for c in result.choices] == [
+        "Genshin Impact - Realm of Tranquil Eternity (Original Game Soundtrack)"
+    ]
+    assert "nothing named exactly" in result.question

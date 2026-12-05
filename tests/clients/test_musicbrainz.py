@@ -506,7 +506,7 @@ async def test_a_searched_release_group_has_no_first_release_date():
     assert {g.first_release_date for g in groups} == {None}
 
 
-async def test_release_search_keeps_only_official_albums_without_secondary_types():
+async def test_release_search_keeps_official_albums_including_secondary_types():
     clock = FakeClock()
     body = fixture("musicbrainz", "recorded-search-releases-acdc-free-text")
     server = Server(clock, {"/ws/2/release": [(200, body)]})
@@ -515,14 +515,141 @@ async def test_release_search_keeps_only_official_albums_without_secondary_types
         SearchTerms(query="AC/DC: Back in Black [Remastered]"), SearchMode.EXACT
     )
 
-    # Compilations (AC/DC's own two at 100, and the tributes) are dropped; Decoy's three
+    # Official albums (including secondary types like compilations) are kept; Decoy's three
     # Releases count once, at their best score.
     assert [(g.title, g.artist, g.score) for g in groups][:5] == [
         ("AC/DC", "Cabal", 100),
         ("AC/DC", "Sentieri Selvaggi", 100),
         ("AC / DC", "Decoy with Joe McPhee", 100),
-        ("AC vs. DC", "PPS Project", 87),
-        ("AC Black", "AC Black", 81),
+        ("AC/DC", "AC/DC", 100),
+        ("Box Set", "AC/DC", 100),
+    ]
+
+
+async def test_release_search_and_artist_browse_include_soundtrack_and_live_albums():
+    clock = FakeClock()
+    soundtrack_title = "Genshin Impact - Realm of Tranquil Eternity (Original Game Soundtrack)"
+    search_body = {
+        "count": 2,
+        "offset": 0,
+        "releases": [
+            {
+                "id": "11111111-1111-4111-8111-111111111111",
+                "score": 100,
+                "status": "Official",
+                "title": soundtrack_title,
+                "artist-credit": [
+                    {
+                        "name": "Yu-Peng Chen & HOYO-MiX",
+                        "joinphrase": "",
+                        "artist": {
+                            "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                            "name": "Yu-Peng Chen & HOYO-MiX",
+                            "sort-name": "Yu-Peng Chen & HOYO-MiX",
+                        },
+                    }
+                ],
+                "release-group": {
+                    "id": "22222222-2222-4222-8222-222222222222",
+                    "title": soundtrack_title,
+                    "primary-type": "Album",
+                    "secondary-types": ["Soundtrack"],
+                },
+            },
+            {
+                "id": "33333333-3333-4333-8333-333333333333",
+                "score": 90,
+                "status": "Official",
+                "title": "Live in Tokyo",
+                "artist-credit": [
+                    {
+                        "name": "HOYO-MiX",
+                        "joinphrase": "",
+                        "artist": {
+                            "id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+                            "name": "HOYO-MiX",
+                            "sort-name": "HOYO-MiX",
+                        },
+                    }
+                ],
+                "release-group": {
+                    "id": "44444444-4444-4444-8444-444444444444",
+                    "title": "Live in Tokyo",
+                    "primary-type": "Album",
+                    "secondary-types": ["Live"],
+                },
+            },
+        ],
+    }
+    browse_body = {
+        "release-group-count": 2,
+        "release-group-offset": 0,
+        "release-groups": [
+            {
+                "id": "22222222-2222-4222-8222-222222222222",
+                "title": "Genshin Impact - Realm of Tranquil Eternity (Original Game Soundtrack)",
+                "primary-type": "Album",
+                "secondary-types": ["Soundtrack"],
+                "first-release-date": "2021-09-22",
+                "artist-credit": [
+                    {
+                        "name": "Yu-Peng Chen & HOYO-MiX",
+                        "joinphrase": "",
+                        "artist": {
+                            "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                            "name": "Yu-Peng Chen & HOYO-MiX",
+                            "sort-name": "Yu-Peng Chen & HOYO-MiX",
+                        },
+                    }
+                ],
+            },
+            {
+                "id": "44444444-4444-4444-8444-444444444444",
+                "title": "Live in Tokyo",
+                "primary-type": "Album",
+                "secondary-types": ["Live"],
+                "first-release-date": "2022-01-01",
+                "artist-credit": [
+                    {
+                        "name": "HOYO-MiX",
+                        "joinphrase": "",
+                        "artist": {
+                            "id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+                            "name": "HOYO-MiX",
+                            "sort-name": "HOYO-MiX",
+                        },
+                    }
+                ],
+            },
+        ],
+    }
+    server = Server(
+        clock,
+        {
+            "/ws/2/release": [(200, search_body)],
+            "/ws/2/release-group@0": [(200, browse_body)],
+        },
+    )
+    mb = client(server, clock)
+
+    searched = await mb.search_releases(
+        SearchTerms(release="Realm of Tranquil Eternity"), SearchMode.UNQUOTED
+    )
+    assert [(g.title, g.secondary_types) for g in searched] == [
+        (
+            "Genshin Impact - Realm of Tranquil Eternity (Original Game Soundtrack)",
+            ("Soundtrack",),
+        ),
+        ("Live in Tokyo", ("Live",)),
+    ]
+
+    browsed = await mb.artist_release_groups("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+    assert [(g.title, g.secondary_types) for g in browsed] == [
+        (
+            "Genshin Impact - Realm of Tranquil Eternity (Original Game Soundtrack)",
+            ("Soundtrack",),
+        ),
+        ("Live in Tokyo", ("Live",)),
     ]
 
 
@@ -611,12 +738,14 @@ async def test_recording_search_keeps_the_official_album_release_groups_of_each_
         SearchTerms(artist="Radiohead", track="Paranoid Android"), SearchMode.EXACT
     )
 
-    # The live recording appears only on a live album, so nothing of it is left.
-    [recording] = recordings
+    # Both the studio recording and the live recording (on a live album) are kept; singles
+    # and bootlegs are dropped.
+    assert len(recordings) == 2
+    recording = recordings[0]
     assert recording.id == "9f9cf187-d6f9-437f-9d98-d59cdbd52757"
     assert recording.score == 100
-    assert [(g.id, g.title, g.artist) for g in recording.release_groups] == [
-        (RG, "OK Computer", "Radiohead")
+    assert (RG, "OK Computer", "Radiohead") in [
+        (g.id, g.title, g.artist) for g in recording.release_groups
     ]
     assert recording.release_groups[0].first_release_date is None
     [(_, request)] = server.requests
@@ -642,7 +771,7 @@ async def test_a_found_recording_tells_what_kind_of_recording_it_is_and_how_wide
     assert [(g.title, g.artist) for g in concerts.release_groups] == [
         ("¡Released! The Human Rights Concerts 1986\u20131998", "Various Artists")
     ]
-    assert [(g.title, g.artist) for g in studio.release_groups] == [("OK Computer", "Radiohead")]
+    assert ("OK Computer", "Radiohead") in [(g.title, g.artist) for g in studio.release_groups]
 
 
 async def test_artist_search_lists_artists_by_score():
@@ -658,14 +787,19 @@ async def test_artist_search_lists_artists_by_score():
     ]
 
 
-async def test_an_artists_release_groups_are_its_albums_without_secondary_types():
+async def test_an_artists_release_groups_include_albums_with_secondary_types():
     clock = FakeClock()
     body = fixture("musicbrainz", "browse-release-groups-radiohead")
     server = Server(clock, {"/ws/2/release-group@0": [(200, body)]})
 
     groups = await client(server, clock).artist_release_groups(RADIOHEAD)
 
-    assert [g.title for g in groups] == ["Pablo Honey", "OK Computer", "Kid A"]
+    assert [g.title for g in groups] == [
+        "Pablo Honey",
+        "OK Computer",
+        "I Might Be Wrong: Live Recordings",
+        "Kid A",
+    ]
     assert all(g.artist == "Radiohead" for g in groups)
     [(_, request)] = server.requests
     assert request.url.params["artist"] == RADIOHEAD
@@ -719,18 +853,19 @@ async def test_unquoted_search_reads_and_or_not_in_a_title_as_words():
 
 
 def acdc_page(*, official: bool, total: int) -> dict[str, Any]:
-    """A page of a recorded search: only its official albums, or only everything else."""
+    """A page of a recorded search: only its official albums, or only non-album releases."""
     body = fixture("musicbrainz", "recorded-search-releases-acdc-free-text")
-    keep = [
-        r
-        for r in body["releases"]
-        if (
-            r.get("status") == "Official"
-            and r["release-group"].get("primary-type") == "Album"
-            and not r["release-group"].get("secondary-types")
-        )
-        == official
-    ]
+    if official:
+        keep = [
+            r
+            for r in body["releases"]
+            if r.get("status") == "Official" and r["release-group"].get("primary-type") == "Album"
+        ]
+    else:
+        keep = [
+            {**r, "release-group": {**r["release-group"], "primary-type": "Single"}}
+            for r in body["releases"][:5]
+        ]
     return {**body, "count": total, "releases": keep}
 
 

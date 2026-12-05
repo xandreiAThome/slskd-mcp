@@ -46,8 +46,6 @@ _BROWSED_SCORE = 100
 """A browsed Release group has no search score; it was named exactly, so it counts as a full
 match."""
 _OFFICIAL_ALBUM = "status:official AND primarytype:album"
-"""Secondary types (live, compilation…) can't be excluded in the query; they are dropped
-from what comes back."""
 _LUCENE_SPECIAL = re.compile(r'([+\-&|!(){}\[\]^"~*?:\\/])')
 _LUCENE_OPERATOR = re.compile(r"\b(AND|OR|NOT)\b")
 _NO_LABEL = "[no label]"
@@ -191,7 +189,7 @@ class MusicBrainz:
         return sorted(artists, key=lambda a: -a.score)
 
     async def artist_release_groups(self, artist_id: str) -> list[ReleaseGroupSummary]:
-        """The artist's album Release groups without secondary types, in MusicBrainz's order."""
+        """The artist's album Release groups, in MusicBrainz's order."""
         groups: list[ReleaseGroupSummary] = []
         offset = 0
         while True:
@@ -363,11 +361,9 @@ def _search_params(
 
 
 def _is_official_album(status: str | None, group: _WireReleaseGroup) -> bool:
-    return (
-        (status or "").casefold() == "official"
-        and (group.primary_type or "").casefold() == "album"
-        and not group.secondary_types
-    )
+    return (status or "").casefold() == "official" and (
+        group.primary_type or ""
+    ).casefold() == "album"
 
 
 def _group_summary(group: _WireReleaseGroup, artist: str, score: int) -> ReleaseGroupSummary:
@@ -379,6 +375,7 @@ def _group_summary(group: _WireReleaseGroup, artist: str, score: int) -> Release
         first_release_date=group.first_release_date or None,
         score=score,
         disambiguation=group.disambiguation or None,
+        secondary_types=tuple(group.secondary_types),
     )
 
 
