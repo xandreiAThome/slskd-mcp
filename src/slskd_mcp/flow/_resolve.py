@@ -91,8 +91,9 @@ async def find_release_groups(mb: MusicBrainzPort, wanted: Wanted) -> Found:
             return Found(_top(matching), wanted, tuple(tried))
         close = [g for g in groups if _near(terms.artist, terms.release, g.artist, g.title)]
         wanted_text = (terms.release or terms.query) if terms.artist is None else None
-        if not close and wanted_text:
-            close = [g for g in groups if _contains(_key(g.title), _key(wanted_text))]
+        if wanted_text:
+            substring = [g for g in groups if _contains(_key(g.title), _key(wanted_text))]
+            close = _unique([*close, *substring])
         if close:
             return Found(close[:MAX_CLOSE], wanted, tuple(tried), close=True)
     browsed = await _browse_artist(mb, terms, tried)
@@ -189,7 +190,7 @@ def _on_the_artists_albums(
     for r in recordings:
         groups = tuple(g for g in r.release_groups if alike(artist, g.artist))
         studio = tuple(g for g in groups if not g.secondary_types)
-        if studio or groups:
+        if groups:
             kept.append(replace(r, release_groups=studio or groups))
     return kept
 
