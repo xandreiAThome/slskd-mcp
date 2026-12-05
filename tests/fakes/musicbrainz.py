@@ -75,6 +75,8 @@ class FakeMusicBrainz:
             first_release_date=min((r.date for r in releases if r.date), default=None),
             score=score,
             disambiguation=disambiguation,
+            primary_type=first.primary_type,
+            secondary_types=first.secondary_types,
         )
         artist = artist_id or f"artist-{first.artist}"
         self.groups[summary.id] = _Group(summary, found_by, artist, any_terms)

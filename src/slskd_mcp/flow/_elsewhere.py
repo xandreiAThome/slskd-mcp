@@ -108,6 +108,7 @@ def _summary(release: Release) -> ReleaseGroupSummary:
         artist=release.artist,
         first_release_date=release.original_date,
         score=100,
+        primary_type=release.primary_type,
     )
 
 

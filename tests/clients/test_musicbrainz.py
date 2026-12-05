@@ -668,8 +668,8 @@ async def test_release_groups_tied_at_score_100_count_once_told_apart_by_disambi
     query = request.url.params["query"]
     assert 'release:"Weezer"' in query
     assert 'artist:"Weezer"' in query
-    assert "status:official" in query
-    assert "primarytype:album" in query
+    assert 'status:(official OR "pseudo-release")' in query
+    assert "primarytype:(album OR ep OR single)" in query
     assert "dismax" not in request.url.params
 
 
@@ -695,7 +695,9 @@ async def test_looser_searches_drop_the_quotes_then_use_dismax():
 
     unquoted, dismax = (r.url.params for _, r in server.requests)
     assert "release:(OK Computer)" in unquoted["query"]
-    assert '"' not in unquoted["query"]
+    assert "artist:(Radiohead)" in unquoted["query"]
+    assert 'release:"' not in unquoted["query"]
+    assert 'artist:"' not in unquoted["query"]
     assert dismax["dismax"] == "true"
     assert dismax["query"] == "Radiohead OK Computer"
 
@@ -713,7 +715,8 @@ async def test_a_free_text_query_is_searched_as_words_with_the_official_album_fi
     [(_, request)] = server.requests
     query = request.url.params["query"]
     assert query.startswith('(AC\\/DC\\: Back in Black \\[Remastered\\] "OR" "NOT") AND ')
-    assert "status:official" in query
+    assert 'status:(official OR "pseudo-release")' in query
+    assert "primarytype:(album OR ep OR single)" in query
 
 
 async def test_lucene_special_characters_are_escaped():
@@ -803,7 +806,7 @@ async def test_an_artists_release_groups_include_albums_with_secondary_types():
     assert all(g.artist == "Radiohead" for g in groups)
     [(_, request)] = server.requests
     assert request.url.params["artist"] == RADIOHEAD
-    assert request.url.params["type"] == "album"
+    assert request.url.params["type"] == "album|ep|single"
 
 
 async def test_a_release_group_browse_carries_what_the_tags_and_layout_need():
@@ -863,7 +866,7 @@ def acdc_page(*, official: bool, total: int) -> dict[str, Any]:
         ]
     else:
         keep = [
-            {**r, "release-group": {**r["release-group"], "primary-type": "Single"}}
+            {**r, "release-group": {**r["release-group"], "primary-type": "Broadcast"}}
             for r in body["releases"][:5]
         ]
     return {**body, "count": total, "releases": keep}
@@ -990,3 +993,130 @@ async def test_a_url_musicbrainz_does_not_know_links_nothing():
     links = await client(server, clock).url_lookup("https://www.discogs.com/release/4950798")
 
     assert links == UrlLinks()
+
+
+async def test_release_search_allows_album_ep_single_and_pseudo_release_only():
+    clock = FakeClock()
+
+    def _rel(
+        rid: str, rgid: str, title: str, status: str, primary_type: str, score: int
+    ) -> dict[str, Any]:
+        return {
+            "id": rid,
+            "score": score,
+            "status": status,
+            "artist-credit": [{"name": "Artist", "artist": {"id": "a1", "sort-name": "Artist"}}],
+            "release-group": {"id": rgid, "title": title, "primary-type": primary_type},
+        }
+
+    body = {
+        "count": 7,
+        "releases": [
+            _rel("r1", "rg-album", "Title", "Official", "Album", 100),
+            _rel("r2", "rg-ep", "Title", "Official", "EP", 99),
+            _rel("r3", "rg-single", "Title", "Official", "Single", 98),
+            _rel("r4", "rg-pseudo", "Title", "Pseudo-Release", "Album", 97),
+            _rel("r5", "rg-broadcast", "Title", "Official", "Broadcast", 96),
+            _rel("r6", "rg-other", "Title", "Official", "Other", 95),
+            _rel("r7", "rg-bootleg", "Title", "Bootleg", "Album", 94),
+            _rel("r8", "rg-promo", "Title", "Promotion", "Album", 93),
+        ],
+    }
+    server = Server(clock, {"/ws/2/release": [(200, body)]})
+
+    groups = await client(server, clock).search_releases(
+        SearchTerms(artist="Artist", release="Title"), SearchMode.EXACT
+    )
+
+    assert [(g.id, g.primary_type) for g in groups] == [
+        ("rg-album", "Album"),
+        ("rg-ep", "EP"),
+        ("rg-single", "Single"),
+        ("rg-pseudo", "Album"),
+    ]
+
+
+async def test_recording_search_allows_album_ep_single_and_pseudo_release_only():
+    clock = FakeClock()
+    body = {
+        "count": 1,
+        "recordings": [
+            {
+                "id": "rec-1",
+                "title": "Song",
+                "score": 100,
+                "artist-credit": [
+                    {"name": "Artist", "artist": {"id": "a1", "sort-name": "Artist"}}
+                ],
+                "releases": [
+                    {
+                        "id": "r1",
+                        "status": "Official",
+                        "release-group": {"id": "rg-ep", "title": "Song EP", "primary-type": "EP"},
+                    },
+                    {
+                        "id": "r2",
+                        "status": "Pseudo-Release",
+                        "release-group": {
+                            "id": "rg-single",
+                            "title": "Song",
+                            "primary-type": "Single",
+                        },
+                    },
+                    {
+                        "id": "r3",
+                        "status": "Official",
+                        "release-group": {
+                            "id": "rg-broadcast",
+                            "title": "Radio",
+                            "primary-type": "Broadcast",
+                        },
+                    },
+                    {
+                        "id": "r4",
+                        "status": "Bootleg",
+                        "release-group": {
+                            "id": "rg-bootleg",
+                            "title": "Boot",
+                            "primary-type": "Album",
+                        },
+                    },
+                ],
+            }
+        ],
+    }
+    server = Server(clock, {"/ws/2/recording": [(200, body)]})
+
+    recs = await client(server, clock).search_recordings(
+        SearchTerms(artist="Artist", track="Song"), SearchMode.EXACT
+    )
+
+    assert len(recs) == 1
+    assert [(g.id, g.primary_type) for g in recs[0].release_groups] == [
+        ("rg-ep", "EP"),
+        ("rg-single", "Single"),
+    ]
+
+
+async def test_artist_release_groups_keeps_album_ep_single_and_drops_broadcast_other():
+    clock = FakeClock()
+    artist = [{"name": "Artist", "artist": {"id": "a1", "sort-name": "Artist"}}]
+    body = {
+        "release-group-count": 5,
+        "release-groups": [
+            {"id": "rg1", "title": "Alb", "primary-type": "Album", "artist-credit": artist},
+            {"id": "rg2", "title": "Ep", "primary-type": "EP", "artist-credit": artist},
+            {"id": "rg3", "title": "Sgl", "primary-type": "Single", "artist-credit": artist},
+            {"id": "rg4", "title": "Bc", "primary-type": "Broadcast", "artist-credit": artist},
+            {"id": "rg5", "title": "Oth", "primary-type": "Other", "artist-credit": artist},
+        ],
+    }
+    server = Server(clock, {"/ws/2/release-group@0": [(200, body)]})
+
+    groups = await client(server, clock).artist_release_groups("a1")
+
+    assert [(g.id, g.primary_type) for g in groups] == [
+        ("rg1", "Album"),
+        ("rg2", "EP"),
+        ("rg3", "Single"),
+    ]

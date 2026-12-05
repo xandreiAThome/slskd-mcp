@@ -502,6 +502,9 @@ class ReleaseGroupChoiceOut(BaseModel):
     release_group_mbid: str
     title: str
     artist: str
+    primary_type: str | None = Field(
+        description='Primary Release group type: "Album", "EP", or "Single"'
+    )
     disambiguation: str | None = Field(
         description='What tells Release groups of one title apart, e.g. "Blue Album"'
     )
@@ -1046,6 +1049,7 @@ def _release_group(choice_id: str, g: ReleaseGroupSummary) -> ReleaseGroupChoice
         release_group_mbid=g.id,
         title=g.title,
         artist=g.artist,
+        primary_type=g.primary_type,
         disambiguation=g.disambiguation,
         first_release_date=g.first_release_date,
     )

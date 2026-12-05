@@ -30,7 +30,7 @@ Continues the flow wherever it stopped; may return another `needs_choice`. Besid
 
 | Kind | Raised by |
 |---|---|
-| Release group | Ambiguous request by fields or free text, or only close matches ([`request-flow.md`](request-flow.md)); each choice shows title, artist and `disambiguation`, and `first_release_date` only when known |
+| Release group | Ambiguous request by fields or free text, or only close matches ([`request-flow.md`](request-flow.md)); each choice shows title, artist, `primary_type` (`Album`, `EP`, or `Single`) and `disambiguation`, and `first_release_date` only when known |
 | Duplicate | `other-edition`, `track-elsewhere`, `possible`, `downloading`, `held` ([`duplicates.md`](duplicates.md)); `duplicates` lists them strongest first, and the one choice, `download_anyway`, goes on to the Soulseek search |
 | Candidate | The top-N shortlist with quality detail |
 | Near-miss | Nothing qualified; accept the best near-miss once |

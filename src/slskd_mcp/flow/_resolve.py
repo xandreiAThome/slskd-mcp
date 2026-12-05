@@ -179,6 +179,22 @@ def _found_recordings(
     return Found(groups[:cap], Wanted(wanted.input, wanted.terms, ids), tuple(tried), close)
 
 
+_PRIMARY_TYPE_RANK = {"album": 0, "ep": 1, "single": 2}
+
+
+def _group_rank(group: ReleaseGroupSummary) -> tuple[int, bool]:
+    """Prefer Album > EP > Single, and within each tier prefer no secondary types."""
+    return (
+        _PRIMARY_TYPE_RANK.get((group.primary_type or "").casefold(), 3),
+        bool(group.secondary_types),
+    )
+
+
+def _preferred_groups(groups: tuple[ReleaseGroupSummary, ...]) -> tuple[ReleaseGroupSummary, ...]:
+    best = min(_group_rank(g) for g in groups)
+    return tuple(g for g in groups if _group_rank(g) == best)
+
+
 def _on_the_artists_albums(
     recordings: Iterable[RecordingSummary],
     artist: str | None,
@@ -189,9 +205,8 @@ def _on_the_artists_albums(
     kept: list[RecordingSummary] = []
     for r in recordings:
         groups = tuple(g for g in r.release_groups if alike(artist, g.artist))
-        studio = tuple(g for g in groups if not g.secondary_types)
         if groups:
-            kept.append(replace(r, release_groups=studio or groups))
+            kept.append(replace(r, release_groups=_preferred_groups(groups)))
     return kept
 
 

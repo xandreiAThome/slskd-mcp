@@ -511,3 +511,108 @@ async def test_query_substring_matches_suffixed_title(tmp_path: Path):
         "Genshin Impact - Realm of Tranquil Eternity (Original Game Soundtrack)"
     ]
     assert "nothing named exactly" in result.question
+
+
+async def test_same_titled_album_ep_and_single_are_offered_with_primary_type(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    album = replace(
+        ok_computer(), id="rel-album", release_group_id="rg-album", primary_type="Album"
+    )
+    ep = replace(ok_computer(), id="rel-ep", release_group_id="rg-ep", primary_type="EP")
+    single = replace(
+        ok_computer(), id="rel-single", release_group_id="rg-single", primary_type="Single"
+    )
+    w.mb.add_group(album)
+    w.mb.add_group(ep)
+    w.mb.add_group(single)
+
+    [result] = await w.flow.request([RequestItem(artist="Radiohead", release="OK Computer")])
+
+    assert isinstance(result, NeedsReleaseGroupChoice)
+    assert [(c.release_group.id, c.release_group.primary_type) for c in result.choices] == [
+        ("rg-album", "Album"),
+        ("rg-ep", "EP"),
+        ("rg-single", "Single"),
+    ]
+
+
+async def test_single_track_prefers_album_over_ep_over_single(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    single = replace(
+        ok_computer(), id="rel-single", release_group_id="rg-single", primary_type="Single"
+    )
+    ep = replace(ok_computer(), id="rel-ep", release_group_id="rg-ep", primary_type="EP")
+    album = replace(
+        ok_computer(), id="rel-album", release_group_id="rg-album", primary_type="Album"
+    )
+    w.mb.add_group(single)
+    w.mb.add_group(ep)
+    w.mb.add_group(album)
+    share_flac(w, "u")
+
+    [result] = await w.flow.request([RequestItem(artist="Radiohead", track="Paranoid Android")])
+
+    assert isinstance(result, NeedsChoice)
+    assert result.release.release_group_id == "rg-album"
+
+
+async def test_single_track_prefers_primary_type_tier_over_no_secondary_types(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    single = replace(
+        ok_computer(),
+        id="rel-single",
+        release_group_id="rg-single",
+        primary_type="Single",
+        secondary_types=(),
+    )
+    comp = replace(
+        ok_computer(),
+        id="rel-comp",
+        release_group_id="rg-comp",
+        primary_type="Album",
+        secondary_types=("Compilation",),
+    )
+    w.mb.add_group(single)
+    w.mb.add_group(comp)
+    share_flac(w, "u")
+
+    [result] = await w.flow.request([RequestItem(artist="Radiohead", track="Paranoid Android")])
+
+    assert isinstance(result, NeedsChoice)
+    assert result.release.release_group_id == "rg-comp"
+
+
+async def test_single_track_prefers_no_secondary_types_within_same_primary_type_tier(
+    tmp_path: Path,
+):
+    w = free_text_world(tmp_path)
+    live_ep = replace(
+        ok_computer(),
+        id="rel-ep-live",
+        release_group_id="rg-ep-live",
+        primary_type="EP",
+        secondary_types=("Live",),
+    )
+    studio_ep = replace(
+        ok_computer(),
+        id="rel-ep",
+        release_group_id="rg-ep",
+        primary_type="EP",
+        secondary_types=(),
+    )
+    single = replace(
+        ok_computer(),
+        id="rel-single",
+        release_group_id="rg-single",
+        primary_type="Single",
+        secondary_types=(),
+    )
+    w.mb.add_group(live_ep)
+    w.mb.add_group(studio_ep)
+    w.mb.add_group(single)
+    share_flac(w, "u")
+
+    [result] = await w.flow.request([RequestItem(artist="Radiohead", track="Paranoid Android")])
+
+    assert isinstance(result, NeedsChoice)
+    assert result.release.release_group_id == "rg-ep"

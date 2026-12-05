@@ -45,7 +45,9 @@ many pages at most."""
 _BROWSED_SCORE = 100
 """A browsed Release group has no search score; it was named exactly, so it counts as a full
 match."""
-_OFFICIAL_ALBUM = "status:official AND primarytype:album"
+_ELIGIBLE_RELEASE = 'status:(official OR "pseudo-release") AND primarytype:(album OR ep OR single)'
+_ALLOWED_STATUSES = frozenset({"official", "pseudo-release"})
+_ALLOWED_PRIMARY_TYPES = frozenset({"album", "ep", "single"})
 _LUCENE_SPECIAL = re.compile(r'([+\-&|!(){}\[\]^"~*?:\\/])')
 _LUCENE_OPERATOR = re.compile(r"\b(AND|OR|NOT)\b")
 _NO_LABEL = "[no label]"
@@ -133,7 +135,7 @@ class MusicBrainz:
             return _by_score(
                 _group_summary(r.release_group, _credit_name(r.artist_credit), r.score)
                 for r in page.releases
-                if r.release_group and _is_official_album(r.status, r.release_group)
+                if r.release_group and _is_eligible_release(r.status, r.release_group)
             )
 
         params = _search_params(fields, terms.query, mode)
@@ -159,7 +161,7 @@ class MusicBrainz:
                         r.release_group, _credit_name(r.artist_credit) or artist, rec.score
                     )
                     for r in rec.releases
-                    if r.release_group and _is_official_album(r.status, r.release_group)
+                    if r.release_group and _is_eligible_release(r.status, r.release_group)
                 )
                 if groups:
                     recordings.append(
@@ -189,7 +191,7 @@ class MusicBrainz:
         return sorted(artists, key=lambda a: -a.score)
 
     async def artist_release_groups(self, artist_id: str) -> list[ReleaseGroupSummary]:
-        """The artist's album Release groups, in MusicBrainz's order."""
+        """The artist's Album, EP and Single Release groups, in MusicBrainz's order."""
         groups: list[ReleaseGroupSummary] = []
         offset = 0
         while True:
@@ -197,7 +199,7 @@ class MusicBrainz:
                 "/release-group",
                 {
                     "artist": artist_id,
-                    "type": "album",
+                    "type": "album|ep|single",
                     "inc": "artist-credits",
                     "limit": str(PAGE_SIZE),
                     "offset": str(offset),
@@ -210,7 +212,7 @@ class MusicBrainz:
             groups += [
                 _group_summary(g, _credit_name(g.artist_credit), _BROWSED_SCORE)
                 for g in page.release_groups
-                if _is_official_album("official", g)
+                if _is_eligible_release("official", g)
             ]
             offset += len(page.release_groups)
             if not page.release_groups or offset >= page.release_group_count:
@@ -357,13 +359,13 @@ def _search_params(
         clauses = [f"{name}:({_words(value)})" for name, value in present]
     if query:
         clauses.insert(0, f"({_words(query)})")
-    return {**params, "query": " AND ".join([*clauses, _OFFICIAL_ALBUM])}
+    return {**params, "query": " AND ".join([*clauses, _ELIGIBLE_RELEASE])}
 
 
-def _is_official_album(status: str | None, group: _WireReleaseGroup) -> bool:
-    return (status or "").casefold() == "official" and (
+def _is_eligible_release(status: str | None, group: _WireReleaseGroup) -> bool:
+    return (status or "").casefold() in _ALLOWED_STATUSES and (
         group.primary_type or ""
-    ).casefold() == "album"
+    ).casefold() in _ALLOWED_PRIMARY_TYPES
 
 
 def _group_summary(group: _WireReleaseGroup, artist: str, score: int) -> ReleaseGroupSummary:
@@ -375,6 +377,7 @@ def _group_summary(group: _WireReleaseGroup, artist: str, score: int) -> Release
         first_release_date=group.first_release_date or None,
         score=score,
         disambiguation=group.disambiguation or None,
+        primary_type=group.primary_type or None,
         secondary_types=tuple(group.secondary_types),
     )
 
