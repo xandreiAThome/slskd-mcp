@@ -532,6 +532,8 @@ class Download:
     pinned_edition: bool = False
     """The user explicitly requested a Release by MBID, so filing must not adopt another
     edition from embedded tags."""
+    auto_download: bool = False
+    """Queue fallbacks automatically without asking, whether set via config or per-call."""
 
 
 # --- Flags and Unavailables ------------------------------------------------------

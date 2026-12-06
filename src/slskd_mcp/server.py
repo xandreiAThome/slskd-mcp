@@ -267,6 +267,10 @@ class App:
         """Release what start and the tool calls opened (the Stores), at shutdown."""
         self._close()
 
+    async def run_poller(self) -> None:
+        """Run the in-process background download poller for the MCP server lifespan."""
+        await self.flow.run_poller()
+
     def services(self) -> Services:
         if self._services is None:
             self.refresh()
@@ -1604,6 +1608,7 @@ def build_server(app: App) -> MCPServer:
         # In the background: a slow or unreachable server mustn't hold up the handshake.
         async with anyio.create_task_group() as tasks:
             tasks.start_soon(app.probe_library_index)
+            tasks.start_soon(app.run_poller)
             yield
             tasks.cancel_scope.cancel()
 

@@ -15,7 +15,7 @@ From [Saving and retrying Flags and Unavailables](https://github.com/xandreiATho
 
 | Table | Holds |
 |---|---|
-| Download | One per Download: see [`downloads.md`](downloads.md). Also the Release's excluded uploaders and attempt count while failures are being handled, how many times in a row filing it has failed, and whether its edition was explicitly pinned by MBID |
+| Download | One per Download: see [`downloads.md`](downloads.md). Also the Release's excluded uploaders and attempt count while failures are being handled, how many times in a row filing it has failed, whether its edition was explicitly pinned by MBID, and whether `auto_download` was enabled |
 | Flag | One per (subject, kind) |
 | Unavailable | One per (Release ID, Track or none) |
 | Genre override | One per Release group |
