@@ -203,6 +203,17 @@ _AUDIO_EXTENSIONS = frozenset(
         "dsf",
     }
 )
+
+
+def has_audio_files(folder: Path) -> bool:
+    """Whether `folder` (or any subdirectory) contains at least one audio file."""
+    if not folder.is_dir():
+        return False
+    for _, _, filenames in os.walk(folder):
+        for name in filenames:
+            if name.rpartition(".")[2].lower() in _AUDIO_EXTENSIONS:
+                return True
+    return False
 _UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
 

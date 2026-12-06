@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import shutil
@@ -42,7 +43,14 @@ from slskd_mcp.errors import (
     NotFound,
     ServiceUnavailable,
 )
-from slskd_mcp.filing import Filed, ToFile, WeakMatch, embedded_release_id, target_folder
+from slskd_mcp.filing import (
+    Filed,
+    ToFile,
+    WeakMatch,
+    embedded_release_id,
+    has_audio_files,
+    target_folder,
+)
 from slskd_mcp.flow._elsewhere import check_elsewhere, set_elsewhere_url
 from slskd_mcp.flow._genre import (
     GenreFit,
@@ -751,14 +759,7 @@ class Flow:
             pinned_edition=pinned_edition,
         )
         if tried.replaces is not None:
-            # One Download per Candidate: drop the replaced Download before saving the new one
-            # so a failed Staging removal never leaves both records in state.db.
-            try:
-                self._drop_download(s, tried.replaces)
-            except OSError:
-                with suppress(Exception):
-                    await self._cancel_transfers(s, download)
-                raise
+            self._drop_download(s, tried.replaces)
         s.store.save_download(download)
         if missing_flag_id is None:
             s.store.clear_unavailables(release.release_group_id, track)
@@ -1063,7 +1064,8 @@ class Flow:
                     "isn't one (cancel it instead)"
                 )
             if action == "discard":
-                return Discarded(d.id, self._drop_download(s, d.id))
+                deleted, leftover = self._drop_download(s, d.id)
+                return Discarded(d.id, deleted, leftover=leftover)
             anyway = replace(d, allow_duplicate=True, duplicate_of=())
             s.store.save_download(anyway)
             return await self._file(s, anyway, s.config.staging / d.staging_subfolder)
@@ -1078,7 +1080,8 @@ class Flow:
             )
         await self._cancel_transfers(s, d)
         if action == "cancel":
-            return Cancelled(d.id, self._drop_download(s, d.id))
+            deleted, leftover = self._drop_download(s, d.id)
+            return Cancelled(d.id, deleted, leftover=leftover)
         async with self._falling_back:
             current = s.store.download(d.id)
             if current is None:
@@ -1095,18 +1098,22 @@ class Flow:
             if not t.is_completed:
                 await s.slskd.cancel(d.candidate.username, t.transfer_id)
 
-    def _drop_download(self, s: Services, download_id: str) -> Path | None:
-        """Delete a Download's Staging folder (with any partial files) and its record;
-        return the folder if it was there."""
+    def _drop_download(self, s: Services, download_id: str) -> tuple[Path | None, Path | None]:
+        """Delete a Download's record and, if no other active Download or Flag shares its
+        Staging folder, best-effort remove that folder and prune empty ancestors. Returns
+        `(deleted, leftover)`."""
         d = s.store.download(download_id)
         if d is None:
             self._fallbacks.pop(download_id, None)
-            return None
-        deleted = _remove_staging_dir(s.config.staging / d.staging_subfolder)
+            return None, None
         self._fallbacks.pop(download_id, None)
         self._staging_rechecked.discard(d.batch_id)
         s.store.delete_download(download_id)
-        return deleted
+        if s.store.staging_subfolder_in_use(d.staging_subfolder):
+            return None, None
+        return _remove_staging_dir(
+            s.config.staging / d.staging_subfolder, staging_root=s.config.staging
+        )
 
     # --- Failures, step 1: retry from the same Candidate -------------------------
 
@@ -1422,13 +1429,19 @@ class Flow:
         if isinstance(target, Unavailable):
             s.store.delete_unavailable(target.id)
             return Dismissed(target.id)
-        deleted = (
-            _remove_staging_dir(s.config.staging / target.staging_subfolder)
-            if delete_files and target.blocking and target.staging_subfolder
-            else None
-        )
         s.store.delete_flag(target.id)
-        return Dismissed(target.id, deleted=deleted)
+        if (
+            delete_files
+            and target.blocking
+            and target.staging_subfolder
+            and not s.store.staging_subfolder_in_use(target.staging_subfolder)
+        ):
+            deleted, leftover = _remove_staging_dir(
+                s.config.staging / target.staging_subfolder, staging_root=s.config.staging
+            )
+        else:
+            deleted, leftover = None, None
+        return Dismissed(target.id, deleted=deleted, leftover=leftover)
 
     async def _retry_entry(
         self, s: Services, target: Flag | Unavailable, mbid: str | None
@@ -1915,22 +1928,56 @@ def _staging_dir_exists(folder: Path) -> bool:
     return folder.is_dir()
 
 
-def _remove_staging_dir(folder: Path) -> Path | None:
-    """Remove `folder` if present (revalidating on NFS); return it if it was removed."""
+_log = logging.getLogger(__name__)
+
+
+def _prune_empty_ancestors(folder: Path, staging_root: Path) -> None:
+    """Remove empty parent directories of `folder` up to, but never including, `staging_root`."""
+    root = Path(os.path.normpath(os.path.abspath(staging_root)))
+    curr = Path(os.path.normpath(os.path.abspath(folder))).parent
+    while curr != root and curr.is_relative_to(root):
+        try:
+            curr.rmdir()
+        except OSError:
+            break
+        curr = curr.parent
+
+
+def _remove_staging_dir(
+    folder: Path, *, staging_root: Path | None = None
+) -> tuple[Path | None, Path | None]:
+    """Best-effort removal of `folder` (revalidating on NFS) plus empty ancestor pruning.
+    Never raises `OSError`. Returns `(deleted, leftover)`."""
     if not _staging_dir_exists(folder):
-        return None
+        if staging_root is not None:
+            _prune_empty_ancestors(folder, staging_root)
+        return None, None
     root_missing = False
+    failed = False
 
     def _on_error(_func: Callable[..., object], path: str, exc: BaseException) -> None:
-        nonlocal root_missing
+        nonlocal root_missing, failed
         if isinstance(exc, FileNotFoundError):
             if Path(path) == folder:
                 root_missing = True
             return
+        if isinstance(exc, OSError):
+            failed = True
+            _log.warning("could not remove staging path %s: %s", path, exc)
+            return
         raise exc
 
-    shutil.rmtree(folder, onexc=_on_error)
-    return None if root_missing else folder
+    try:
+        shutil.rmtree(folder, onexc=_on_error)
+    except OSError as exc:
+        failed = True
+        _log.warning("could not remove staging folder %s: %s", folder, exc)
+
+    if failed:
+        return None, folder
+    if staging_root is not None:
+        _prune_empty_ancestors(folder, staging_root)
+    return (None, None) if root_missing else (folder, None)
 
 
 def _missing(folder: Path, names: Sequence[str]) -> list[str]:
@@ -1957,12 +2004,30 @@ def _filed_effects(
     adopted_from: Release | None,
     outcome: Filed,
 ) -> tuple[tuple[FilingNote, ...], ThinGenre | None]:
-    """Clear blocking Flags, build notes, and attach Library paths to any thin-genre Flag."""
+    """Clear blocking Flags, clean up Staging if unreferenced and audio-free, build notes,
+    and attach Library paths to any thin-genre Flag."""
     s.store.clear_blocking_flags(release.id, staging_subfolder)
     if adopted_from is not None:
         s.store.clear_blocking_flags(adopted_from.id, staging_subfolder)
+    leftover: Path | None = None
+    if not s.store.staging_subfolder_in_use(staging_subfolder):
+        folder = s.config.staging / staging_subfolder
+        if _staging_dir_exists(folder):
+            if not has_audio_files(folder):
+                _, leftover = _remove_staging_dir(folder, staging_root=s.config.staging)
+        else:
+            _prune_empty_ancestors(folder, s.config.staging)
     adopted = (adopted_from, release) if adopted_from is not None else None
     notes = _filing_notes(outcome, s.config.download.quality, adopted=adopted)
+    if leftover is not None:
+        notes = (
+            *notes,
+            FilingNote(
+                "staging-leftover",
+                f"Staging folder {leftover} could not be removed; delete it by hand.",
+                (leftover,),
+            ),
+        )
     thin = attach_to_thin_genre(s, release, outcome.paths)
     return notes, thin
 
