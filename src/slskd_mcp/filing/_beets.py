@@ -16,13 +16,14 @@ import threading
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import anyio.to_thread
 import beets
 import beets.metadata_plugins
 import beets.plugins
 import beets.util
+import mutagen
 from beets.autotag import AlbumInfo, Recommendation, TrackInfo
 from beets.autotag.match import AlbumMatch, TrackMatch
 from beets.importer import (
@@ -49,6 +50,9 @@ from mediafile import (  # pyright: ignore[reportMissingTypeStubs]
     MP4ListStorageStyle,
     UnreadableFileError,
 )
+from mutagen._vorbis import VCommentDict
+from mutagen.id3 import ID3, TMCL
+from mutagen.mp4 import MP4, MP4FreeForm
 
 from slskd_mcp.domain import (
     ArtistCredit,
@@ -119,6 +123,30 @@ def _register_role_fields() -> None:
 
 
 _register_role_fields()
+
+
+def _write_performers(path: Path, performers: tuple[tuple[str, str], ...]) -> None:
+    """Write performer credits in Picard's format (Vorbis PERFORMER, ID3 TMCL, MP4 iTunes atom)."""
+    audio = cast(Any, mutagen.File(path))  # pyright: ignore[reportUnknownMemberType, reportPrivateImportUsage]
+    if audio is None or audio.tags is None:
+        return
+    formatted = [f"{artist} ({role})" if role else artist for role, artist in performers]
+    tags = audio.tags
+    if isinstance(tags, ID3):
+        cast(Any, tags).setall(
+            "TMCL",
+            [TMCL(encoding=3, people=[[role, artist] for role, artist in performers])],
+        )
+    elif isinstance(audio, MP4):
+        tags["----:com.apple.iTunes:PERFORMER"] = [
+            MP4FreeForm(s.encode("utf-8")) for s in formatted
+        ]
+    elif isinstance(tags, VCommentDict):
+        tags["performer"] = formatted
+    else:
+        return
+    cast(Any, audio).save()
+
 
 _lock = threading.Lock()
 
@@ -584,7 +612,11 @@ class _Run:
                     tags[field_name] = list(values)
 
     def on_written(self, item: Item, path: bytes) -> None:
-        self.written.add(_path(path))
+        file_path = _path(path)
+        track = _track_for_item(self.to_file.release, item)
+        if track is not None and track.performers:
+            _write_performers(file_path, track.performers)
+        self.written.add(file_path)
 
     def on_files(self, session: ImportSession, task: ImportTask) -> None:
         # beets logs a failed tag write and carries on; an untagged file is not filed.

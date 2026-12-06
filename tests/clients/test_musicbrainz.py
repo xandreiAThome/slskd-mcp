@@ -1223,3 +1223,75 @@ async def test_lookup_release_extracts_role_credits_and_merges_release_relations
     assert t1.directors == ("Stanley Donwood",)
     assert t1.arrangers == ("Release Arranger",)
     assert len(server.requests) == 1
+
+
+async def test_lookup_release_extracts_performers_with_attributes_and_merges_release_relations():
+    clock = FakeClock()
+    body = fixture("musicbrainz", "release-ok-computer-us")
+    body["relations"] = [
+        {
+            "type": "performer",
+            "artist": {"name": "London Philharmonic Orchestra"},
+            "attributes": [],
+        },
+        {
+            "type": "instrument",
+            "artist": {"name": "Budapest Scoring"},
+            "attributes": ["harp"],
+        },
+    ]
+    body["media"][0]["tracks"][0]["recording"]["relations"] = [
+        {
+            "type": "instrument",
+            "artist": {"name": "陈致逸"},
+            "attributes": ["guitar", "piano"],
+        },
+        {
+            "type": "instrument",
+            "artist": {"name": "高胜寒"},
+            "attributes": ["solo", "violin"],
+        },
+        {
+            "type": "instrument",
+            "artist": {"name": "Erhu Player"},
+            "attributes": ["violin"],
+            "attribute-credits": {"violin": "erhu"},
+        },
+        {
+            "type": "vocal",
+            "artist": {"name": "林禾"},
+            "attributes": [],
+        },
+        {
+            "type": "vocal",
+            "artist": {"name": "Lead Singer"},
+            "attributes": ["guest", "lead vocals"],
+        },
+        # Duplicate of release-level performer
+        {
+            "type": "performer",
+            "artist": {"name": "London Philharmonic Orchestra"},
+            "attributes": [],
+        },
+    ]
+    body["media"][0]["tracks"][1]["recording"]["relations"] = []
+    server = Server(clock, {f"/ws/2/release/{US}": [(200, body)]})
+
+    release = await client(server, clock).lookup_release(US)
+
+    assert release is not None
+    assert release.tracks[0].performers == (
+        ("guitar", "陈致逸"),
+        ("piano", "陈致逸"),
+        ("solo violin", "高胜寒"),
+        ("erhu", "Erhu Player"),
+        ("vocals", "林禾"),
+        ("guest lead vocals", "Lead Singer"),
+        ("", "London Philharmonic Orchestra"),
+        ("harp", "Budapest Scoring"),
+    )
+    assert release.tracks[1].performers == (
+        ("", "London Philharmonic Orchestra"),
+        ("harp", "Budapest Scoring"),
+    )
+    assert len(server.requests) == 1

@@ -84,6 +84,8 @@ class Track:
     engineers: tuple[str, ...] = ()
     mixers: tuple[str, ...] = ()
     directors: tuple[str, ...] = ()
+    performers: tuple[tuple[str, str], ...] = ()
+    """Performer credits as `(role, artist)` pairs (`role` is `""` when unattributed)."""
     genres: tuple[Genre, ...] = ()
     """The recording's own MusicBrainz genres, if any."""
 

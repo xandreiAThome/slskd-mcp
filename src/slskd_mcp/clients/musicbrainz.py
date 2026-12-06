@@ -460,6 +460,10 @@ class _WireRelation(_Wire):
     type: str = ""
     artist: _WireRelationArtist | None = None
     work: _WireWork | None = None
+    attributes: list[str] = Field(default_factory=lambda: cast(list[str], []))
+    attribute_credits: dict[str, str] = Field(
+        default_factory=lambda: cast(dict[str, str], {}), alias="attribute-credits"
+    )
 
 
 class _WireGenre(_Wire):
@@ -624,10 +628,29 @@ class _WireRelease(_Credited, _WithGenres):
 _ARRANGER_REL_TYPES = frozenset({"arranger", "instrument arranger", "vocal arranger"})
 _ENGINEER_REL_TYPES = frozenset({"engineer", "recording", "mastering", "audio", "sound"})
 _DIRECTOR_REL_TYPES = frozenset({"director", "art direction"})
+_PERFORMER_REL_TYPES = frozenset({"performer", "instrument", "vocal"})
+_PERFORMER_QUALIFIERS = frozenset({"additional", "guest", "solo", "minor"})
 
 
 def _str_list() -> list[str]:
     return []
+
+
+def _performer_list() -> list[tuple[str, str]]:
+    return []
+
+
+def _performer_roles(rel: _WireRelation) -> list[str]:
+    qualifiers = [a for a in rel.attributes if a in _PERFORMER_QUALIFIERS]
+    roles = [
+        rel.attribute_credits.get(a, a) for a in rel.attributes if a not in _PERFORMER_QUALIFIERS
+    ]
+    prefix = " ".join(qualifiers)
+    if roles:
+        return [f"{prefix} {r}" if prefix else r for r in roles]
+    if rel.type == "vocal":
+        return [f"{prefix} vocals" if prefix else "vocals"]
+    return [prefix]
 
 
 @dataclass
@@ -638,6 +661,7 @@ class _RoleCredits:
     engineers: list[str] = field(default_factory=_str_list)
     mixers: list[str] = field(default_factory=_str_list)
     directors: list[str] = field(default_factory=_str_list)
+    performers: list[tuple[str, str]] = field(default_factory=_performer_list)
 
 
 def _extract_role_credits(relations: Iterable[_WireRelation]) -> _RoleCredits:
@@ -658,6 +682,9 @@ def _extract_role_credits(relations: Iterable[_WireRelation]) -> _RoleCredits:
             roles.mixers.append(name)
         elif rel.type in _DIRECTOR_REL_TYPES:
             roles.directors.append(name)
+        elif rel.type in _PERFORMER_REL_TYPES:
+            for role in _performer_roles(rel):
+                roles.performers.append((role, name))
     return roles
 
 
@@ -720,6 +747,7 @@ def _track_to_domain(
         engineers=tuple(dict.fromkeys((*roles.engineers, *release_roles.engineers))),
         mixers=tuple(dict.fromkeys((*roles.mixers, *release_roles.mixers))),
         directors=tuple(dict.fromkeys((*roles.directors, *release_roles.directors))),
+        performers=tuple(dict.fromkeys((*roles.performers, *release_roles.performers))),
         genres=_genres(rec.genres),
     )
     return parsed, work_languages
