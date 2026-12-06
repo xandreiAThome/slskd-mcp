@@ -963,3 +963,54 @@ def test_every_key_the_generated_config_owns_is_refused_in_the_beets_passthrough
             accepted.append(key)
 
     assert accepted == []
+
+
+async def test_filing_writes_per_track_genres_falling_back_to_release_genres(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    stage_release(f.staged, release)
+    first_rec = release.tracks[0].recording_id
+
+    outcome = await f.filer().file(
+        ToFile(
+            release=release,
+            folder=f.staged,
+            genres=("art rock",),
+            track_genres={first_rec: ("shoegaze", "dream pop")},
+        )
+    )
+
+    assert isinstance(outcome, Filed)
+    tags = [mediafile.MediaFile(p) for p in sorted(outcome.paths)]
+    assert tags[0].genres == ["shoegaze", "dream pop"]
+    assert tags[1].genres == ["art rock"]
+    assert tags[2].genres == ["art rock"]
+
+
+async def test_retag_genre_preserves_recording_genres_and_updates_fallback_tracks(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    stage_release(f.staged, release)
+    first_rec = release.tracks[0].recording_id
+    filer = f.filer()
+
+    outcome = await filer.file(
+        ToFile(
+            release=release,
+            folder=f.staged,
+            genres=("art rock",),
+            track_genres={first_rec: ("shoegaze", "dream pop")},
+        )
+    )
+    assert isinstance(outcome, Filed)
+
+    await filer.retag_genre(
+        outcome.paths,
+        ("alternative rock", "art rock"),
+        track_genres={first_rec: ("shoegaze", "dream pop")},
+    )
+
+    tags = [mediafile.MediaFile(p) for p in sorted(outcome.paths)]
+    assert tags[0].genres == ["shoegaze", "dream pop"]
+    assert tags[1].genres == ["alternative rock", "art rock"]
+    assert tags[2].genres == ["alternative rock", "art rock"]

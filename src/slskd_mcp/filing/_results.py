@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from slskd_mcp.domain import Release, Track
+
+
+def _empty_track_genres() -> dict[str, tuple[str, ...]]:
+    return {}
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -16,7 +21,9 @@ class ToFile:
     folder: Path
     """The staging subfolder holding the Release's files."""
     genres: tuple[str, ...] = ()
-    """Up to three specific genres, written to the files' genre tag."""
+    """Release-level decided specific genres, used for Tracks without recording genres."""
+    track_genres: Mapping[str, tuple[str, ...]] = field(default_factory=_empty_track_genres)
+    """Per-Track recording genres keyed by `recording_id`, replacing `genres` for those Tracks."""
     track: Track | None = None
     """Set for a single Track: the folder holds only its file, placed into the Release's
     folder in the Ready folder like the rest of the Release would be."""

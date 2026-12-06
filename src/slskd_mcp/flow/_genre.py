@@ -30,7 +30,7 @@ from slskd_mcp.flow._results import (
 )
 from slskd_mcp.flow._services import Services
 from slskd_mcp.flow._text import is_mbid
-from slskd_mcp.genres import Decided, GenreSources, decide
+from slskd_mcp.genres import Decided, GenreSources, decide, recording_genres_map, track_genres
 from slskd_mcp.ids import new_id
 
 
@@ -120,7 +120,7 @@ async def queued_under(s: Services, release: Release, genre: GenreFit) -> ThinGe
     if not is_thin(s, release):
         # A file that can't be retagged leaves the Flag; retrying it rewrites the tags.
         with suppress(FilingFailed):
-            await _no_longer_thin(s, release.release_group_id, genre.decided.genres)
+            await _no_longer_thin(s, release, genre.decided.genres)
     return None
 
 
@@ -152,7 +152,7 @@ async def settle_thin_genre(
         return None, ()
     genres = decide(GenreSources.of(release)).genres
     try:
-        retagged = await _no_longer_thin(s, release.release_group_id, genres)
+        retagged = await _no_longer_thin(s, release, genres)
     except FilingFailed as e:
         note = FilingNote(
             "retag-failed",
@@ -182,7 +182,7 @@ async def retry_thin_genre(s: Services, flag: Flag) -> Retagged | StillThin | No
     if is_thin(s, release):
         return StillThin(release, ThinGenre(flag.subject, flag.genres, flag.id))
     genres = decide(GenreSources.of(release)).genres
-    paths = await _no_longer_thin(s, flag.subject, genres)
+    paths = await _no_longer_thin(s, release, genres)
     return Retagged(release, genres, paths)
 
 
@@ -229,20 +229,25 @@ def _ready_paths(raw_paths: tuple[str, ...], ready: Path) -> tuple[Path, ...]:
 
 
 async def _no_longer_thin(
-    s: Services, release_group_id: str, genres: tuple[str, ...]
+    s: Services, release: Release, genres: tuple[str, ...]
 ) -> tuple[Path, ...]:
     """The Release group has enough votes now: its thin-genre Flag, if any, clears, and only
     the `genre` tag of files still sitting in the Ready folder is rewritten (a Download not
-    yet tagged will be tagged with `genres`). Files already moved to the Library are never
-    touched. Returns the files retagged."""
-    flag = s.store.thin_genre_flag(release_group_id)
+    yet tagged will be tagged with `genres`, preserving recording genres on Tracks that have
+    them). Files already moved to the Library are never touched. Returns the files retagged."""
+    flag = s.store.thin_genre_flag(release.release_group_id)
     if flag is None:
         return ()
+    per_track = recording_genres_map(release)
     paths = _ready_paths(flag.library_paths, s.config.ready)
     if paths:
-        await s.filer.retag_genre(paths, genres)
-    for d in s.store.downloads_of(release_group_id):
-        s.store.save_download(replace(d, genres=genres))
+        await s.filer.retag_genre(paths, genres, track_genres=per_track)
+    for d in s.store.downloads_of(release.release_group_id):
+        if d.track is not None:
+            effective = per_track.get(d.track.recording_id) or track_genres(d.track, genres)
+        else:
+            effective = genres
+        s.store.save_download(replace(d, genres=effective))
     s.store.delete_flag(flag.id)
     return paths
 

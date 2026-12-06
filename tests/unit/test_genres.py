@@ -1,7 +1,14 @@
 from __future__ import annotations
 
-from slskd_mcp.domain import Genre
-from slskd_mcp.genres import Decided, GenreSources, decide, is_thin
+from slskd_mcp.domain import Genre, Release, Track
+from slskd_mcp.genres import (
+    Decided,
+    GenreSources,
+    decide,
+    is_thin,
+    recording_genres_map,
+    track_genres,
+)
 
 
 def mb(*genres: tuple[str, int]) -> tuple[Genre, ...]:
@@ -99,3 +106,44 @@ def test_thin_counts_distinct_positively_voted_genres():
     assert is_thin(mb(("art-rock", 2), ("Art Rock", 3)), 1)
     assert not is_thin(mb(("rock", 1), ("pop", 1)), 1)
     assert not is_thin(mb(("rock", 1)), 0)
+
+
+def test_track_genres_replaces_release_genres_when_recording_has_positive_votes():
+    track = Track(
+        medium=1,
+        position=1,
+        title="Airbag",
+        length_ms=284400,
+        recording_id="rec-1",
+        genres=mb(("art-rock", 2), ("shoegaze", 3), ("Art Rock", 2), ("pop", 0), ("metal", -1)),
+    )
+
+    assert track_genres(track, ("alternative rock", "indie rock")) == ("art-rock", "shoegaze")
+
+
+def test_track_genres_falls_back_to_release_genres_when_recording_has_no_positive_votes():
+    empty = Track(1, 1, "Airbag", 284400, "rec-1", genres=())
+    zero = Track(1, 2, "Paranoid Android", 383000, "rec-2", genres=mb(("rock", 0), ("pop", -1)))
+    fallback = ("alternative rock", "art rock")
+
+    assert track_genres(empty, fallback) == fallback
+    assert track_genres(zero, fallback) == fallback
+
+
+def test_recording_genres_map_includes_only_tracks_with_positively_voted_genres():
+    release = Release(
+        id="rel-1",
+        title="OK Computer",
+        artist="Radiohead",
+        date="1997-07-01",
+        country="US",
+        release_group_id="rg-1",
+        medium_count=1,
+        tracks=(
+            Track(1, 1, "Airbag", 284400, "rec-1", genres=mb(("shoegaze", 2), ("art rock", 5))),
+            Track(1, 2, "Paranoid Android", 383000, "rec-2", genres=mb(("rock", 0))),
+            Track(1, 3, "Subterranean", 267000, "rec-3"),
+        ),
+    )
+
+    assert recording_genres_map(release) == {"rec-1": ("art rock", "shoegaze")}

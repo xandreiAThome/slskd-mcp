@@ -15,7 +15,7 @@ from slskd_mcp.config import (
     PathsConfig,
     SlskdConfig,
 )
-from slskd_mcp.domain import QualityTier, Release, SharedFile, Track, TransferPhase
+from slskd_mcp.domain import Genre, QualityTier, Release, SharedFile, Track, TransferPhase
 from slskd_mcp.errors import NotFound, ServiceUnavailable
 from slskd_mcp.flow import (
     ChoiceExpired,
@@ -1348,6 +1348,86 @@ async def test_request_by_mbid_with_track_caps_listed_tracks_for_large_release(t
     assert "Track 01" in result.reason
     assert "Track 30" not in result.reason
     assert "more" in result.reason
+
+
+async def test_single_track_download_reports_and_files_recording_genres(tmp_path: Path):
+    w = world(tmp_path)
+    base = ok_computer()
+    tracks = (
+        replace(base.tracks[0], genres=(Genre("shoegaze", 4), Genre("dream pop", 2))),
+        *base.tracks[1:],
+    )
+    release = replace(base, tracks=tracks)
+    w.mb.add(release)
+    w.slskd.share("alice", folder_of(*TRACKS, folder=r"@@alice\Radiohead\OK Computer (1997)"))
+
+    [queued] = await w.flow.request(
+        [RequestItem(mbid=release.id, track="Airbag")], auto_download=True
+    )
+    assert isinstance(queued, Queued)
+    assert queued.download.genres == ("shoegaze", "dream pop")
+
+    w.slskd.complete(queued.download.batch_id)
+    [report] = await w.flow.check_downloads()
+    assert report.state == "filed"
+    assert report.download.genres == ("shoegaze", "dream pop")
+    assert w.filer.calls[-1].track_genres == {tracks[0].recording_id: ("shoegaze", "dream pop")}
+
+
+async def test_full_release_download_reports_release_genres_and_passes_track_genres(tmp_path: Path):
+    w = world(tmp_path)
+    base = ok_computer()
+    tracks = (
+        replace(base.tracks[0], genres=(Genre("shoegaze", 4),)),
+        *base.tracks[1:],
+    )
+    release = replace(base, tracks=tracks)
+    w.mb.add(release)
+    w.slskd.share("alice", folder_of(*TRACKS, folder=r"@@alice\Radiohead\OK Computer (1997)"))
+
+    [queued] = await w.flow.request([RequestItem(mbid=release.id)], auto_download=True)
+    assert isinstance(queued, Queued)
+    assert queued.download.genres == ("alternative rock", "art rock", "electronic")
+
+    w.slskd.complete(queued.download.batch_id)
+    [report] = await w.flow.check_downloads()
+    assert report.state == "filed"
+    assert report.download.genres == ("alternative rock", "art rock", "electronic")
+    assert w.filer.calls[-1].track_genres == {tracks[0].recording_id: ("shoegaze",)}
+
+
+async def test_thin_genre_retry_passes_per_track_recording_genres_to_retag(tmp_path: Path):
+    w = world(tmp_path)
+    base = ok_computer()
+    tracks = (
+        replace(base.tracks[0], genres=(Genre("shoegaze", 3),)),
+        *base.tracks[1:],
+    )
+    thin_release = replace(base, release_group_genres=(), genres=(), tracks=tracks)
+    w.mb.add(thin_release)
+    w.slskd.share("alice", folder_of(*TRACKS, folder=r"@@alice\Radiohead\OK Computer (1997)"))
+
+    [queued] = await w.flow.request(
+        [RequestItem(mbid=thin_release.id, genres=("indie rock",))], auto_download=True
+    )
+    assert isinstance(queued, Queued)
+    assert queued.thin_genre is not None
+    flag_id = queued.thin_genre.flag_id
+    assert flag_id is not None
+
+    w.slskd.complete(queued.download.batch_id)
+    [report] = await w.flow.check_downloads()
+    assert report.state == "filed"
+
+    rich_release = replace(
+        thin_release,
+        release_group_genres=(Genre("art rock", 5), Genre("alternative rock", 3)),
+    )
+    w.mb.add(rich_release)
+    await w.flow.manage_pending("retry", ids=[flag_id])
+
+    assert w.filer.retags
+    assert w.filer.retag_track_genres[-1] == {tracks[0].recording_id: ("shoegaze",)}
 
 
 def mp3s(folder: str) -> list[SharedFile]:
