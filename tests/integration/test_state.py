@@ -129,7 +129,6 @@ def test_a_downloads_auto_download_flag_is_read_back_after_reopening(tmp_path: P
     assert saved is not None and saved.auto_download is True
 
 
-
 def test_a_downloads_fallback_and_progress_are_read_back_after_reopening(tmp_path: Path):
     db = tmp_path / "state.db"
     d = replace(

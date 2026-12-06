@@ -267,5 +267,3 @@ async def test_per_download_lock_serializes_poller_and_cancel(tmp_path: Path):
     else:
         assert len(w.slskd.queued) == 2
         assert poll_res and poll_res[0].replaces == dl_id
-
-
