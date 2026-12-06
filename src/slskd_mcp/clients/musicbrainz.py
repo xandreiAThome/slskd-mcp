@@ -478,9 +478,7 @@ class _WithGenres(_Wire):
 class _WireTrackRecording(_WithGenres):
     id: str = ""
     isrcs: list[str] = Field(default_factory=lambda: cast(list[str], []))
-    relations: list[_WireRelation] = Field(
-        default_factory=lambda: cast(list[_WireRelation], [])
-    )
+    relations: list[_WireRelation] = Field(default_factory=lambda: cast(list[_WireRelation], []))
 
 
 class _WireTrack(_Credited):
@@ -569,9 +567,7 @@ class _WireRelease(_Credited, _WithGenres):
     text_representation: _WireTextRepresentation = Field(
         default_factory=_WireTextRepresentation, alias="text-representation"
     )
-    relations: list[_WireRelation] = Field(
-        default_factory=lambda: cast(list[_WireRelation], [])
-    )
+    relations: list[_WireRelation] = Field(default_factory=lambda: cast(list[_WireRelation], []))
 
     def to_domain(self, release_group_id: str | None) -> Release:
         group = self.release_group
