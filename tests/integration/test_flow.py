@@ -1430,6 +1430,66 @@ async def test_thin_genre_retry_passes_per_track_recording_genres_to_retag(tmp_p
     assert w.filer.retag_track_genres[-1] == {tracks[0].recording_id: ("shoegaze",)}
 
 
+async def test_mixed_script_title_falls_back_to_latin_only_search(tmp_path: Path):
+    w = world(tmp_path, auto_download=True)
+    la_vaguelette = Release(
+        id="44444444-4444-4444-4444-444444444444",
+        title="原神 さざ波 La vaguelette Original Game Soundtrack",
+        artist="HOYO-MiX",
+        date="2023-11-13",
+        country="XW",
+        medium_count=1,
+        release_group_id="55555555-5555-5555-5555-555555555555",
+        release_group_genres=(Genre("soundtrack", 5), Genre("classical", 3)),
+        tracks=(
+            Track(
+                1,
+                1,
+                "さざ波 La vaguelette",
+                150_000,
+                "rec-lv-1",
+            ),
+            Track(
+                1,
+                2,
+                "さざ波 La vaguelette (伴奏ver.)",
+                150_000,
+                "rec-lv-2",
+            ),
+        ),
+    )
+    w.mb.add(la_vaguelette)
+    w.slskd.share(
+        "sharer",
+        [
+            SharedFile(
+                filename="Music\\La vaguelette\\01 - La vaguelette.flac",
+                size=18_000_000,
+                extension="flac",
+                bit_depth=16,
+                sample_rate=44100,
+                length_s=150,
+            ),
+            SharedFile(
+                filename="Music\\La vaguelette\\02 - La vaguelette (Instrumental).flac",
+                size=18_000_000,
+                extension="flac",
+                bit_depth=16,
+                sample_rate=44100,
+                length_s=150,
+            ),
+        ],
+    )
+
+    [result] = await w.flow.request(
+        [RequestItem(mbid=la_vaguelette.id, track="さざ波 La vaguelette")],
+        auto_download=True,
+    )
+
+    assert isinstance(result, Queued)
+    assert "La vaguelette" in w.slskd.searches
+
+
 def mp3s(folder: str) -> list[SharedFile]:
     return [
         SharedFile(

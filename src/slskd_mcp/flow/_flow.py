@@ -7,6 +7,7 @@ import logging
 import os
 import re
 import shutil
+import unicodedata
 from collections.abc import Callable, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, replace
@@ -2625,13 +2626,37 @@ def _parse_release_id(text: str) -> str | None:
     return None
 
 
+def _is_latin_letter(ch: str) -> bool:
+    return unicodedata.category(ch).startswith("L") and "LATIN" in unicodedata.name(ch, "")
+
+
+def _is_non_latin_letter(ch: str) -> bool:
+    return unicodedata.category(ch).startswith("L") and "LATIN" not in unicodedata.name(ch, "")
+
+
+def _latin_part(text: str) -> str | None:
+    """For mixed non-Latin/Latin text, return its Latin-word portion if non-trivial."""
+    cleaned = plain(text)
+    if not any(_is_non_latin_letter(ch) for ch in cleaned):
+        return None
+    words = [w for w in cleaned.split() if any(_is_latin_letter(ch) for ch in w)]
+    joined = " ".join(words)
+    if sum(1 for ch in joined if _is_latin_letter(ch)) < 4:
+        return None
+    return joined
+
+
 def _search_texts(release: Release, track: Track | None = None) -> list[str]:
     """A single Track is searched by its own title first, then like its Release."""
     texts = [plain(f"{release.artist} {track.title}")] if track else []
     texts.append(plain(f"{release.artist} {release.title}"))
     if release.year:
         texts.append(plain(f"{release.title} {release.year}"))
-    return texts
+    if track and (latin_track := _latin_part(track.title)):
+        texts.append(latin_track)
+    if latin_release := _latin_part(release.title):
+        texts.append(latin_release)
+    return list(dict.fromkeys(texts))
 
 
 def _listed(things: Sequence[str]) -> str:
