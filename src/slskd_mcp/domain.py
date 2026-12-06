@@ -122,6 +122,7 @@ class Release:
     barcode: str | None = None
     asin: str | None = None
     disambiguation: str | None = None
+    release_group_title: str | None = None
     release_group_disambiguation: str | None = None
     script: str | None = None
     """ISO 15924 code of the tracklist's script: `Latn`."""

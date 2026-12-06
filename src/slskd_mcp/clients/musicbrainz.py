@@ -616,6 +616,7 @@ class _WireRelease(_Credited, _WithGenres):
             barcode=self.barcode or None,
             asin=self.asin or None,
             disambiguation=self.disambiguation or None,
+            release_group_title=(group.title or None) if group else None,
             release_group_disambiguation=(group.disambiguation or None) if group else None,
             script=self.text_representation.script or None,
             language=language,

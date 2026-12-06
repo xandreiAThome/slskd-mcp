@@ -67,7 +67,8 @@ async def rank(
     target = next(r for r in release_group.releases if r.id == release_id)
     editions = _editions(release_group, target, prefs)
     judged = [
-        _judge(f, editions, prefs) for f in _folders(responses, merge_discs=target.medium_count > 1)
+        _judge(f, editions, prefs)
+        for f in _folders(responses, merge_discs=any(r.medium_count > 1 for r in editions))
     ]
 
     judged = await _list_top_per_tier(judged, editions, prefs, list_folder)

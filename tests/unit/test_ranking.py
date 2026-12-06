@@ -494,3 +494,21 @@ async def test_titled_disc_subfolders_merge_in_rank_and_unchecked(disc1: str, di
     assert len(override) == 1
     assert override[0].folder == "music\\OST"
     assert len(override[0].files) == 4
+
+
+async def test_disc_subfolders_merge_when_alternate_edition_is_multi_disc():
+    single_disc = release(rid="r-1", lengths=[200, 180])
+    two_disc = release(rid="r-2", lengths=[200, 180, 240, 210], mediums=[1, 1, 2, 2])
+    files = flac_folder("music\\Album\\Disc 1", [200, 180]) + flac_folder(
+        "music\\Album\\Disc 2", [240, 210]
+    )
+    responses = [user("u", files)]
+
+    ranked = await rank(
+        group(single_disc, two_disc), single_disc.id, responses, prefs(), shares(*responses)
+    )
+
+    assert len(ranked.candidates) == 1
+    assert ranked.candidates[0].release.id == "r-2"
+    assert ranked.candidates[0].edition_switched is True
+    assert ranked.candidates[0].folder == "music\\Album"

@@ -37,7 +37,7 @@ The steps for one `request_release` item, in order. Any step can stop with a res
 
 ## 4. Search
 
-- Search text: `"<artist> <release title>"` with punctuation removed. If nothing qualifies, one retry with `"<release title> <year>"`.
+- Search text: `"<artist> <release title>"` with punctuation removed, stopping at the first query that yields a qualifying Candidate. If nothing qualifies, fall back in order: `"<release title> <year>"`, `"<artist> <release group title>"`, `"<release group title> <year>"`, Latin-only parts of mixed-script titles, and — for long queries (5+ words) — a short fallback of artist surnames plus up to 3 distinctive title words.
 - Single Track: `"<artist> <track title>"` first, then the album query.
 - slskd search is start → poll until complete → fetch responses ([`external-apis.md`](external-apis.md)).
 
@@ -47,7 +47,7 @@ Ranking is fixed code in the server; the model only passes the result on.
 
 ### Candidates
 
-A **Candidate** is one Soulseek user's folder: files grouped by parent directory. When the tracklist has more than one medium, disc subfolders (`CD1/`, `CD2/`, `Disc 1 - Title/`, `CD 2 (Bonus)/`, …) are merged under their shared parent.
+A **Candidate** is one Soulseek user's folder: files grouped by parent directory. When any checked edition has more than one medium, disc subfolders (`CD1/`, `CD2/`, `Disc 1 - Title/`, `CD 2 (Bonus)/`, …) are merged under their shared parent.
 
 ### Quality tiers
 

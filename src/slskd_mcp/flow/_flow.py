@@ -580,7 +580,12 @@ class Flow:
                 )
         # A Release MBID names an edition, so it must match exactly: no other edition is
         # ranked, and the Release group's editions aren't browsed.
-        group = ReleaseGroup(release.release_group_id, release.title, release.artist, (release,))
+        group = ReleaseGroup(
+            release.release_group_id,
+            release.release_group_title or release.title,
+            release.artist,
+            (release,),
+        )
         search = _Search(
             group,
             release,
@@ -686,7 +691,9 @@ class Flow:
         candidates: tuple[Candidate, ...] = ()
         near_miss = None
         out_of_fallbacks = 0 < tried.failed >= s.config.download.max_fallbacks
-        for text in [] if out_of_fallbacks else _search_texts(release, track):
+        for text in (
+            [] if out_of_fallbacks else _search_texts(release, track, group_title=group.title)
+        ):
             searched.append(text)
             found = await s.slskd.search(text)
             responses = [r for r in found if r.username not in tried.excluded]
@@ -1373,7 +1380,10 @@ class Flow:
             replaces=d.id,
         )
         group = ReleaseGroup(
-            d.release.release_group_id, d.release.title, d.release.artist, (d.release,)
+            d.release.release_group_id,
+            d.release.release_group_title or d.release.title,
+            d.release.artist,
+            (d.release,),
         )
         search = _Search(
             group,
@@ -1868,7 +1878,12 @@ class Flow:
             editions = (
                 releases if any(r.id == release.id for r in releases) else (release, *releases)
             )
-            group = ReleaseGroup(release.release_group_id, release.title, release.artist, editions)
+            group = ReleaseGroup(
+                release.release_group_id,
+                release.release_group_title or release.title,
+                release.artist,
+                editions,
+            )
             genre = await decide_genre(s, release)
             auto = s.config.auto_download
             search = _Search(group, release, target.track, auto, exact_edition=False)
@@ -2646,16 +2661,67 @@ def _latin_part(text: str) -> str | None:
     return joined
 
 
-def _search_texts(release: Release, track: Track | None = None) -> list[str]:
-    """A single Track is searched by its own title first, then like its Release."""
+_SHORT_STOPWORDS = frozenset(
+    {
+        "the",
+        "for",
+        "and",
+        "with",
+        "from",
+        "les",
+        "des",
+        "der",
+        "die",
+        "das",
+        "und",
+        "von",
+        "del",
+        "della",
+        "vol",
+        "nos",
+    }
+)
+_ARTIST_SPLIT = re.compile(r"\s*(?:;|,|/|&|\bfeat\.?|\bwith\b)\s*", re.IGNORECASE)
+
+
+def _short_fallback(artist: str, title: str) -> str | None:
+    """Compact fallback (artist surnames + up to 3 distinctive title words) for long queries."""
+    surnames: list[str] = []
+    for segment in _ARTIST_SPLIT.split(artist):
+        words = plain(segment).split()
+        if words:
+            surnames.append(words[-1])
+    title_words = [
+        w for w in plain(title).split() if len(w) >= 3 and w.casefold() not in _SHORT_STOPWORDS
+    ][:3]
+    parts = list(dict.fromkeys([*surnames[:3], *title_words]))
+    full_words = plain(f"{artist} {title}").split()
+    if len(full_words) < 5 or len(parts) < 2 or len(parts) >= len(full_words):
+        return None
+    return " ".join(parts)
+
+
+def _search_texts(
+    release: Release, track: Track | None = None, *, group_title: str | None = None
+) -> list[str]:
+    """Search texts in decreasing specificity: Track (if any), Release, Release group,
+    mixed-script Latin fallbacks, and a short fallback for long artist+title queries."""
     texts = [plain(f"{release.artist} {track.title}")] if track else []
     texts.append(plain(f"{release.artist} {release.title}"))
     if release.year:
         texts.append(plain(f"{release.title} {release.year}"))
+    if group_title:
+        texts.append(plain(f"{release.artist} {group_title}"))
+        if release.year:
+            texts.append(plain(f"{group_title} {release.year}"))
     if track and (latin_track := _latin_part(track.title)):
         texts.append(latin_track)
     if latin_release := _latin_part(release.title):
         texts.append(latin_release)
+    if group_title and (latin_group := _latin_part(group_title)):
+        texts.append(latin_group)
+    if short := _short_fallback(release.artist, group_title or release.title):
+        texts.append(short)
     return list(dict.fromkeys(texts))
 
 
