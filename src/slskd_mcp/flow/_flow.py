@@ -59,6 +59,7 @@ from slskd_mcp.flow._resolve import (
     Wanted,
     find_release_groups,
     find_track,
+    match_track,
     soulseek_target,
     track_on,
 )
@@ -149,6 +150,12 @@ MUSICBRAINZ_503_HINT = (
     "You can search musicbrainz.org directly for the Release URL or MBID and retry "
     "request_release with mbid (or ask the user for the MusicBrainz URL if you have no web "
     "access)."
+)
+
+MUSICBRAINZ_503_TRACK_HINT = (
+    "You can search musicbrainz.org directly for the Release URL or MBID and retry "
+    "request_release with mbid alongside track (or ask the user for the MusicBrainz URL if "
+    "you have no web access)."
 )
 
 
@@ -306,9 +313,9 @@ class Flow:
                     and e.service == "musicbrainz"
                     and e.status_code == 503
                     and not item.mbid
-                    and not item.track
                 ):
-                    message = f"{message}. {MUSICBRAINZ_503_HINT}"
+                    hint = MUSICBRAINZ_503_TRACK_HINT if item.track else MUSICBRAINZ_503_HINT
+                    message = f"{message}. {hint}"
                 results.append(ItemError(item.describe(), e.service, message))
         return results
 
@@ -317,7 +324,9 @@ class Flow:
     ) -> ItemResult:
         suggestion = _Suggestion(item.genres)
         if item.mbid:
-            return await self._request_by_mbid(s, item.mbid, auto, suggestion, allow_duplicate)
+            return await self._request_by_mbid(
+                s, item.mbid, auto, suggestion, allow_duplicate, track=item.track
+            )
         wanted = Wanted(item.describe(), item.terms)
         if not (item.release or item.track or item.query):
             return NotFoundItem(wanted.input, "name a release, a track or a free-text query")
@@ -386,6 +395,7 @@ class Flow:
         auto: bool,
         suggestion: _Suggestion,
         allow_duplicate: bool = False,
+        track: str | None = None,
     ) -> ItemResult:
         mbid = _parse_release_id(text)
         if mbid is None:
@@ -393,13 +403,34 @@ class Flow:
         release = await s.musicbrainz.lookup_release(mbid)
         if release is None:
             return NotFoundItem(text, "MusicBrainz has no Release with this ID")
+        matched_track: Track | None = None
+        if track is not None:
+            matches = match_track(release, track)
+            if len(matches) == 1:
+                matched_track = matches[0]
+            elif len(matches) > 1:
+                titles = ", ".join(t.title for t in matches)
+                return NotFoundItem(
+                    text,
+                    f"Multiple Tracks on {release.artist} - {release.title} match "
+                    f"{track!r}: {titles}. Retry with the exact Track title.",
+                )
+            else:
+                listed = ", ".join(t.title for t in release.tracks[:20])
+                extra = len(release.tracks) - 20
+                suffix = f" (and {extra} more)" if extra > 0 else ""
+                return NotFoundItem(
+                    text,
+                    f"No Track matching {track!r} on {release.artist} - {release.title}. "
+                    f"Tracks: {listed}{suffix}",
+                )
         # A Release MBID names an edition, so it must match exactly: no other edition is
         # ranked, and the Release group's editions aren't browsed.
         group = ReleaseGroup(release.release_group_id, release.title, release.artist, (release,))
         search = _Search(
             group,
             release,
-            None,
+            matched_track,
             auto,
             exact_edition=True,
             allow_duplicate=allow_duplicate,

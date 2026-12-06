@@ -393,3 +393,14 @@ def _unique(groups: Iterable[ReleaseGroupSummary]) -> list[ReleaseGroupSummary]:
 
 def _same_title(a: str, b: str) -> bool:
     return _key(a) == _key(b)
+
+
+def match_track(release: Release, title: str) -> tuple[Track, ...]:
+    """Tracks on `release` matching `title`: exact normalized match first, else substring."""
+    exact = tuple(t for t in release.tracks if _same_title(t.title, title))
+    if exact:
+        return (exact[0],)
+    needle = _key(title)
+    if not needle:
+        return ()
+    return tuple(t for t in release.tracks if needle in _key(t.title))
