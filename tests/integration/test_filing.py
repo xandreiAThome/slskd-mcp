@@ -170,6 +170,7 @@ async def test_scan_ready_reads_tagged_releases_and_tracks_in_ready(tmp_path: Pa
     assert hits.releases[0].release_id == MBID
     assert hits.releases[0].artist == "Radiohead"
     assert hits.releases[0].title == "OK Computer"
+    assert hits.releases[0].track_count == 3
     assert {t.recording_id for t in hits.tracks} == {"rec-0", "rec-1", "rec-2"}
 
 
@@ -204,6 +205,48 @@ async def test_a_clash_at_the_target_path_gets_a_unique_suffix_and_is_reported(t
     assert collision.filed == existing.with_name("01 Airbag.1.flac")
     assert collision.filed in outcome.paths
     assert collision.filed.stat().st_size > len(b"someone else's file")
+
+
+async def test_filing_a_full_release_over_a_partial_single_track_overwrites_cleanly(
+    tmp_path: Path,
+):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    single_staged = tmp_path / "downloads" / "slskd-mcp" / "single"
+    stage_release(single_staged, release, skip=[0, 2])
+    first = await f.filer().file(
+        ToFile(release=release, folder=single_staged, genres=("art rock",), track=release.tracks[1])
+    )
+    assert isinstance(first, Filed)
+    assert f.ready_files() == [f"{RELEASE_FOLDER}/02 Paranoid Android.flac"]
+
+    stage_release(f.staged, release)
+    outcome = await file(f.filer(), release, f.staged)
+
+    assert isinstance(outcome, Filed)
+    assert outcome.collisions == ()
+    assert f.ready_files() == [
+        f"{RELEASE_FOLDER}/01 Airbag.flac",
+        f"{RELEASE_FOLDER}/02 Paranoid Android.flac",
+        f"{RELEASE_FOLDER}/03 Subterranean Homesick Alien.flac",
+    ]
+
+
+async def test_weak_match_does_not_remove_existing_partial_single_track_in_ready(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    single_staged = tmp_path / "downloads" / "slskd-mcp" / "single"
+    stage_release(single_staged, release, skip=[0, 2])
+    first = await f.filer().file(
+        ToFile(release=release, folder=single_staged, genres=("art rock",), track=release.tracks[1])
+    )
+    assert isinstance(first, Filed)
+
+    stage_release(f.staged, release, skip=[2])
+    outcome = await file(f.filer(), release, f.staged)
+
+    assert isinstance(outcome, WeakMatch)
+    assert f.ready_files() == [f"{RELEASE_FOLDER}/02 Paranoid Android.flac"]
 
 
 def cover_clash(f: Folders, existing_name: str = "cover.jpg") -> tuple[Release, Path]:

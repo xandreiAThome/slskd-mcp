@@ -122,7 +122,9 @@ choose another `choice_id` from that item's own result; then choose the table's 
 to queue every row not yet decided, in one call. Expand a Release's full shortlist only when \
 asked. Choices expire \
 after about 30 minutes; if one has expired, run the request again. A single Track downloads \
-only its file, tagged into its Release's folder in the Ready folder.
+only its file, tagged into its Release's folder in the Ready folder. If a full-Release request \
+supersedes an in-flight single-Track Download, cancel the single-Track Download with \
+manage_download(action="cancel").
 Before searching Soulseek, each item is checked for duplicates: the Library (through the \
 OpenSubsonic server), the Ready folder, Downloads and the Staging folder. `duplicate_stopped`: \
 the Release itself is already in the Library or Ready folder, so nothing was downloaded; tell the \

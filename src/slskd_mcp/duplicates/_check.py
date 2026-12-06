@@ -70,9 +70,10 @@ async def in_ready(
         return []
     hits = await scan_ready(ready)
     others = [r.id for r in (group.releases if group else ()) if r.id != release.id]
+    partial_same = _partial_same_release_ids(hits.releases, release)
     found = _releases(hits.releases, release, others, by_name=True)
     if track is not None:
-        found += _tracks(hits.tracks, release, track)
+        found += _tracks(hits.tracks, release, track, partial_same_release_ids=partial_same)
     return _strongest_per_album(found)
 
 
@@ -88,19 +89,32 @@ async def in_library(
     others = [r.id for r in (group.releases if group else ()) if r.id != release.id]
     capabilities = await index.capabilities()
     found: list[Duplicate] = []
+    partial_same: set[str] = set()
     if capabilities.mode is IndexMode.FAST:
         for release_id in [release.id, *others]:
             hits = await index.search(release_id)
+            partial_same |= _partial_same_release_ids(hits.releases, release)
             found += _releases(hits.releases, release, others, by_name=False)
     else:
         hits = await index.search(release.title)
+        partial_same |= _partial_same_release_ids(hits.releases, release)
         found += _releases(hits.releases, release, others, by_name=True)
     if track is not None:
         by_id = capabilities.mode is IndexMode.FAST and capabilities.recording_id_search
         query = track.recording_id if by_id and track.recording_id else track.title
         hits = await index.search(query)
-        found += _tracks(hits.tracks, release, track)
+        found += _tracks(
+            hits.tracks, release, track, partial_same_release_ids=frozenset(partial_same)
+        )
     return _strongest_per_album(found)
+
+
+def _is_partial(r: IndexedRelease, release: Release) -> bool:
+    return r.track_count is not None and r.track_count < len(release.tracks)
+
+
+def _partial_same_release_ids(hits: tuple[IndexedRelease, ...], release: Release) -> frozenset[str]:
+    return frozenset(r.id for r in hits if r.release_id == release.id and _is_partial(r, release))
 
 
 def _releases(
@@ -108,6 +122,8 @@ def _releases(
 ) -> list[Duplicate]:
     found: list[Duplicate] = []
     for r in hits:
+        if _is_partial(r, release):
+            continue
         if r.release_id == release.id:
             found.append(_library("same-release", r))
         elif r.release_id is not None and r.release_id in others:
@@ -117,7 +133,13 @@ def _releases(
     return found
 
 
-def _tracks(hits: tuple[IndexedTrack, ...], release: Release, track: Track) -> list[Duplicate]:
+def _tracks(
+    hits: tuple[IndexedTrack, ...],
+    release: Release,
+    track: Track,
+    *,
+    partial_same_release_ids: frozenset[str] = frozenset(),
+) -> list[Duplicate]:
     found: list[Duplicate] = []
     for t in hits:
         if track.recording_id and t.recording_id == track.recording_id:
@@ -126,9 +148,22 @@ def _tracks(hits: tuple[IndexedTrack, ...], release: Release, track: Track) -> l
             kind = "possible"
         else:
             continue
-        found.append(
-            Duplicate(kind, t.artist, t.album, album_id=t.album_id, track=t.title, path=t.path)
-        )
+        if t.album_id is not None and t.album_id in partial_same_release_ids:
+            found.append(
+                Duplicate(
+                    "same-release",
+                    t.artist,
+                    t.album,
+                    release_id=release.id,
+                    album_id=t.album_id,
+                    track=t.title,
+                    path=t.path,
+                )
+            )
+        else:
+            found.append(
+                Duplicate(kind, t.artist, t.album, album_id=t.album_id, track=t.title, path=t.path)
+            )
     return found
 
 
