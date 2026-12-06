@@ -12,7 +12,6 @@ from contextlib import suppress
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
-from typing import Literal
 
 import anyio
 
@@ -1045,6 +1044,8 @@ class Flow:
                     downloads.append(d)
                 elif (cached := self._settled_report(s, i)) is not None:
                     retained[i] = cached
+                elif (buffered := self._background_outcomes.get(i)) is not None:
+                    retained[i] = buffered
                 else:
                     unknown.append(i)
             if unknown:
@@ -1073,7 +1074,19 @@ class Flow:
                 reports = list(live_reports.values())
             else:
                 for i in download_ids:
-                    self._background_outcomes.pop(i, None)
+                    outcome = self._background_outcomes.pop(i, None)
+                    if outcome is None:
+                        continue
+                    if i in live_reports:
+                        live = live_reports[i]
+                        if outcome.replaces is not None and live.replaces is None:
+                            live_reports[i] = replace(
+                                live,
+                                replaces=outcome.replaces,
+                                failures=live.failures or outcome.failures,
+                            )
+                    elif i not in retained:
+                        retained[i] = outcome
                 reports = [
                     live_reports[i] if i in live_reports else retained[i] for i in download_ids
                 ]
@@ -1130,7 +1143,7 @@ class Flow:
             if interval is None:
                 await self._wake.wait()
                 continue
-            sleep_task = asyncio.create_task(asyncio.sleep(interval))
+            sleep_task = asyncio.create_task(self._services().clock.sleep(interval))
             wake_task = asyncio.create_task(self._wake.wait())
             done, pending = await asyncio.wait(
                 {sleep_task, wake_task}, return_when=asyncio.FIRST_COMPLETED
@@ -1603,33 +1616,35 @@ class Flow:
                             track=track,
                             allow_duplicate=d.allow_duplicate,
                         )
-                        if fallback is not None:
-                            kind, fb_release, fb_data = fallback
-                            if kind == "duplicate":
-                                assert isinstance(fb_data, tuple)
+                        match fallback:
+                            case _FallbackDuplicate(release=fb_release, duplicates=dupes):
                                 report = _hold_duplicate(
-                                    s, replace(reported, release=fb_release), folder, fb_data
+                                    s, replace(reported, release=fb_release), folder, dupes
                                 )
-                            else:
-                                assert isinstance(fb_data, Filed)
+                            case _FallbackFiled(release=fb_release, filed=filed):
                                 s.store.delete_download(d.id)
                                 fb_reported = replace(reported, release=fb_release)
                                 notes, thin = await _filed_effects(
-                                    s, d.staging_subfolder, fb_release, release, fb_data
+                                    s, d.staging_subfolder, fb_release, release, filed
                                 )
                                 report = _settled(
                                     fb_reported,
                                     folder,
                                     "filed",
-                                    library_paths=fb_data.paths,
+                                    library_paths=filed.paths,
                                     notes=notes,
                                     thin_genre=thin,
                                 )
-                        else:
-                            s.store.delete_download(d.id)
-                            report = _hold_staged(
-                                s, reported, folder, "weak-match", outcome.reason, outcome.reason
-                            )
+                            case None:
+                                s.store.delete_download(d.id)
+                                report = _hold_staged(
+                                    s,
+                                    reported,
+                                    folder,
+                                    "weak-match",
+                                    outcome.reason,
+                                    outcome.reason,
+                                )
                     case Filed():
                         s.store.delete_download(d.id)
                         notes, thin = await _filed_effects(
@@ -2121,6 +2136,18 @@ def _duration_fit_score(release: Release, staged_durations: Sequence[float]) -> 
     return score
 
 
+@dataclass(frozen=True)
+class _FallbackFiled:
+    release: Release
+    filed: Filed
+
+
+@dataclass(frozen=True)
+class _FallbackDuplicate:
+    release: Release
+    duplicates: tuple[Duplicate, ...]
+
+
 async def _try_release_group_fallback(
     s: Services,
     folder: Path,
@@ -2131,7 +2158,7 @@ async def _try_release_group_fallback(
     already_adopted: bool,
     track: Track | None,
     allow_duplicate: bool,
-) -> tuple[Literal["filed", "duplicate"], Release, Filed | tuple[Duplicate, ...]] | None:
+) -> _FallbackFiled | _FallbackDuplicate | None:
     """When an unpinned full-Release Download fails as `weak-match` without embedded `mb_albumid`
     adoption, try up to 5 other official Releases in the same Release group with matching track
     count, ordered by best tracklist/duration fit."""
@@ -2141,28 +2168,28 @@ async def _try_release_group_fallback(
     if not staged_durations:
         return None
     try:
-        editions = await s.musicbrainz.release_group_releases(release.release_group_id)
+        all_editions = await s.musicbrainz.release_group_releases(release.release_group_id)
     except ServiceUnavailable:
         return None
-    candidates = [
+    editions = [
         r
-        for r in editions
+        for r in all_editions
         if r.id != release.id
         and (r.status or "").casefold() == "official"
         and len(r.tracks) == len(staged_durations)
     ]
-    candidates.sort(key=lambda r: _duration_fit_score(r, staged_durations))
-    for candidate in candidates[:EDITION_FALLBACK_LIMIT]:
+    editions.sort(key=lambda r: _duration_fit_score(r, staged_durations))
+    for edition in editions[:EDITION_FALLBACK_LIMIT]:
         if not allow_duplicate:
             try:
-                found = await in_library(s.library_index, candidate)
+                found = await in_library(s.library_index, edition)
             except (ServiceUnavailable, AuthRejected):
                 continue
-            found += await in_ready(s.config.ready, candidate)
+            found += await in_ready(s.config.ready, edition)
             same = tuple(x for x in found if x.kind == "same-release")
             if same:
-                return "duplicate", candidate, same
-        enriched, _ = await _enrich_release(s, candidate, None)
+                return _FallbackDuplicate(edition, same)
+        enriched, _ = await _enrich_release(s, edition, None)
         try:
             outcome = await s.filer.file(
                 ToFile(
@@ -2176,7 +2203,7 @@ async def _try_release_group_fallback(
         except FilingFailed:
             continue
         if isinstance(outcome, Filed):
-            return "filed", enriched, outcome
+            return _FallbackFiled(enriched, outcome)
     return None
 
 

@@ -146,6 +146,36 @@ async def test_poller_auto_falls_back_and_buffers_replaces_once(tmp_path: Path):
     assert r2.replaces is None
 
 
+async def test_targeted_check_downloads_preserves_buffered_replaces(tmp_path: Path):
+    w = world(tmp_path, auto_download=True)
+    share_flac(w, "first")
+    share_flac(w, "second", queue=3)
+
+    [queued] = await w.flow.request([RequestItem(mbid=US)])
+    assert isinstance(queued, Queued)
+    first_id = queued.download.id
+
+    batch1 = list(w.slskd.queued)[-1]
+    w.slskd.complete(batch1)
+    w.slskd.fail(batch1, PARANOID, TransferPhase.REJECTED, "File not shared.")
+
+    [polled] = await w.flow.poll_once()
+    replacement_id = polled.download.id
+    assert replacement_id != first_id
+
+    # Targeted check_downloads preserves buffered `replaces` and `failures` once.
+    [r1] = await w.flow.check_downloads(download_ids=[replacement_id])
+    assert r1.state == "in_progress"
+    assert r1.download.id == replacement_id
+    assert r1.replaces == first_id
+    assert r1.failures
+
+    # Subsequent targeted check_downloads no longer repeats `replaces`.
+    [r2] = await w.flow.check_downloads(download_ids=[replacement_id])
+    assert r2.state == "in_progress"
+    assert r2.replaces is None
+
+
 async def test_poller_files_succeeded_download_and_reports_once(tmp_path: Path):
     w = world(tmp_path, auto_download=True)
     share_flac(w, "first")

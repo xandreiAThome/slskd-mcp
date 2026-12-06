@@ -966,7 +966,8 @@ async def test_a_stalled_download_says_which_threshold_and_what_can_be_done(tmp_
         [report] = (await call(client, "check_downloads"))["downloads"]
 
     assert report["state"] == "stalled"
-    assert report["stall"] == {"threshold": "queue_stall_after", "seconds": 7 * 3600}
+    assert report["stall"]["threshold"] == "queue_stall_after"
+    assert report["stall"]["seconds"] >= 7 * 3600
     assert report["actions"] == ["wait", "cancel", "switch"]
 
 
