@@ -174,15 +174,17 @@ weak-match or a staged missing-release can be retried with the right MusicBrainz
 (`mbid`); a filing-failed Flag is retried once the user has fixed the cause. Dismissing keeps \
 staged files unless delete_files is passed. Responses end with "N Flags, M Unavailables \
 waiting" while anything is.
-A `thin_genre` on a Candidate choice, a queued Download or a tagged Release is advisory, never a \
-choice: MusicBrainz has too few genre votes for the Release group. Mention the `voting_url` and \
-the `suggested_genres` to vote for. It is saved as a thin-genre Flag; retrying it fetches the \
-votes again and, once there are enough, rewrites only the files' genre tag if the Release is \
-still in the Ready folder (otherwise it reports the updated genres and clears the Flag without \
-touching the Library). If the user is happy with the genres as they are, manage_pending \
-`override_genre` on the Flag (or on the Release group MBID, flagged or not) clears it and stops \
-it being raised again for that Release group; `remove_override` (by Release group MBID) undoes \
-that.
+A `thin_genre` advisory (on a Candidate choice, queued Download, tagged Release, or a still-thin \
+retry) or a `thin-genre` Flag in `list_pending` is advisory, never a choice: MusicBrainz has too \
+few genre votes for the Release group. Always show the clickable MusicBrainz `voting_url` and \
+recommend that the user vote for the `suggested_genres` (or their own genres) on MusicBrainz, and \
+let them know they can retry the Flag afterwards to re-tag. It is saved as a thin-genre Flag; \
+retrying it fetches the votes again and, once there are enough, rewrites only the files' genre \
+tag if the Release is still in the Ready folder (otherwise it reports the updated genres and \
+clears the Flag without touching the Library). If the user is happy with the genres as they are, \
+manage_pending `override_genre` on the Flag (or on the Release group MBID, flagged or not) clears \
+it and stops it being raised again for that Release group; `remove_override` (by Release group \
+MBID) undoes that.
 
 check_setup diagnoses the setup and works even when the config is broken.
 """
@@ -1876,8 +1878,9 @@ def build_server(app: App) -> MCPServer:
         ] = None,
     ) -> Annotated[CallToolResult, ListPendingResult]:
         """List what is waiting on the user: Flags (missing-release, weak-match, filing-failed,
-        thin-genre), Unavailables and genre overrides, with counts per kind. Act on them with
-        manage_pending."""
+        thin-genre), Unavailables and genre overrides, with counts per kind. For thin-genre Flags,
+        always show the MusicBrainz `voting_url` and recommend voting for `suggested_genres`. Act
+        on them with manage_pending."""
 
         async def run() -> CallToolResult:
             pending = app.flow.list_pending(kind, text, older_than)
