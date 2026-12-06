@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
 from typing import cast
 
 import httpx
@@ -455,7 +456,7 @@ class _WireWork(_Wire):
     )
 
 
-class _WireRecordingRelation(_Wire):
+class _WireRelation(_Wire):
     type: str = ""
     artist: _WireRelationArtist | None = None
     work: _WireWork | None = None
@@ -477,8 +478,8 @@ class _WithGenres(_Wire):
 class _WireTrackRecording(_WithGenres):
     id: str = ""
     isrcs: list[str] = Field(default_factory=lambda: cast(list[str], []))
-    relations: list[_WireRecordingRelation] = Field(
-        default_factory=lambda: cast(list[_WireRecordingRelation], [])
+    relations: list[_WireRelation] = Field(
+        default_factory=lambda: cast(list[_WireRelation], [])
     )
 
 
@@ -568,8 +569,8 @@ class _WireRelease(_Credited, _WithGenres):
     text_representation: _WireTextRepresentation = Field(
         default_factory=_WireTextRepresentation, alias="text-representation"
     )
-    relations: list[_WireRecordingRelation] = Field(
-        default_factory=lambda: cast(list[_WireRecordingRelation], [])
+    relations: list[_WireRelation] = Field(
+        default_factory=lambda: cast(list[_WireRelation], [])
     )
 
     def to_domain(self, release_group_id: str | None) -> Release:
@@ -629,33 +630,38 @@ _ENGINEER_REL_TYPES = frozenset({"engineer", "recording", "mastering", "audio", 
 _DIRECTOR_REL_TYPES = frozenset({"director", "art direction"})
 
 
-def _extract_role_credits(
-    relations: Iterable[_WireRecordingRelation],
-) -> dict[str, list[str]]:
-    roles: dict[str, list[str]] = {
-        "arrangers": [],
-        "producers": [],
-        "conductors": [],
-        "engineers": [],
-        "mixers": [],
-        "directors": [],
-    }
+def _str_list() -> list[str]:
+    return []
+
+
+@dataclass
+class _RoleCredits:
+    arrangers: list[str] = field(default_factory=_str_list)
+    producers: list[str] = field(default_factory=_str_list)
+    conductors: list[str] = field(default_factory=_str_list)
+    engineers: list[str] = field(default_factory=_str_list)
+    mixers: list[str] = field(default_factory=_str_list)
+    directors: list[str] = field(default_factory=_str_list)
+
+
+def _extract_role_credits(relations: Iterable[_WireRelation]) -> _RoleCredits:
+    roles = _RoleCredits()
     for rel in relations:
         if rel.artist is None or not rel.artist.name:
             continue
         name = rel.artist.name
         if rel.type in _ARRANGER_REL_TYPES:
-            roles["arrangers"].append(name)
+            roles.arrangers.append(name)
         elif rel.type == "producer":
-            roles["producers"].append(name)
+            roles.producers.append(name)
         elif rel.type == "conductor":
-            roles["conductors"].append(name)
+            roles.conductors.append(name)
         elif rel.type in _ENGINEER_REL_TYPES:
-            roles["engineers"].append(name)
+            roles.engineers.append(name)
         elif rel.type == "mix":
-            roles["mixers"].append(name)
+            roles.mixers.append(name)
         elif rel.type in _DIRECTOR_REL_TYPES:
-            roles["directors"].append(name)
+            roles.directors.append(name)
     return roles
 
 
@@ -663,7 +669,7 @@ def _track_to_domain(
     medium: _WireMedium,
     track: _WireTrack,
     disctitle: str | None,
-    release_roles: dict[str, list[str]],
+    release_roles: _RoleCredits,
 ) -> tuple[Track, list[str]]:
     rec = track.recording
     roles = _extract_role_credits(rec.relations)
@@ -685,7 +691,7 @@ def _track_to_domain(
                 if wrel.artist is None or not wrel.artist.name:
                     continue
                 if wrel.type in _ARRANGER_REL_TYPES:
-                    roles["arrangers"].append(wrel.artist.name)
+                    roles.arrangers.append(wrel.artist.name)
                 elif wrel.type == "composer":
                     composers.append(wrel.artist.name)
                     if wrel.artist.sort_name:
@@ -708,16 +714,16 @@ def _track_to_domain(
         work=(last_work.title or None) if last_work else None,
         work_id=(last_work.id or None) if last_work else None,
         work_disambiguation=(last_work.disambiguation or None) if last_work else None,
-        arrangers=tuple(dict.fromkeys((*roles["arrangers"], *release_roles["arrangers"]))),
+        arrangers=tuple(dict.fromkeys((*roles.arrangers, *release_roles.arrangers))),
         composers=tuple(dict.fromkeys(composers)),
         composer_sort=", ".join(dict.fromkeys(composer_sorts)) or None,
         lyricists=tuple(dict.fromkeys(lyricists)),
         remixers=tuple(dict.fromkeys(remixers)),
-        producers=tuple(dict.fromkeys((*roles["producers"], *release_roles["producers"]))),
-        conductors=tuple(dict.fromkeys((*roles["conductors"], *release_roles["conductors"]))),
-        engineers=tuple(dict.fromkeys((*roles["engineers"], *release_roles["engineers"]))),
-        mixers=tuple(dict.fromkeys((*roles["mixers"], *release_roles["mixers"]))),
-        directors=tuple(dict.fromkeys((*roles["directors"], *release_roles["directors"]))),
+        producers=tuple(dict.fromkeys((*roles.producers, *release_roles.producers))),
+        conductors=tuple(dict.fromkeys((*roles.conductors, *release_roles.conductors))),
+        engineers=tuple(dict.fromkeys((*roles.engineers, *release_roles.engineers))),
+        mixers=tuple(dict.fromkeys((*roles.mixers, *release_roles.mixers))),
+        directors=tuple(dict.fromkeys((*roles.directors, *release_roles.directors))),
         genres=_genres(rec.genres),
     )
     return parsed, work_languages
