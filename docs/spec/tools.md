@@ -94,7 +94,7 @@ No reload tool, no layout tool, and no genre-mapping tool.
 
 ## Rules for every tool
 
-- Results are `structuredContent` with an `outputSchema`, plus a short text summary.
+- Results are `structuredContent` plus a short text summary; tools omit `outputSchema` from `list_tools()` to keep upfront client token cost low.
 - Errors share one shape: `{"error": {"kind", "message", "file", "key", "service"}}`, with `kind` one of `config`, `service_unavailable`, `auth_rejected`, `not_found`, or `error` for anything else. Config errors carry file, key and problem; service errors carry the service name. Secrets are never echoed.
 - Responses end with "N Flags, M Unavailables waiting" when either count isn't zero.
 - Tools carry MCP `readOnlyHint` / `destructiveHint` annotations. Destructive or overriding behaviour needs `delete_files` or `allow_duplicate` passed explicitly; there's no confirm token.

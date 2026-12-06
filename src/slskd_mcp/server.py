@@ -1661,7 +1661,7 @@ def build_server(app: App) -> MCPServer:
                 "it goes to MusicBrainz search as is"
             ),
         ] = None,
-    ) -> Annotated[CallToolResult, LookupReleaseResult]:
+    ) -> CallToolResult:
         """Inspect a Release, Release group, or Track in MusicBrainz without searching Soulseek,
         checking duplicates, or writing state. Returns the resolved Release (with its Release group
         metadata and full tracklist), an `ambiguous` list of candidate Release groups, `not_found`,
@@ -1718,7 +1718,7 @@ def build_server(app: App) -> MCPServer:
                 "copy filed beside the first. Only when the user asks for one."
             ),
         ] = False,
-    ) -> Annotated[CallToolResult, RequestReleaseResult]:
+    ) -> CallToolResult:
         """Request Releases or single Tracks by fields, MusicBrainz ID or free text. Returns a
         result per item: usually a `needs_choice` (a Release group to pick, or a Candidate
         shortlist to confirm with the user), then pass the chosen choice_id to choose. Several
@@ -1756,7 +1756,7 @@ def build_server(app: App) -> MCPServer:
     )
     async def choose(
         choice_id: Annotated[str, Field(description="A choice_id from a needs_choice result")],
-    ) -> Annotated[CallToolResult, ChooseResult]:
+    ) -> CallToolResult:
         """Continue a request with the user's choice. For a Candidate, this queues its download
         into the Staging folder; for a Release group, the request continues and usually returns a
         Candidate choice; for a combined table's confirm_id, every row not yet decided is queued
@@ -1780,7 +1780,7 @@ def build_server(app: App) -> MCPServer:
         download_ids: Annotated[
             list[str] | None, Field(description="Only these Downloads; all when omitted")
         ] = None,
-    ) -> Annotated[CallToolResult, CheckDownloadsResult]:
+    ) -> CallToolResult:
         """Report each Download's progress, and tag and file the finished ones into the Library.
 
         States: in_progress (percent, speed; `replaces` when it is a fallback queued under
@@ -1830,7 +1830,7 @@ def build_server(app: App) -> MCPServer:
                 "copy already in the Library"
             ),
         ],
-    ) -> Annotated[CallToolResult, ManageDownloadResult]:
+    ) -> CallToolResult:
         """Cancel a Download, switch it to another uploader, or settle a `duplicate` one by
         discarding it or filing it anyway. Usable at any time, for example on a stalled
         Download, but only when the user asks."""
@@ -1843,7 +1843,7 @@ def build_server(app: App) -> MCPServer:
         return await guarded(run)
 
     @server.tool(annotations=ToolAnnotations(read_only_hint=True, open_world_hint=True))
-    async def check_setup() -> Annotated[CallToolResult, CheckSetupResult]:
+    async def check_setup() -> CallToolResult:
         """Check the config, slskd (reachable, key role, Staging folder probe) and the
         OpenSubsonic server (reachable, credentials, the Library index's capability probe).
         Works even when the config is broken."""
@@ -1876,7 +1876,7 @@ def build_server(app: App) -> MCPServer:
             datetime | None,
             Field(description="Only entries first raised or seen before this time (ISO 8601)"),
         ] = None,
-    ) -> Annotated[CallToolResult, ListPendingResult]:
+    ) -> CallToolResult:
         """List what is waiting on the user: Flags (missing-release, weak-match, filing-failed,
         thin-genre), Unavailables and genre overrides, with counts per kind. For thin-genre Flags,
         always show the MusicBrainz `voting_url` and recommend voting for `suggested_genres`. Act
@@ -1955,7 +1955,7 @@ def build_server(app: App) -> MCPServer:
             str | None,
             Field(description="set_elsewhere_url: the http(s) link found on the web"),
         ] = None,
-    ) -> Annotated[CallToolResult, ManagePendingResult]:
+    ) -> CallToolResult:
         """Retry or dismiss Flags and Unavailables, named by ids, by kind, or all; or save and
         remove genre overrides. Only when the user asks; nothing is retried automatically. A
         retry returns the same results as request_release (so it can lead into choose),

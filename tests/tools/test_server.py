@@ -722,7 +722,7 @@ async def test_a_broken_config_skips_the_probe_at_start(tmp_path: Path):
     assert fakes.subsonic.probes == 0
 
 
-async def test_tools_publish_output_schemas_and_annotations(tmp_path: Path):
+async def test_tools_publish_annotations_without_output_schemas(tmp_path: Path):
     async with Client(build_server(Fakes(tmp_path).app())) as client:
         tools = {t.name: t for t in (await client.list_tools()).tools}
 
@@ -736,7 +736,7 @@ async def test_tools_publish_output_schemas_and_annotations(tmp_path: Path):
         "manage_pending",
         "manage_download",
     }
-    assert all(t.output_schema for t in tools.values())
+    assert all(t.output_schema is None for t in tools.values())
     assert all(t.annotations is not None for t in tools.values())
     assert tools["check_setup"].annotations.read_only_hint is True  # type: ignore[union-attr]
     assert tools["request_release"].annotations.read_only_hint is False  # type: ignore[union-attr]
@@ -1261,3 +1261,16 @@ async def test_no_secret_appears_in_any_tool_output_when_the_config_is_invalid(
     for name, result in results.items():
         assert name == "check_setup" or result.is_error, name
         assert "sekrit" not in f"{result.content} {result.structured_content}", name
+
+
+async def test_list_tools_omits_output_schema_and_stays_compact(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+
+    async with Client(build_server(fakes.app())) as client:
+        listed = await client.list_tools()
+
+    assert listed.tools
+    for tool in listed.tools:
+        assert tool.output_schema is None, f"{tool.name} unexpectedly advertised outputSchema"
+    serialized = listed.model_dump_json(by_alias=True, exclude_none=True)
+    assert len(serialized) < 20_000, f"list_tools payload too large: {len(serialized)} chars"
