@@ -43,6 +43,15 @@ class ArtistCredit:
 
 
 @dataclass(frozen=True)
+class Genre:
+    """A specific genre (e.g. "art rock") with the votes it has; a source without votes gives
+    each genre 1."""
+
+    name: str
+    count: int = 1
+
+
+@dataclass(frozen=True)
 class Track:
     """One Track on a Release, in tracklist order."""
 
@@ -70,15 +79,8 @@ class Track:
     composer_sort: str | None = None
     lyricists: tuple[str, ...] = ()
     remixers: tuple[str, ...] = ()
-
-
-@dataclass(frozen=True)
-class Genre:
-    """A specific genre (e.g. "art rock") with the votes it has; a source without votes gives
-    each genre 1."""
-
-    name: str
-    count: int = 1
+    genres: tuple[Genre, ...] = ()
+    """The recording's own MusicBrainz genres, if any."""
 
 
 @dataclass(frozen=True)

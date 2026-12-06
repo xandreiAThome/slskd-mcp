@@ -167,16 +167,28 @@ def file_release(config: Mapping[str, Any], to_file: ToFile) -> Filed | WeakMatc
     return run.outcome(folder, left)
 
 
-def retag_genre(paths: Sequence[Path], genres: Sequence[str]) -> None:
+def retag_genre(
+    paths: Sequence[Path],
+    genres: Sequence[str],
+    *,
+    track_genres: Mapping[str, Sequence[str]] | None = None,
+) -> None:
     """Rewrite only the `genre` tag of files in place. Nothing else is written and nothing
     moves. Blocking: run it in a worker thread.
+
+    Tracks whose embedded `mb_trackid` is in `track_genres` get their own genres; all others
+    get `genres`.
 
     Raises FilingFailed naming the first file that couldn't be rewritten; those before it
     keep their new genres."""
     for path in paths:
         try:
-            tags = MediaFile(os.fsencode(path))
-            tags.genres = list(genres)
+            tags: Any = MediaFile(os.fsencode(path))
+            rec_id = str(tags.mb_trackid).strip() if tags.mb_trackid else ""
+            item_genres = (
+                track_genres[rec_id] if track_genres and rec_id in track_genres else genres
+            )
+            tags.genres = list(item_genres)
             tags.save()  # pyright: ignore[reportUnknownMemberType]
         except (OSError, UnreadableFileError) as e:
             raise FilingFailed(f"could not rewrite the genre tag of {path}: {e}") from e
@@ -452,7 +464,8 @@ class _Run:
             assert self.source is not None
             task.item.update(self.source.single_track_fields(task.match.info))
         for item in task.items:
-            item.genres = list(self.to_file.genres)
+            rec_id = str(item.mb_trackid or "")
+            item.genres = list(self.to_file.track_genres.get(rec_id, self.to_file.genres))
 
     def on_copied(self, item: Item, source: bytes, destination: bytes) -> None:
         self.copied.append((_path(source), _path(destination)))

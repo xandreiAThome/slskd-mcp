@@ -7,7 +7,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
 
-from slskd_mcp.domain import Genre, Release
+from slskd_mcp.domain import Genre, Release, Track
 
 Source = Literal["musicbrainz", "discogs", "artist", "suggestion"]
 
@@ -81,6 +81,28 @@ def decide(sources: GenreSources) -> Decided:
     ranked = sorted(genres, key=lambda g: -g.count)
     tag = tuple(g.name for g in ranked)
     return Decided(tag, source)
+
+
+def track_genres(track: Track, fallback: tuple[str, ...]) -> tuple[str, ...]:
+    """The Track's own positively voted recording genres (replacing `fallback`), or `fallback`
+    when the recording has none."""
+    voted = _summed(track.genres)
+    if not voted:
+        return fallback
+    ranked = sorted(voted, key=lambda g: -g.count)
+    return tuple(g.name for g in ranked)
+
+
+def recording_genres_map(release: Release) -> dict[str, tuple[str, ...]]:
+    """Map each Track's recording ID (or synthetic fallback ID) to its own positively voted
+    recording genres. Tracks without positively voted genres are omitted."""
+    result: dict[str, tuple[str, ...]] = {}
+    for index, track in enumerate(release.tracks):
+        voted = track_genres(track, ())
+        if voted:
+            key = track.recording_id or f"{release.id}:{index}"
+            result[key] = voted
+    return result
 
 
 def _summed(genres: Iterable[Genre]) -> tuple[Genre, ...]:

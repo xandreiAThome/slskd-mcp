@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import anyio
@@ -24,6 +24,8 @@ class FakeFiler:
         """The staged files would not leave Staging (slskd owns it)."""
         self.retags: list[tuple[tuple[Path, ...], tuple[str, ...]]] = []
         """(paths, genres) of each `retag_genre`."""
+        self.retag_track_genres: list[dict[str, tuple[str, ...]]] = []
+        """`track_genres` passed to each `retag_genre`."""
         self.retag_failure: str | None = None
         self.hold: anyio.Event | None = None
         """When set, filing waits for this event, as a slow beets import would."""
@@ -45,10 +47,17 @@ class FakeFiler:
 
     # --- Filer ----------------------------------------------------------------------
 
-    async def retag_genre(self, paths: Sequence[Path], genres: Sequence[str]) -> None:
+    async def retag_genre(
+        self,
+        paths: Sequence[Path],
+        genres: Sequence[str],
+        *,
+        track_genres: Mapping[str, Sequence[str]] | None = None,
+    ) -> None:
         if self.retag_failure:
             raise FilingFailed(self.retag_failure)
         self.retags.append((tuple(paths), tuple(genres)))
+        self.retag_track_genres.append({k: tuple(v) for k, v in (track_genres or {}).items()})
 
     async def file(self, to_file: ToFile) -> Filed | WeakMatch:
         self.calls.append(to_file)

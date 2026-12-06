@@ -116,7 +116,7 @@ from slskd_mcp.flow._results import (
 )
 from slskd_mcp.flow._services import Services
 from slskd_mcp.flow._text import UUID, is_mbid, plain
-from slskd_mcp.genres import Decided
+from slskd_mcp.genres import Decided, recording_genres_map, track_genres
 from slskd_mcp.ids import new_id
 from slskd_mcp.ranking import rank, track_file, unaccepted_tier, unchecked
 
@@ -775,6 +775,10 @@ class Flow:
         batch = await _queue_files(s, candidate, files, subfolder)
         if isinstance(batch, QueueFailed):
             return batch
+        release_genres = genre.decided.genres if genre else ()
+        download_genres = (
+            track_genres(track, release_genres) if track is not None else release_genres
+        )
         download = Download(
             id=new_id("dl"),
             batch_id=batch.batch_id,
@@ -783,7 +787,7 @@ class Flow:
             staging_subfolder=subfolder,
             enqueue_failures=batch.failures,
             queued_at=s.clock.now(),
-            genres=genre.decided.genres if genre else (),
+            genres=download_genres,
             track=track,
             missing_flag_id=missing_flag_id,
             attempts=tried.failed + 1,
@@ -1248,9 +1252,12 @@ class Flow:
                 return _hold_duplicate(s, reported, folder, same)
         if release.id == d.release.id:
             release, track = await _enrich_release(s, release, track)
-        genres = fresh_genres(s, release, d.genres)
-        if genres != reported.genres:
-            reported = replace(reported, genres=genres)
+        release_genres = fresh_genres(s, release, d.genres)
+        reported_genres = (
+            track_genres(track, release_genres) if track is not None else release_genres
+        )
+        if reported_genres != reported.genres:
+            reported = replace(reported, genres=reported_genres)
         _staging_dir_exists(folder)
         report: DownloadReport | None = None
         with anyio.CancelScope(shield=True):
@@ -1259,7 +1266,8 @@ class Flow:
                     ToFile(
                         release=release,
                         folder=folder,
-                        genres=genres,
+                        genres=release_genres,
+                        track_genres=recording_genres_map(release),
                         track=track,
                     )
                 )
@@ -1672,6 +1680,7 @@ class Flow:
                         release=enriched_release,
                         folder=folder,
                         genres=genre.genres,
+                        track_genres=recording_genres_map(enriched_release),
                         track=enriched_track,
                     )
                 )
