@@ -119,6 +119,17 @@ def test_a_downloads_filing_attempts_are_read_back_after_reopening(tmp_path: Pat
     assert Store.open(db).download(d.id) == d
 
 
+def test_a_downloads_auto_download_flag_is_read_back_after_reopening(tmp_path: Path):
+    db = tmp_path / "state.db"
+    d = replace(a_download(), auto_download=True)
+    Store.open(db).save_download(d)
+
+    saved = Store.open(db).download(d.id)
+    assert saved == d
+    assert saved is not None and saved.auto_download is True
+
+
+
 def test_a_downloads_fallback_and_progress_are_read_back_after_reopening(tmp_path: Path):
     db = tmp_path / "state.db"
     d = replace(

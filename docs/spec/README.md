@@ -27,7 +27,7 @@ Implementation is tracked as sub-issues of the v1 tracking issue. Each ticket li
 ## Purpose
 
 - A personal tool first, open-sourced later. Anything personal (quality preferences, paths) is **config**, not code.
-- **Driven by the client only.** The server provides tools; the AI client coordinates them during a conversation. There is no daemon, no watcher and no background work after a tool call returns.
+- **In-process background poller, no external daemon.** The server provides tools that the AI client coordinates during a conversation, plus a zero-idle-cost in-process background poller tied to the MCP server lifespan that automatically retries, falls back, and files active Downloads ([ADR 0005](../adr/0005-in-process-download-poller.md)). It sleeps on an `asyncio.Event` when idle and terminates cleanly when the client closes.
 - **MusicBrainz first.** A wanted Release or Track is resolved in MusicBrainz before Soulseek is searched. Discogs (optional) only shows that it exists elsewhere.
 - **Storage-agnostic.** The Staging folder and the Ready folder are ordinary paths on the MCP host (local disk, NFS, SMB…). slskd is reached only over HTTP and can run anywhere. The Library is read-only to slskd-mcp via the OpenSubsonic server ([ADR 0004](../adr/0004-tag-into-ready-folder.md)).
 - **Questions go through chat.** Tools return choices; the model asks the user. No MCP elicitation.

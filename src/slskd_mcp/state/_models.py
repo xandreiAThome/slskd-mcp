@@ -77,6 +77,8 @@ class DownloadRow(Base):
     """Set when filing found the Release already in the Library: held until the user picks."""
     pinned_edition: Mapped[bool] = mapped_column(Boolean, server_default="0")
     """The user explicitly pinned a Release by MBID, so filing does not adopt embedded tags."""
+    auto_download: Mapped[bool] = mapped_column(Boolean, server_default="0")
+    """Queue fallbacks automatically without asking, whether set via config or per-call."""
 
 
 class FlagRow(Base):
