@@ -312,7 +312,14 @@ class Stall:
     seconds: float
 
 
-NoteKind = Literal["quality-mismatch", "path-collision", "staging-leftover", "edition-adopted"]
+NoteKind = Literal[
+    "quality-mismatch",
+    "path-collision",
+    "staging-leftover",
+    "edition-adopted",
+    "genres-retagged",
+    "retag-failed",
+]
 
 
 @dataclass(frozen=True)

@@ -24,6 +24,7 @@ class FakeFiler:
         """The staged files would not leave Staging (slskd owns it)."""
         self.retags: list[tuple[tuple[Path, ...], tuple[str, ...]]] = []
         """(paths, genres) of each `retag_genre`."""
+        self.retag_failure: str | None = None
         self.hold: anyio.Event | None = None
         """When set, filing waits for this event, as a slow beets import would."""
         self.entered: anyio.Event | None = None
@@ -45,6 +46,8 @@ class FakeFiler:
     # --- Filer ----------------------------------------------------------------------
 
     async def retag_genre(self, paths: Sequence[Path], genres: Sequence[str]) -> None:
+        if self.retag_failure:
+            raise FilingFailed(self.retag_failure)
         self.retags.append((tuple(paths), tuple(genres)))
 
     async def file(self, to_file: ToFile) -> Filed | WeakMatch:

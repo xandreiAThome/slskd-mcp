@@ -18,6 +18,7 @@ from slskd_mcp.errors import (
 )
 from slskd_mcp.flow._elsewhere import discogs_of
 from slskd_mcp.flow._results import (
+    FilingNote,
     GenreOverridden,
     NotFoundItem,
     OverrideRemoved,
@@ -123,6 +124,13 @@ async def queued_under(s: Services, release: Release, genre: GenreFit) -> ThinGe
     return None
 
 
+def fresh_genres(s: Services, release: Release, fallback: tuple[str, ...]) -> tuple[str, ...]:
+    """Fresh MusicBrainz genres from `release` when it is no longer thin; otherwise `fallback`."""
+    if is_thin(s, release):
+        return fallback
+    return decide(GenreSources.of(release)).genres
+
+
 def attach_to_thin_genre(s: Services, release: Release, paths: Sequence[Path]) -> ThinGenre | None:
     """A Release was filed: its Library paths join its Release group's thin-genre Flag, if
     any, so a retry can rewrite their `genre` tag."""
@@ -131,6 +139,35 @@ def attach_to_thin_genre(s: Services, release: Release, paths: Sequence[Path]) -
         return None
     s.store.raise_flag(replace(flag, library_paths=tuple(str(p) for p in paths)))
     return ThinGenre(release.release_group_id, flag.genres, flag.id)
+
+
+async def settle_thin_genre(
+    s: Services, release: Release, paths: Sequence[Path]
+) -> tuple[ThinGenre | None, tuple[FilingNote, ...]]:
+    """After a Release is filed: attach its paths to any open thin-genre Flag if still thin,
+    or clear the Flag when MusicBrainz now has enough votes."""
+    if is_thin(s, release):
+        return attach_to_thin_genre(s, release, paths), ()
+    if s.store.thin_genre_flag(release.release_group_id) is None:
+        return None, ()
+    genres = decide(GenreSources.of(release)).genres
+    try:
+        retagged = await _no_longer_thin(s, release.release_group_id, genres)
+    except FilingFailed as e:
+        note = FilingNote(
+            "retag-failed",
+            f"Could not retag earlier files with fresh genres: {e}",
+            (),
+        )
+        return None, (note,)
+    if not retagged:
+        return None, ()
+    note = FilingNote(
+        "genres-retagged",
+        f"Retagged {len(retagged)} earlier file(s) with fresh genres: {', '.join(genres)}",
+        retagged,
+    )
+    return None, (note,)
 
 
 async def retry_thin_genre(s: Services, flag: Flag) -> Retagged | StillThin | NotFoundItem:

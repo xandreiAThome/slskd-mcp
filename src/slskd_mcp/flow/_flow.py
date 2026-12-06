@@ -46,14 +46,15 @@ from slskd_mcp.filing import Filed, ToFile, WeakMatch, embedded_release_id, targ
 from slskd_mcp.flow._elsewhere import check_elsewhere, set_elsewhere_url
 from slskd_mcp.flow._genre import (
     GenreFit,
-    attach_to_thin_genre,
     decide_genre,
+    fresh_genres,
     override_genres,
     queued_under,
     raise_thin_genre,
     refresh_thin,
     remove_overrides,
     retry_thin_genre,
+    settle_thin_genre,
 )
 from slskd_mcp.flow._resolve import (
     Wanted,
@@ -1201,6 +1202,9 @@ class Flow:
                 return _hold_duplicate(s, reported, folder, same)
         if release.id == d.release.id:
             release, track = await _enrich_release(s, release, track)
+        genres = fresh_genres(s, release, d.genres)
+        if genres != reported.genres:
+            reported = replace(reported, genres=genres)
         _staging_dir_exists(folder)
         report: DownloadReport | None = None
         with anyio.CancelScope(shield=True):
@@ -1209,7 +1213,7 @@ class Flow:
                     ToFile(
                         release=release,
                         folder=folder,
-                        genres=d.genres,
+                        genres=genres,
                         track=track,
                     )
                 )
@@ -1238,7 +1242,7 @@ class Flow:
                             s, reported, folder, "weak-match", outcome.reason, outcome.reason
                         )
                     case Filed():
-                        notes, thin = _filed_effects(
+                        notes, thin = await _filed_effects(
                             s, d.staging_subfolder, release, adopted_from, outcome
                         )
                         report = _settled(
@@ -1649,8 +1653,8 @@ class Flow:
         match outcome:
             case Filed():
                 s.store.delete_flag(flag.id)
-                notes, thin = _filed_effects(
-                    s, flag.staging_subfolder, release, adopted_from, outcome
+                notes, thin = await _filed_effects(
+                    s, flag.staging_subfolder, enriched_release, adopted_from, outcome
                 )
                 return FiledItem(release, outcome.paths, notes, thin)
             case WeakMatch():
@@ -1950,7 +1954,7 @@ def _missing(folder: Path, names: Sequence[str]) -> list[str]:
     return missing
 
 
-def _filed_effects(
+async def _filed_effects(
     s: Services,
     staging_subfolder: str,
     release: Release,
@@ -1963,8 +1967,8 @@ def _filed_effects(
         s.store.clear_blocking_flags(adopted_from.id, staging_subfolder)
     adopted = (adopted_from, release) if adopted_from is not None else None
     notes = _filing_notes(outcome, s.config.download.quality, adopted=adopted)
-    thin = attach_to_thin_genre(s, release, outcome.paths)
-    return notes, thin
+    thin, thin_notes = await settle_thin_genre(s, release, outcome.paths)
+    return (*notes, *thin_notes), thin
 
 
 def _filing_notes(
