@@ -284,7 +284,7 @@ async def test_filing_refreshes_genres_and_clears_thin_flag_when_voted_during_do
     thin(w, US, ("art rock", 1))
     share_flac(w, "u")
     await queue(w, US)
-    assert len(w.services.store.flags()) == 1
+    [flag] = w.services.store.flags()
 
     # User votes on MusicBrainz while the Download is in progress.
     thin(w, US, ("electronic", 3), ("art rock", 5), ("idm", 1))
@@ -298,6 +298,12 @@ async def test_filing_refreshes_genres_and_clears_thin_flag_when_voted_during_do
     assert report.download.genres == ("art rock", "electronic", "idm")
     assert report.thin_genre is None
     assert w.services.store.flags() == []
+    assert any(
+        n.kind == "thin-genre-cleared"
+        and flag.id in n.message
+        and "art rock, electronic, idm" in n.message
+        for n in report.notes
+    )
 
 
 async def test_filing_retags_earlier_ready_paths_on_cleared_flag_and_adds_note(tmp_path: Path):
@@ -317,7 +323,10 @@ async def test_filing_retags_earlier_ready_paths_on_cleared_flag_and_adds_note(t
     assert report.thin_genre is None
     assert w.services.store.flags() == []
     assert w.filer.retags == [(earlier_paths, ("art rock", "alternative rock"))]
-    assert any(n.kind == "genres-retagged" and n.paths == earlier_paths for n in report.notes)
+    assert any(
+        n.kind == "genres-retagged" and n.paths == earlier_paths and flag.id in n.message
+        for n in report.notes
+    )
 
 
 async def test_filing_treats_retag_failure_of_earlier_files_as_non_fatal_note(tmp_path: Path):

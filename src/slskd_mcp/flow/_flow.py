@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import re
@@ -49,6 +50,7 @@ from slskd_mcp.filing import (
     WeakMatch,
     embedded_release_id,
     has_audio_files,
+    staged_audio_durations,
     target_folder,
 )
 from slskd_mcp.flow._elsewhere import check_elsewhere, set_elsewhere_url
@@ -94,6 +96,9 @@ from slskd_mcp.flow._results import (
     Flagged,
     ItemError,
     ItemResult,
+    LookupAmbiguous,
+    LookupOutcome,
+    LookupResolved,
     ManageAction,
     ManageDownloadOutcome,
     NeedsChoice,
@@ -116,7 +121,7 @@ from slskd_mcp.flow._results import (
 )
 from slskd_mcp.flow._services import Services
 from slskd_mcp.flow._text import UUID, is_mbid, plain
-from slskd_mcp.genres import Decided
+from slskd_mcp.genres import Decided, recording_genres_map, track_genres
 from slskd_mcp.ids import new_id
 from slskd_mcp.ranking import rank, track_file, unaccepted_tier, unchecked
 
@@ -126,6 +131,13 @@ SETTLED_REPORT_MAX = 200
 ENRICH_TIMEOUT = 10.0
 MAX_WAIT = 30.0
 POLL_INTERVAL = 2.0
+POLLER_FAST_INTERVAL = 5.0
+POLLER_FAST_WINDOW = 30.0
+POLLER_SLOW_INTERVAL = 30.0
+_BACKGROUND_OUTCOME_STATES: frozenset[DownloadState] = frozenset(
+    {"filed", "flagged", "unavailable", "duplicate"}
+)
+_log = logging.getLogger(__name__)
 STAGING_RECHECKS = (0.5, 1.0, 2.0)
 """slskd marks a transfer Succeeded slightly before it moves the file; look again briefly."""
 FILING_ATTEMPTS = 3
@@ -239,6 +251,16 @@ class _QueueCandidate:
     candidate: Candidate
     search: _Search
     genre: GenreFit
+    remaining: tuple[Candidate, ...] = ()
+    created_at: float | None = None
+
+
+@dataclass(frozen=True)
+class _CachedShortlist:
+    """Remaining ranked Candidates from an earlier search, reused on fallback while fresh."""
+
+    candidates: tuple[Candidate, ...]
+    created_at: float
 
 
 @dataclass(frozen=True)
@@ -299,6 +321,122 @@ class Flow:
         self._fallbacks: dict[str, NeedsChoice] = {}
         """By Download ID: the fallback shortlist offered for a failed Download. Held in memory
         like every choice; once its choices expire (or after a restart) it is searched again."""
+        self._shortlists: dict[str, _CachedShortlist] = {}
+        """By Download ID: remaining ranked Candidates from the search that produced this
+        Download, reused on fallback before running a fresh Soulseek search."""
+        self._download_locks: dict[str, asyncio.Lock] = {}
+        """Per-Download locks serializing the background poller, check_downloads, and
+        manage_download."""
+        self._background_outcomes: dict[str, DownloadReport] = {}
+        """One-time buffer of outcomes produced by the background poller, drained on the next
+        check_downloads."""
+        self._wake = asyncio.Event()
+        """Wakes the background poller when a Download is queued."""
+
+    def _download_lock(self, download_id: str) -> asyncio.Lock:
+        lock = self._download_locks.get(download_id)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._download_locks[download_id] = lock
+        return lock
+
+    # --- lookup_release ------------------------------------------------------------
+
+    async def lookup_release(self, item: RequestItem) -> LookupOutcome:
+        """Stateless, MusicBrainz-only inspection of a Release, Release group, or Track."""
+        s = self._services()
+        try:
+            return await self._lookup_one(s, item)
+        except (ServiceUnavailable, AuthRejected) as e:
+            message = str(e)
+            if (
+                isinstance(e, ServiceUnavailable)
+                and e.service == "musicbrainz"
+                and e.status_code == 503
+                and not item.mbid
+            ):
+                hint = MUSICBRAINZ_503_TRACK_HINT if item.track else MUSICBRAINZ_503_HINT
+                message = f"{message}. {hint}"
+            return ItemError(item.describe(), e.service, message)
+
+    async def _lookup_one(self, s: Services, item: RequestItem) -> LookupOutcome:
+        if item.mbid:
+            return await self._lookup_by_mbid(s, item.mbid, track=item.track)
+        wanted = Wanted(item.describe(), item.terms)
+        if not (item.release or item.track or item.query):
+            return NotFoundItem(wanted.input, "name a release, a track or a free-text query")
+        find = find_track if item.track else find_release_groups
+        found = await find(s.musicbrainz, wanted)
+        groups, wanted = found.groups, found.wanted
+        if not groups:
+            reason = (
+                f"MusicBrainz has no official Release matching {_searched_fields(item.terms)}, "
+                f"after {_listed(found.tried)}"
+            )
+            return NotFoundItem(wanted.input, reason)
+        if len(groups) > 1 or found.close:
+            question = (
+                f"MusicBrainz has nothing named exactly {wanted.input}. Did you mean one of these?"
+                if found.close
+                else f"Which of these did you mean by {wanted.input}?"
+            )
+            return LookupAmbiguous(wanted.input, question, tuple(groups))
+        summary = groups[0]
+        target = await soulseek_target(s.musicbrainz, summary, wanted)
+        if target is None:
+            what = "with this Track " if wanted.terms.track else ""
+            return NotFoundItem(
+                wanted.input,
+                f"MusicBrainz lists no Release {what}in {summary.artist} - {summary.title}",
+            )
+        release = target.release
+        return LookupResolved(
+            release=release,
+            release_group_mbid=release.release_group_id or summary.id,
+            primary_type=release.primary_type or summary.primary_type,
+            secondary_types=release.secondary_types or summary.secondary_types,
+            tracks=release.tracks,
+            track=target.track,
+        )
+
+    async def _lookup_by_mbid(
+        self, s: Services, text: str, track: str | None = None
+    ) -> LookupOutcome:
+        mbid = _parse_release_id(text)
+        if mbid is None:
+            return NotFoundItem(text, "not a MusicBrainz Release ID or release URL")
+        release = await s.musicbrainz.lookup_release(mbid)
+        if release is None:
+            return NotFoundItem(text, "MusicBrainz has no Release with this ID")
+        matched_track: Track | None = None
+        if track is not None:
+            matches = match_track(release, track)
+            if len(matches) == 1:
+                matched_track = matches[0]
+            elif len(matches) > 1:
+                titles = ", ".join(t.title for t in matches)
+                return NotFoundItem(
+                    text,
+                    f"Multiple Tracks on {release.artist} - {release.title} match "
+                    f"{track!r}: {titles}. Retry with the exact Track title.",
+                )
+            else:
+                listed = ", ".join(t.title for t in release.tracks[:20])
+                extra = len(release.tracks) - 20
+                suffix = f" (and {extra} more)" if extra > 0 else ""
+                return NotFoundItem(
+                    text,
+                    f"No Track matching {track!r} on {release.artist} - {release.title}. "
+                    f"Tracks: {listed}{suffix}",
+                )
+        return LookupResolved(
+            release=release,
+            release_group_mbid=release.release_group_id,
+            primary_type=release.primary_type,
+            secondary_types=release.secondary_types,
+            tracks=release.tracks,
+            track=matched_track,
+        )
 
     # --- request_release -----------------------------------------------------------
 
@@ -550,9 +688,27 @@ class Flow:
 
         # 6. Confirm, or queue the top Candidate
         genre = refresh_thin(s, release, genre)
+        delivered = await self._deliver_candidates(s, search, genre, candidates)
+        if delivered is None:
+            return self._unavailable(s, search, genre, near_miss, tuple(searched))
+        return delivered
+
+    async def _deliver_candidates(
+        self,
+        s: Services,
+        search: _Search,
+        genre: GenreFit,
+        candidates: Sequence[Candidate],
+        *,
+        created_at: float | None = None,
+    ) -> ItemResult | None:
+        """Under auto_download, queue the first online Candidate and cache the rest.
+        Otherwise, offer the shortlist for user choice (carrying the remaining Candidates).
+        Returns None when every Candidate's uploader is offline."""
+        release, track, tried = search.release, search.track, search.tried
+        stamp = s.clock.monotonic() if created_at is None else created_at
         if search.auto:
-            # An uploader gone offline before the batch was queued: the next Candidate.
-            for candidate in candidates:
+            for i, candidate in enumerate(candidates):
                 queued = await self._queue(
                     s,
                     candidate,
@@ -561,14 +717,32 @@ class Flow:
                     tried=tried,
                     allow_duplicate=search.allow_duplicate,
                     pinned_edition=search.pinned_edition,
+                    auto_download=search.auto,
                 )
                 if not (isinstance(queued, QueueFailed) and queued.uploader_offline):
+                    if isinstance(queued, Queued):
+                        rest = tuple(
+                            c for c in candidates[i + 1 :] if c.username not in tried.excluded
+                        )
+                        if rest:
+                            self._shortlists[queued.download.id] = _CachedShortlist(rest, stamp)
                     return queued
                 tried = tried.excluding(candidate.username)
-            gone = replace(search, tried=tried)
-            return self._unavailable(s, gone, genre, near_miss, tuple(searched))
+            return None
         shortlist = candidates[: s.config.download.shortlist_size]
-        held = self._hold(s, [_QueueCandidate(c, search, genre) for c in shortlist])
+        held = self._hold(
+            s,
+            [
+                _QueueCandidate(
+                    c,
+                    search,
+                    genre,
+                    remaining=tuple(x for x in candidates if x != c),
+                    created_at=stamp,
+                )
+                for c in shortlist
+            ],
+        )
         choices = tuple(
             CandidateChoice(choice_id, c, recommended=i == 0)
             for i, (choice_id, c) in enumerate(zip(held, shortlist, strict=True))
@@ -614,7 +788,13 @@ class Flow:
         return UnavailableItem(release, near_miss, searched, entry.id, track, leftover=leftover)
 
     async def _queue_or_fall_back(
-        self, s: Services, candidate: Candidate, search: _Search, genre: GenreFit
+        self,
+        s: Services,
+        candidate: Candidate,
+        search: _Search,
+        genre: GenreFit,
+        remaining: tuple[Candidate, ...] = (),
+        created_at: float | None = None,
     ) -> ItemResult:
         """Queue the chosen Candidate. If its uploader has gone offline meanwhile, offer the
         others again, leaving that uploader out."""
@@ -626,7 +806,11 @@ class Flow:
             tried=search.tried,
             allow_duplicate=search.allow_duplicate,
             pinned_edition=search.pinned_edition,
+            auto_download=search.auto,
         )
+        if isinstance(queued, Queued) and remaining:
+            stamp = s.clock.monotonic() if created_at is None else created_at
+            self._shortlists[queued.download.id] = _CachedShortlist(remaining, stamp)
         if isinstance(queued, QueueFailed) and queued.uploader_offline:
             tried = search.tried.excluding(candidate.username)
             return await self._find_on_soulseek(s, replace(search, tried=tried), genre)
@@ -682,11 +866,13 @@ class Flow:
         for sibling in [c for c, p in self._choices.items() if p.offer_id == pending.offer_id]:
             del self._choices[sibling]
         match pending.on_choose:
-            case _QueueCandidate(candidate, search, genre):
+            case _QueueCandidate(candidate, search, genre, remaining, created_at):
                 replaces = search.tried.replaces
                 if replaces is not None and s.store.download(replaces) is None:
                     return ChoiceExpired(choice_id)  # the failed Download was cancelled
-                return await self._queue_or_fall_back(s, candidate, search, genre)
+                return await self._queue_or_fall_back(
+                    s, candidate, search, genre, remaining, created_at
+                )
             case _ContinueWithGroup(group, wanted, auto, suggestion, allow_duplicate):
                 return await self._with_release_group(
                     s, group, wanted, auto, suggestion, allow_duplicate
@@ -756,6 +942,7 @@ class Flow:
         tried: _Tried = _Tried(),
         allow_duplicate: bool = False,
         pinned_edition: bool = False,
+        auto_download: bool = False,
     ) -> Queued | QueueFailed:
         """Queue `candidate` (or `track`'s file from it), to be filed under `genre`. With
         `missing_flag_id`, a missing-release override: the folder is held in Staging under
@@ -775,6 +962,10 @@ class Flow:
         batch = await _queue_files(s, candidate, files, subfolder)
         if isinstance(batch, QueueFailed):
             return batch
+        release_genres = genre.decided.genres if genre else ()
+        download_genres = (
+            track_genres(track, release_genres) if track is not None else release_genres
+        )
         download = Download(
             id=new_id("dl"),
             batch_id=batch.batch_id,
@@ -783,18 +974,20 @@ class Flow:
             staging_subfolder=subfolder,
             enqueue_failures=batch.failures,
             queued_at=s.clock.now(),
-            genres=genre.decided.genres if genre else (),
+            genres=download_genres,
             track=track,
             missing_flag_id=missing_flag_id,
             attempts=tried.failed + 1,
             excluded_uploaders=tried.excluded,
             allow_duplicate=allow_duplicate,
             pinned_edition=pinned_edition,
+            auto_download=auto_download,
         )
         leftover: Path | None = None
         if tried.replaces is not None:
             _, leftover = self._drop_download(s, tried.replaces)
         s.store.save_download(download)
+        self._wake.set()
         if missing_flag_id is None:
             s.store.clear_unavailables(release.release_group_id, track)
         if genre is None:
@@ -851,6 +1044,8 @@ class Flow:
                     downloads.append(d)
                 elif (cached := self._settled_report(s, i)) is not None:
                     retained[i] = cached
+                elif (buffered := self._background_outcomes.get(i)) is not None:
+                    retained[i] = buffered
                 else:
                     unknown.append(i)
             if unknown:
@@ -862,8 +1057,36 @@ class Flow:
             downloads = [s.store.download(d.id) or d for d in downloads]
             live_reports = {d.id: await self._report(s, d) for d in downloads}
             if download_ids is None:
+                buffered = list(self._background_outcomes.values())
+                self._background_outcomes.clear()
+                for outcome in buffered:
+                    did = outcome.download.id
+                    if did in live_reports:
+                        live = live_reports[did]
+                        if outcome.replaces is not None and live.replaces is None:
+                            live_reports[did] = replace(
+                                live,
+                                replaces=outcome.replaces,
+                                failures=live.failures or outcome.failures,
+                            )
+                    else:
+                        live_reports[did] = outcome
                 reports = list(live_reports.values())
             else:
+                for i in download_ids:
+                    outcome = self._background_outcomes.pop(i, None)
+                    if outcome is None:
+                        continue
+                    if i in live_reports:
+                        live = live_reports[i]
+                        if outcome.replaces is not None and live.replaces is None:
+                            live_reports[i] = replace(
+                                live,
+                                replaces=outcome.replaces,
+                                failures=live.failures or outcome.failures,
+                            )
+                    elif i not in retained:
+                        retained[i] = outcome
                 reports = [
                     live_reports[i] if i in live_reports else retained[i] for i in download_ids
                 ]
@@ -875,7 +1098,80 @@ class Flow:
             downloads = [r.download for r in live_reports.values()]
             await s.clock.sleep(min(POLL_INTERVAL, remaining))
 
+    # --- Background poller -----------------------------------------------------------
+
+    def _pollable_downloads(self, s: Services) -> list[Download]:
+        """Downloads that the background poller should check (excludes user-held states)."""
+        return [d for d in s.store.downloads() if not d.duplicate_of and not d.awaiting_fallback]
+
+    def poll_interval_for_active(self) -> float | None:
+        """Current poller sleep interval in seconds, or None when idle (no active Downloads)."""
+        s = self._services()
+        active = self._pollable_downloads(s)
+        if not active:
+            return None
+        latest_queued = max(d.queued_at for d in active)
+        age = (s.clock.now() - latest_queued).total_seconds()
+        return POLLER_FAST_INTERVAL if age < POLLER_FAST_WINDOW else POLLER_SLOW_INTERVAL
+
+    async def poll_once(self) -> list[DownloadReport]:
+        """Run one background poll pass over all active Downloads, buffering any outcomes."""
+        s = self._services()
+        reports: list[DownloadReport] = []
+        for d in self._pollable_downloads(s):
+            async with self._download_lock(d.id):
+                current = s.store.download(d.id)
+                if current is None or current.duplicate_of or current.awaiting_fallback:
+                    continue
+                report = await self._report_unlocked(s, current)
+            reports.append(report)
+            if report.replaces is not None or report.state in _BACKGROUND_OUTCOME_STATES:
+                self._background_outcomes[report.download.id] = report
+        return reports
+
+    async def run_poller(self) -> None:
+        """In-process background poller: sleeps on an Event when idle (zero CPU, zero HTTP),
+        and polls active Downloads at 5s for the first 30s after queueing then 30s."""
+        while True:
+            self._wake.clear()
+            try:
+                interval = self.poll_interval_for_active()
+            except Exception as e:
+                _log.debug("Background poller waiting (services unavailable): %s", e)
+                await self._wake.wait()
+                continue
+            if interval is None:
+                await self._wake.wait()
+                continue
+            sleep_task = asyncio.create_task(self._services().clock.sleep(interval))
+            wake_task = asyncio.create_task(self._wake.wait())
+            done, pending = await asyncio.wait(
+                {sleep_task, wake_task}, return_when=asyncio.FIRST_COMPLETED
+            )
+            for task in pending:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+            for task in done:
+                task.result()
+            if self._wake.is_set():
+                # A new Download was queued; re-evaluate cadence immediately.
+                continue
+            try:
+                await self.poll_once()
+            except Exception as e:
+                _log.warning("Background poll failed: %s", e)
+
     async def _report(self, s: Services, d: Download) -> DownloadReport:
+        async with self._download_lock(d.id):
+            if (settled := self._settled_report(s, d.id)) is not None:
+                return settled
+            current = s.store.download(d.id)
+            if current is None:
+                return _settled(d, s.config.staging / d.staging_subfolder, "failed")
+            return await self._report_unlocked(s, current)
+
+    async def _report_unlocked(self, s: Services, d: Download) -> DownloadReport:
         folder = s.config.staging / d.staging_subfolder
         if d.duplicate_of:
             return _duplicate_report(d, folder)
@@ -1035,7 +1331,8 @@ class Flow:
                 return _settled(d, folder, "failed", failures=failures)
             offer = self._live_fallback(s, current)
             if offer is None:
-                result = await self._fallback_search(s, current, s.config.auto_download)
+                auto = current.auto_download or s.config.auto_download
+                result = await self._fallback_search(s, current, auto)
             else:
                 result = offer
             report = _fallback_report(current, folder, failures, result)
@@ -1077,7 +1374,21 @@ class Flow:
             pinned_edition=d.pinned_edition,
         )
         genre = GenreFit(Decided(d.genres, None))
-        result = await self._find_on_soulseek(s, search, genre)
+        result: ItemResult | None = None
+        out_of_fallbacks = 0 < tried.failed >= s.config.download.max_fallbacks
+        cached = self._shortlists.get(d.id)
+        if (
+            not out_of_fallbacks
+            and cached is not None
+            and s.clock.monotonic() - cached.created_at < CHOICE_TTL
+        ):
+            usable = tuple(c for c in cached.candidates if c.username not in tried.excluded)
+            if usable:
+                result = await self._deliver_candidates(
+                    s, search, genre, usable, created_at=cached.created_at
+                )
+        if result is None:
+            result = await self._find_on_soulseek(s, search, genre)
         if isinstance(result, NeedsChoice):
             s.store.save_download(replace(d, awaiting_fallback=True))
             self._fallbacks[d.id] = result
@@ -1094,6 +1405,12 @@ class Flow:
         `discard` deletes the staged folder and the record, and `file_anyway` files it
         beside the existing copy."""
         s = self._services()
+        async with self._download_lock(download_id):
+            return await self._manage_download_unlocked(s, download_id, action)
+
+    async def _manage_download_unlocked(
+        self, s: Services, download_id: str, action: ManageAction
+    ) -> ManageDownloadOutcome:
         d = s.store.download(download_id)
         if d is None:
             raise NotFound(f"no Download with ID {download_id}")
@@ -1145,8 +1462,10 @@ class Flow:
         d = s.store.download(download_id)
         if d is None:
             self._fallbacks.pop(download_id, None)
+            self._shortlists.pop(download_id, None)
             return None, None
         self._fallbacks.pop(download_id, None)
+        self._shortlists.pop(download_id, None)
         self._staging_rechecked.discard(d.batch_id)
         s.store.delete_download(download_id)
         if s.store.staging_subfolder_in_use(d.staging_subfolder):
@@ -1248,9 +1567,12 @@ class Flow:
                 return _hold_duplicate(s, reported, folder, same)
         if release.id == d.release.id:
             release, track = await _enrich_release(s, release, track)
-        genres = fresh_genres(s, release, d.genres)
-        if genres != reported.genres:
-            reported = replace(reported, genres=genres)
+        release_genres = fresh_genres(s, release, d.genres)
+        reported_genres = (
+            track_genres(track, release_genres) if track is not None else release_genres
+        )
+        if reported_genres != reported.genres:
+            reported = replace(reported, genres=reported_genres)
         _staging_dir_exists(folder)
         report: DownloadReport | None = None
         with anyio.CancelScope(shield=True):
@@ -1259,7 +1581,8 @@ class Flow:
                     ToFile(
                         release=release,
                         folder=folder,
-                        genres=genres,
+                        genres=release_genres,
+                        track_genres=recording_genres_map(release),
                         track=track,
                     )
                 )
@@ -1281,13 +1604,49 @@ class Flow:
             else:
                 # Its record is deleted once filed, or once held as a weak match: the Flag follows
                 # the staged folder from then on, and the Download is reported once.
-                s.store.delete_download(d.id)
                 match outcome:
                     case WeakMatch():
-                        report = _hold_staged(
-                            s, reported, folder, "weak-match", outcome.reason, outcome.reason
+                        fallback = await _try_release_group_fallback(
+                            s,
+                            folder,
+                            release,
+                            release_genres,
+                            pinned_edition=d.pinned_edition,
+                            already_adopted=adopted_from is not None,
+                            track=track,
+                            allow_duplicate=d.allow_duplicate,
                         )
+                        match fallback:
+                            case _FallbackDuplicate(release=fb_release, duplicates=dupes):
+                                report = _hold_duplicate(
+                                    s, replace(reported, release=fb_release), folder, dupes
+                                )
+                            case _FallbackFiled(release=fb_release, filed=filed):
+                                s.store.delete_download(d.id)
+                                fb_reported = replace(reported, release=fb_release)
+                                notes, thin = await _filed_effects(
+                                    s, d.staging_subfolder, fb_release, release, filed
+                                )
+                                report = _settled(
+                                    fb_reported,
+                                    folder,
+                                    "filed",
+                                    library_paths=filed.paths,
+                                    notes=notes,
+                                    thin_genre=thin,
+                                )
+                            case None:
+                                s.store.delete_download(d.id)
+                                report = _hold_staged(
+                                    s,
+                                    reported,
+                                    folder,
+                                    "weak-match",
+                                    outcome.reason,
+                                    outcome.reason,
+                                )
                     case Filed():
+                        s.store.delete_download(d.id)
                         notes, thin = await _filed_effects(
                             s, d.staging_subfolder, release, adopted_from, outcome
                         )
@@ -1672,6 +2031,7 @@ class Flow:
                         release=enriched_release,
                         folder=folder,
                         genres=genre.genres,
+                        track_genres=recording_genres_map(enriched_release),
                         track=enriched_track,
                     )
                 )
@@ -1760,6 +2120,91 @@ async def _adopt_release(
             return release, track, None
         return adopted, adopted_track, release
     return adopted, None, release
+
+
+EDITION_FALLBACK_LIMIT = 5
+
+
+def _duration_fit_score(release: Release, staged_durations: Sequence[float]) -> float:
+    """Lower is a better tracklist/duration fit between staged audio files and `release`."""
+    score = 0.0
+    for actual_s, track in zip(staged_durations, release.tracks, strict=True):
+        if track.length_ms and track.length_ms > 0:
+            score += abs(actual_s - track.length_ms / 1000.0)
+        else:
+            score += 10.0
+    return score
+
+
+@dataclass(frozen=True)
+class _FallbackFiled:
+    release: Release
+    filed: Filed
+
+
+@dataclass(frozen=True)
+class _FallbackDuplicate:
+    release: Release
+    duplicates: tuple[Duplicate, ...]
+
+
+async def _try_release_group_fallback(
+    s: Services,
+    folder: Path,
+    release: Release,
+    genres: tuple[str, ...],
+    *,
+    pinned_edition: bool,
+    already_adopted: bool,
+    track: Track | None,
+    allow_duplicate: bool,
+) -> _FallbackFiled | _FallbackDuplicate | None:
+    """When an unpinned full-Release Download fails as `weak-match` without embedded `mb_albumid`
+    adoption, try up to 5 other official Releases in the same Release group with matching track
+    count, ordered by best tracklist/duration fit."""
+    if pinned_edition or already_adopted or track is not None or not release.release_group_id:
+        return None
+    staged_durations = await staged_audio_durations(folder)
+    if not staged_durations:
+        return None
+    try:
+        all_editions = await s.musicbrainz.release_group_releases(release.release_group_id)
+    except ServiceUnavailable:
+        return None
+    editions = [
+        r
+        for r in all_editions
+        if r.id != release.id
+        and (r.status or "").casefold() == "official"
+        and len(r.tracks) == len(staged_durations)
+    ]
+    editions.sort(key=lambda r: _duration_fit_score(r, staged_durations))
+    for edition in editions[:EDITION_FALLBACK_LIMIT]:
+        if not allow_duplicate:
+            try:
+                found = await in_library(s.library_index, edition)
+            except (ServiceUnavailable, AuthRejected):
+                continue
+            found += await in_ready(s.config.ready, edition)
+            same = tuple(x for x in found if x.kind == "same-release")
+            if same:
+                return _FallbackDuplicate(edition, same)
+        enriched, _ = await _enrich_release(s, edition, None)
+        try:
+            outcome = await s.filer.file(
+                ToFile(
+                    release=enriched,
+                    folder=folder,
+                    genres=genres,
+                    track_genres=recording_genres_map(enriched),
+                    track=None,
+                )
+            )
+        except FilingFailed:
+            continue
+        if isinstance(outcome, Filed):
+            return _FallbackFiled(enriched, outcome)
+    return None
 
 
 async def _enrich_release(
@@ -2098,7 +2543,7 @@ def _filing_notes(
         notes.append(
             FilingNote(
                 "edition-adopted",
-                f"Adopted {target.display_name} ({target.id}) from embedded tags "
+                f"Adopted {target.display_name} ({target.id}) "
                 f"instead of pre-chosen {original.display_name} ({original.id})",
                 (),
             )
@@ -2125,6 +2570,15 @@ def _filing_notes(
         )
         for c in filed.collisions
     ]
+    if filed.duration_matched:
+        notes.append(
+            FilingNote(
+                "duration-matched",
+                "Untagged bare-filename files were matched to the Release by track count and "
+                "durations alone",
+                (),
+            )
+        )
     if filed.left_in_staging:
         notes.append(
             FilingNote(

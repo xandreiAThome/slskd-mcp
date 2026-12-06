@@ -3,7 +3,7 @@ server.py."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -63,7 +63,13 @@ class DiscogsPort(Protocol):
 
 class FilerPort(Protocol):
     async def file(self, to_file: ToFile) -> Filed | WeakMatch: ...
-    async def retag_genre(self, paths: Sequence[Path], genres: Sequence[str]) -> None: ...
+    async def retag_genre(
+        self,
+        paths: Sequence[Path],
+        genres: Sequence[str],
+        *,
+        track_genres: Mapping[str, Sequence[str]] | None = None,
+    ) -> None: ...
 
 
 @dataclass(frozen=True)

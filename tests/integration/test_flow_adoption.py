@@ -515,3 +515,77 @@ async def test_weak_match_retry_with_mbid_skips_adoption_and_persists_pin(tmp_pa
     assert isinstance(retry_2, FiledItem)
     assert retry_2.release.id == US
     assert retry_2.notes == ()
+
+
+async def test_duration_matched_filing_emits_duration_matched_note(tmp_path: Path):
+    w = world(tmp_path, auto_download=True)
+    us = official(ok_computer(US))
+    w.mb.add_group(us)
+    share_flac(w, "u")
+
+    await queue_unpinned(w)
+    complete_with_tags(w, us, release_mbid=None)
+    w.filer.duration_matched = True
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "filed"
+    assert [n.kind for n in report.notes] == ["duration-matched"]
+
+
+async def test_release_group_fallback_adopts_matching_edition_without_embedded_mbid(tmp_path: Path):
+    w = world(tmp_path, auto_download=True)
+    us = official(ok_computer(US))
+    jp = official(replace(ok_computer(JP), country="JP", date="1997-05-21"))
+    w.mb.add_group(us, jp)
+    share_flac(w, "u")
+
+    await queue_unpinned(w)
+    complete_with_tags(w, jp, release_mbid=None)
+    w.filer.weak_release_ids.add(US)
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "filed"
+    assert report.download.release.id == JP
+    assert [n.kind for n in report.notes] == ["edition-adopted"]
+
+
+async def test_release_group_fallback_reruns_same_release_duplicate_check(tmp_path: Path):
+    w = world(tmp_path, auto_download=True)
+    us = official(ok_computer(US))
+    jp = official(replace(ok_computer(JP), country="JP", date="1997-05-21"))
+    w.mb.add_group(us, jp)
+    share_flac(w, "u")
+
+    await queue_unpinned(w)
+    w.library.add(ok_computer_in_library(release_id=JP))
+    complete_with_tags(w, jp, release_mbid=None)
+    w.filer.weak_release_ids.add(US)
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "duplicate"
+    assert report.download.release.id == JP
+
+
+async def test_release_group_fallback_skipped_when_pinned(tmp_path: Path):
+    w = world(tmp_path, auto_download=True)
+    us = official(ok_computer(US))
+    jp = official(replace(ok_computer(JP), country="JP", date="1997-05-21"))
+    w.mb.add_group(us, jp)
+    share_flac(w, "u")
+
+    [queued] = await w.flow.request(
+        [RequestItem(artist="Radiohead", release="OK Computer", mbid=US)],
+        auto_download=True,
+    )
+    assert isinstance(queued, Queued)
+    complete_with_tags(w, jp, release_mbid=None)
+    w.filer.weak_release_ids.add(US)
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "flagged"
+    assert [f.kind for f in w.flow.list_pending(kind="weak-match").flags] == ["weak-match"]
+    assert [c.release.id for c in w.filer.calls] == [US]

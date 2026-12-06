@@ -37,7 +37,15 @@ class Filer:
         """
         return await anyio.to_thread.run_sync(lambda: file_release(self._config, to_file))
 
-    async def retag_genre(self, paths: Sequence[Path], genres: Sequence[str]) -> None:
+    async def retag_genre(
+        self,
+        paths: Sequence[Path],
+        genres: Sequence[str],
+        *,
+        track_genres: Mapping[str, Sequence[str]] | None = None,
+    ) -> None:
         """Rewrite only the `genre` tag of files in place. Raises FilingFailed when a file
         can't be rewritten."""
-        await anyio.to_thread.run_sync(lambda: retag_genre(paths, genres))
+        await anyio.to_thread.run_sync(
+            lambda: retag_genre(paths, genres, track_genres=track_genres)
+        )

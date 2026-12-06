@@ -255,7 +255,7 @@ async def test_overlapping_checks_fall_back_once(tmp_path: Path):
 
     assert [r.state for r in reports] == ["awaiting_fallback", "awaiting_fallback"]
     assert reports[0].fallback == reports[1].fallback
-    assert len(w.slskd.searches) == searches + 1
+    assert len(w.slskd.searches) == searches
 
 
 async def test_a_chosen_uploader_gone_offline_offers_the_others(tmp_path: Path):

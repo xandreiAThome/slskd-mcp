@@ -1120,3 +1120,24 @@ async def test_artist_release_groups_keeps_album_ep_single_and_drops_broadcast_o
         ("rg2", "EP"),
         ("rg3", "Single"),
     ]
+
+
+async def test_lookup_release_parses_embedded_recording_genres():
+    clock = FakeClock()
+    body = fixture("musicbrainz", "release-ok-computer-us")
+    body["media"][0]["tracks"][0]["recording"]["genres"] = [
+        {"name": "alternative rock", "count": 4},
+        {"name": "art rock", "count": 2},
+    ]
+    body["media"][0]["tracks"][1]["recording"]["genres"] = []
+    server = Server(clock, {f"/ws/2/release/{US}": [(200, body)]})
+
+    release = await client(server, clock).lookup_release(US)
+
+    assert release is not None
+    assert release.tracks[0].genres == (
+        Genre("alternative rock", 4),
+        Genre("art rock", 2),
+    )
+    assert release.tracks[1].genres == ()
+    assert len(server.requests) == 1

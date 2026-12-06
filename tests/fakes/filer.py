@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import anyio
@@ -22,8 +22,12 @@ class FakeFiler:
         self.collide_first = False
         self.stuck_in_staging = False
         """The staged files would not leave Staging (slskd owns it)."""
+        self.duration_matched = False
+        self.weak_release_ids: set[str] = set()
         self.retags: list[tuple[tuple[Path, ...], tuple[str, ...]]] = []
         """(paths, genres) of each `retag_genre`."""
+        self.retag_track_genres: list[dict[str, tuple[str, ...]]] = []
+        """`track_genres` passed to each `retag_genre`."""
         self.retag_failure: str | None = None
         self.hold: anyio.Event | None = None
         """When set, filing waits for this event, as a slow beets import would."""
@@ -45,10 +49,17 @@ class FakeFiler:
 
     # --- Filer ----------------------------------------------------------------------
 
-    async def retag_genre(self, paths: Sequence[Path], genres: Sequence[str]) -> None:
+    async def retag_genre(
+        self,
+        paths: Sequence[Path],
+        genres: Sequence[str],
+        *,
+        track_genres: Mapping[str, Sequence[str]] | None = None,
+    ) -> None:
         if self.retag_failure:
             raise FilingFailed(self.retag_failure)
         self.retags.append((tuple(paths), tuple(genres)))
+        self.retag_track_genres.append({k: tuple(v) for k, v in (track_genres or {}).items()})
 
     async def file(self, to_file: ToFile) -> Filed | WeakMatch:
         self.calls.append(to_file)
@@ -59,8 +70,8 @@ class FakeFiler:
             await self.hold.wait()
         if self._failure:
             raise FilingFailed(self._failure, leftovers=self._leftovers)
-        if self._weak:
-            return WeakMatch(folder, self._weak)
+        if self._weak or release.id in self.weak_release_ids:
+            return WeakMatch(folder, self._weak or "weak match (0.40): tracks differ from Release")
         year = f" ({release.original_date[:4]})" if release.original_date else ""
         release_folder = self.ready / f"{release.artist} - {release.title}{year}"
         tracks = (to_file.track,) if to_file.track else release.tracks
@@ -83,4 +94,4 @@ class FakeFiler:
                 if p.is_file() and any(title in p.name.lower() for title in track_titles):
                     p.unlink(missing_ok=True)
         stuck = tuple(folder / name for name in names) if self.stuck_in_staging else ()
-        return Filed(files, collisions, stuck)
+        return Filed(files, collisions, stuck, duration_matched=self.duration_matched)

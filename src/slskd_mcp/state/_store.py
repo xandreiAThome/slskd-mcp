@@ -320,6 +320,7 @@ def _to_row(d: Download) -> DownloadRow:
         allow_duplicate=d.allow_duplicate,
         duplicate_of=_duplicates.dump_python(list(d.duplicate_of), mode="json"),
         pinned_edition=d.pinned_edition,
+        auto_download=d.auto_download,
     )
 
 
@@ -346,6 +347,7 @@ def _from_row(row: DownloadRow) -> Download:
         allow_duplicate=row.allow_duplicate,
         duplicate_of=tuple(_duplicates.validate_python(row.duplicate_of)),
         pinned_edition=row.pinned_edition,
+        auto_download=row.auto_download,
     )
 
 

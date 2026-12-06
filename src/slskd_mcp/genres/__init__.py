@@ -5,6 +5,8 @@ from slskd_mcp.genres._decide import (
     GenreSources,
     decide,
     is_thin,
+    recording_genres_map,
+    track_genres,
 )
 
 __all__ = [
@@ -12,4 +14,6 @@ __all__ = [
     "GenreSources",
     "decide",
     "is_thin",
+    "recording_genres_map",
+    "track_genres",
 ]

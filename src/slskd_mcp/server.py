@@ -72,6 +72,9 @@ from slskd_mcp.flow import (
     GenreOverridden,
     ItemError,
     ItemResult,
+    LookupAmbiguous,
+    LookupOutcome,
+    LookupResolved,
     ManageAction,
     ManageDownloadOutcome,
     NeedsChoice,
@@ -102,6 +105,9 @@ tags and normalizes filenames into a Ready folder (`Artist - Album (Year)/01 Tit
 tagged Releases from the Ready folder into the Library is the user's responsibility.
 
 Flow:
+0. lookup_release inspects a Release, Release group, or Track in MusicBrainz without searching \
+Soulseek, checking duplicates, or writing state. Use it when you need to inspect metadata or a \
+tracklist before deciding what to request.
 1. request_release with up to 20 items. Clean the user's words into fields first: `artist` and \
 `release` for a Release, `artist` and `track` for a single Track (add `release` when the user \
 names the Release it is on), or `mbid` for a MusicBrainz Release ID or musicbrainz.org/release/… \
@@ -168,15 +174,17 @@ weak-match or a staged missing-release can be retried with the right MusicBrainz
 (`mbid`); a filing-failed Flag is retried once the user has fixed the cause. Dismissing keeps \
 staged files unless delete_files is passed. Responses end with "N Flags, M Unavailables \
 waiting" while anything is.
-A `thin_genre` on a Candidate choice, a queued Download or a tagged Release is advisory, never a \
-choice: MusicBrainz has too few genre votes for the Release group. Mention the `voting_url` and \
-the `suggested_genres` to vote for. It is saved as a thin-genre Flag; retrying it fetches the \
-votes again and, once there are enough, rewrites only the files' genre tag if the Release is \
-still in the Ready folder (otherwise it reports the updated genres and clears the Flag without \
-touching the Library). If the user is happy with the genres as they are, manage_pending \
-`override_genre` on the Flag (or on the Release group MBID, flagged or not) clears it and stops \
-it being raised again for that Release group; `remove_override` (by Release group MBID) undoes \
-that.
+A `thin_genre` advisory (on a Candidate choice, queued Download, tagged Release, or a still-thin \
+retry) or a `thin-genre` Flag in `list_pending` is advisory, never a choice: MusicBrainz has too \
+few genre votes for the Release group. Always show the clickable MusicBrainz `voting_url` and \
+recommend that the user vote for the `suggested_genres` (or their own genres) on MusicBrainz, and \
+let them know they can retry the Flag afterwards to re-tag. It is saved as a thin-genre Flag; \
+retrying it fetches the votes again and, once there are enough, rewrites only the files' genre \
+tag if the Release is still in the Ready folder (otherwise it reports the updated genres and \
+clears the Flag without touching the Library). If the user is happy with the genres as they are, \
+manage_pending `override_genre` on the Flag (or on the Release group MBID, flagged or not) clears \
+it and stops it being raised again for that Release group; `remove_override` (by Release group \
+MBID) undoes that.
 
 check_setup diagnoses the setup and works even when the config is broken.
 """
@@ -260,6 +268,10 @@ class App:
     def close(self) -> None:
         """Release what start and the tool calls opened (the Stores), at shutdown."""
         self._close()
+
+    async def run_poller(self) -> None:
+        """Run the in-process background download poller for the MCP server lifespan."""
+        await self.flow.run_poller()
 
     def services(self) -> Services:
         if self._services is None:
@@ -725,7 +737,7 @@ class FilingNoteOut(BaseModel):
     paths: list[str] = Field(
         description="quality-mismatch: the files concerned; path-collision: the existing file, "
         "then ours; staging-leftover: the filed files still in the Staging folder; "
-        "edition-adopted: empty"
+        "edition-adopted: empty; duration-matched: empty"
     )
 
 
@@ -979,6 +991,59 @@ class ErrorDetail(BaseModel):
 
 class ToolError(BaseModel):
     error: ErrorDetail
+
+
+class LookupReleaseGroupOut(BaseModel):
+    release_group_mbid: str
+    primary_type: str | None = Field(
+        description='Primary Release group type: "Album", "EP", or "Single"'
+    )
+    secondary_types: list[str] = Field(
+        description='Secondary Release group types, e.g. ["Soundtrack"], ["Compilation"]'
+    )
+
+
+class LookupResolvedOut(BaseModel):
+    status: Literal["resolved"] = "resolved"
+    release: ReleaseOut
+    release_group: LookupReleaseGroupOut
+    track: TrackOut | None = Field(
+        description="Matched Track, when `track` was provided in the lookup"
+    )
+    tracks: list[TrackOut] = Field(description="Full tracklist of the resolved Release")
+
+
+class ReleaseGroupCandidateOut(BaseModel):
+    release_group_mbid: str
+    artist: str
+    title: str
+    primary_type: str | None = Field(
+        description='Primary Release group type: "Album", "EP", or "Single"'
+    )
+    secondary_types: list[str] = Field(
+        description='Secondary Release group types, e.g. ["Soundtrack"], ["Compilation"]'
+    )
+    disambiguation: str | None = Field(
+        description='What tells Release groups of one title apart, e.g. "Blue Album"'
+    )
+    first_release_date: str | None = Field(
+        description="Only when known: a search gives none, since the dates it lists are "
+        "those of single editions"
+    )
+
+
+class LookupAmbiguousOut(BaseModel):
+    status: Literal["ambiguous"] = "ambiguous"
+    input: str
+    question: str
+    candidates: list[ReleaseGroupCandidateOut]
+
+
+LookupOut = LookupResolvedOut | LookupAmbiguousOut | NotFoundOut | ItemErrorOut
+
+
+class LookupReleaseResult(BaseModel):
+    result: LookupOut
 
 
 class RequestItemIn(BaseModel):
@@ -1492,6 +1557,43 @@ def _error(e: SlskdMcpError) -> CallToolResult:
     )
 
 
+def _lookup_outcome(result: LookupOutcome) -> LookupOut:
+    match result:
+        case LookupResolved():
+            tracks = [t for tr in result.tracks if (t := _track(tr)) is not None]
+            return LookupResolvedOut(
+                release=_release(result.release),
+                release_group=LookupReleaseGroupOut(
+                    release_group_mbid=result.release_group_mbid,
+                    primary_type=result.primary_type,
+                    secondary_types=list(result.secondary_types),
+                ),
+                track=_track(result.track),
+                tracks=tracks,
+            )
+        case LookupAmbiguous():
+            return LookupAmbiguousOut(
+                input=result.input,
+                question=result.question,
+                candidates=[
+                    ReleaseGroupCandidateOut(
+                        release_group_mbid=g.id,
+                        artist=g.artist,
+                        title=g.title,
+                        primary_type=g.primary_type,
+                        secondary_types=list(g.secondary_types),
+                        disambiguation=g.disambiguation,
+                        first_release_date=g.first_release_date,
+                    )
+                    for g in result.candidates
+                ],
+            )
+        case NotFoundItem():
+            return NotFoundOut(input=result.input, reason=result.reason)
+        case ItemError():
+            return ItemErrorOut(input=result.input, service=result.service, message=result.message)
+
+
 def _summarize_items(items: Sequence[PendingOut]) -> str:
     counts: dict[str, int] = {}
     for item in items:
@@ -1508,6 +1610,7 @@ def build_server(app: App) -> MCPServer:
         # In the background: a slow or unreachable server mustn't hold up the handshake.
         async with anyio.create_task_group() as tasks:
             tasks.start_soon(app.probe_library_index)
+            tasks.start_soon(app.run_poller)
             yield
             tasks.cancel_scope.cancel()
 
@@ -1522,6 +1625,72 @@ def build_server(app: App) -> MCPServer:
         except SlskdMcpError as e:
             result = _error(e)
         return _scrub(_with_line(result, app.counts_line()), secrets)
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            read_only_hint=True, destructive_hint=False, open_world_hint=True
+        ),
+    )
+    async def lookup_release(
+        mbid: Annotated[
+            str | None,
+            Field(
+                description="A MusicBrainz Release ID, or a musicbrainz.org/release/… URL "
+                "(can be paired with track to match a single Track)"
+            ),
+        ] = None,
+        artist: Annotated[
+            str | None,
+            Field(
+                description="The credited artist. Omit when the user only gives a Release or "
+                "Track name, or when a prefix might be a franchise, game or show (e.g. "
+                "soundtracks) rather than the credited artist — don't guess or blindly split "
+                "on '-'"
+            ),
+        ] = None,
+        release: Annotated[
+            str | None, Field(description="The Release's title, e.g. 'OK Computer'")
+        ] = None,
+        track: Annotated[
+            str | None, Field(description="A single Track's title to resolve and match")
+        ] = None,
+        query: Annotated[
+            str | None,
+            Field(
+                description="Free text, only for what can't be split into the fields above; "
+                "it goes to MusicBrainz search as is"
+            ),
+        ] = None,
+    ) -> Annotated[CallToolResult, LookupReleaseResult]:
+        """Inspect a Release, Release group, or Track in MusicBrainz without searching Soulseek,
+        checking duplicates, or writing state. Returns the resolved Release (with its Release group
+        metadata and full tracklist), an `ambiguous` list of candidate Release groups, `not_found`,
+        or `error`."""
+
+        async def run() -> CallToolResult:
+            outcome = await app.flow.lookup_release(
+                RequestItem(
+                    mbid=mbid,
+                    artist=artist,
+                    release=release,
+                    track=track,
+                    query=query,
+                )
+            )
+            out = _lookup_outcome(outcome)
+            match out:
+                case LookupResolvedOut():
+                    summary = (
+                        f"{out.release.artist} - {out.release.title} "
+                        f"({out.release.track_count} tracks)"
+                    )
+                case LookupAmbiguousOut():
+                    summary = f"ambiguous ({len(out.candidates)} Release groups)"
+                case _:
+                    summary = out.status.replace("_", " ")
+            return _ok(LookupReleaseResult(result=out), summary)
+
+        return await guarded(run)
 
     @server.tool(
         annotations=ToolAnnotations(
@@ -1621,7 +1790,8 @@ def build_server(app: App) -> MCPServer:
         awaiting_fallback (it failed: `fallback` is a shortlist of other uploaders' folders to
         choose from); unavailable (it failed and nothing else qualifies, or 3 Candidates
         failed: saved as an Unavailable, reported once); filed (Library paths, plus
-        quality-mismatch, path-collision, staging-leftover and edition-adopted notes); flagged
+        quality-mismatch, path-collision, staging-leftover, edition-adopted and duration-matched
+        notes); flagged
         (weak-match, a missing-release override, or filing-failed after 3 failed filings in a row:
         held in the Staging folder and saved as the Flag `flag_id`, reported once); failed (a reason
         per file, with no fallback: slskd reported a file done that never reached the Staging
@@ -1708,8 +1878,9 @@ def build_server(app: App) -> MCPServer:
         ] = None,
     ) -> Annotated[CallToolResult, ListPendingResult]:
         """List what is waiting on the user: Flags (missing-release, weak-match, filing-failed,
-        thin-genre), Unavailables and genre overrides, with counts per kind. Act on them with
-        manage_pending."""
+        thin-genre), Unavailables and genre overrides, with counts per kind. For thin-genre Flags,
+        always show the MusicBrainz `voting_url` and recommend voting for `suggested_genres`. Act
+        on them with manage_pending."""
 
         async def run() -> CallToolResult:
             pending = app.flow.list_pending(kind, text, older_than)

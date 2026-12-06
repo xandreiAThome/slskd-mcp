@@ -698,7 +698,7 @@ async def test_stray_audio_in_a_subfolder_is_matched_with_the_release_as_one_imp
 async def test_a_weak_match_with_a_subfolder_leaves_everything_in_staging(tmp_path: Path):
     f = Folders(tmp_path)
     release = ok_computer()
-    staged = stage_release(f.staged, release, skip=[1])
+    staged = stage_release(f.staged, release, skip=[1, 2])
     extra = stray_audio(f)
 
     outcome = await file(f.filer(), release, f.staged)
@@ -963,3 +963,156 @@ def test_every_key_the_generated_config_owns_is_refused_in_the_beets_passthrough
             accepted.append(key)
 
     assert accepted == []
+
+
+async def test_filing_writes_per_track_genres_falling_back_to_release_genres(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    stage_release(f.staged, release)
+    first_rec = release.tracks[0].recording_id
+
+    outcome = await f.filer().file(
+        ToFile(
+            release=release,
+            folder=f.staged,
+            genres=("art rock",),
+            track_genres={first_rec: ("shoegaze", "dream pop")},
+        )
+    )
+
+    assert isinstance(outcome, Filed)
+    tags = [mediafile.MediaFile(p) for p in sorted(outcome.paths)]
+    assert tags[0].genres == ["shoegaze", "dream pop"]
+    assert tags[1].genres == ["art rock"]
+    assert tags[2].genres == ["art rock"]
+
+
+async def test_retag_genre_preserves_recording_genres_and_updates_fallback_tracks(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    stage_release(f.staged, release)
+    first_rec = release.tracks[0].recording_id
+    filer = f.filer()
+
+    outcome = await filer.file(
+        ToFile(
+            release=release,
+            folder=f.staged,
+            genres=("art rock",),
+            track_genres={first_rec: ("shoegaze", "dream pop")},
+        )
+    )
+    assert isinstance(outcome, Filed)
+
+    await filer.retag_genre(
+        outcome.paths,
+        ("alternative rock", "art rock"),
+        track_genres={first_rec: ("shoegaze", "dream pop")},
+    )
+
+    tags = [mediafile.MediaFile(p) for p in sorted(outcome.paths)]
+    assert tags[0].genres == ["shoegaze", "dream pop"]
+    assert tags[1].genres == ["alternative rock", "art rock"]
+    assert tags[2].genres == ["alternative rock", "art rock"]
+
+
+async def test_different_track_ids_and_minor_tag_differences_still_file(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    staged = stage_release(f.staged, release)
+    for i, path in enumerate(staged):
+        tags = mediafile.MediaFile(path)
+        tags.mb_trackid = f"other-edition-rec-{i}"
+        tags.title = f"{TITLES[i]} (Remastered)"
+        tags.save()
+
+    outcome = await file(f.filer(), release, f.staged)
+
+    assert isinstance(outcome, Filed)
+    assert len(outcome.files) == len(TITLES)
+
+
+async def test_single_track_with_different_album_and_track_id_still_files(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    track = release.tracks[1]
+    staged = stage_release(f.staged, release, skip=[0, 2])
+    tags = mediafile.MediaFile(staged[0])
+    tags.album = "Radiohead: The Best Of"
+    tags.mb_albumid = "99999999-9999-9999-9999-999999999999"
+    tags.mb_trackid = "different-compilation-rec-id"
+    tags.save()
+
+    outcome = await f.filer().file(
+        ToFile(release=release, folder=f.staged, genres=("art rock",), track=track)
+    )
+
+    assert isinstance(outcome, Filed)
+    assert f.ready_files() == [f"{RELEASE_FOLDER}/02 Paranoid Android.flac"]
+
+
+def _strip_tags(path: Path) -> None:
+    audio = mutagen.flac.FLAC(path)
+    audio.delete()
+    audio.save()
+
+
+async def test_untagged_files_with_titled_filenames_file_via_fromfilename(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    staged = stage_release(f.staged, release)
+    for path in staged:
+        _strip_tags(path)
+
+    outcome = await file(f.filer(), release, f.staged)
+
+    assert isinstance(outcome, Filed)
+    assert outcome.duration_matched is False
+    assert f.ready_files() == [
+        f"{RELEASE_FOLDER}/01 Airbag.flac",
+        f"{RELEASE_FOLDER}/02 Paranoid Android.flac",
+        f"{RELEASE_FOLDER}/03 Subterranean Homesick Alien.flac",
+    ]
+
+
+async def test_bare_filename_untagged_files_match_by_duration(tmp_path: Path):
+    f = Folders(tmp_path)
+    release = ok_computer()
+    staged = stage_release(f.staged, release)
+    for i, path in enumerate(staged, start=1):
+        _strip_tags(path)
+        path.rename(path.with_name(f"{i:02d}.flac"))
+
+    outcome = await file(f.filer(), release, f.staged)
+
+    assert isinstance(outcome, Filed)
+    assert outcome.duration_matched is True
+    assert f.ready_files() == [
+        f"{RELEASE_FOLDER}/01 Airbag.flac",
+        f"{RELEASE_FOLDER}/02 Paranoid Android.flac",
+        f"{RELEASE_FOLDER}/03 Subterranean Homesick Alien.flac",
+    ]
+
+
+async def test_bare_filename_untagged_files_outside_duration_tolerance_are_weak_match(
+    tmp_path: Path,
+):
+    f = Folders(tmp_path)
+    base = ok_computer()
+    release = replace(
+        base,
+        tracks=(
+            base.tracks[0],
+            replace(base.tracks[1], length_ms=60_000),
+            base.tracks[2],
+        ),
+    )
+    staged = stage_release(f.staged, release)
+    for i, path in enumerate(staged, start=1):
+        _strip_tags(path)
+        path.rename(path.with_name(f"{i:02d}.flac"))
+
+    outcome = await file(f.filer(), release, f.staged)
+
+    assert isinstance(outcome, WeakMatch)
+    assert f.ready_files() == []

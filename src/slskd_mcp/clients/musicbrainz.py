@@ -461,7 +461,20 @@ class _WireRecordingRelation(_Wire):
     work: _WireWork | None = None
 
 
-class _WireTrackRecording(_Wire):
+class _WireGenre(_Wire):
+    name: str
+    count: int = 0
+
+
+def _genres(genres: list[_WireGenre]) -> tuple[Genre, ...]:
+    return tuple(Genre(g.name, g.count) for g in genres)
+
+
+class _WithGenres(_Wire):
+    genres: list[_WireGenre] = Field(default_factory=lambda: cast(list[_WireGenre], []))
+
+
+class _WireTrackRecording(_WithGenres):
     id: str = ""
     isrcs: list[str] = Field(default_factory=lambda: cast(list[str], []))
     relations: list[_WireRecordingRelation] = Field(
@@ -483,19 +496,6 @@ class _WireMedium(_Wire):
     format: str | None = None
     title: str | None = None
     tracks: list[_WireTrack] = Field(default_factory=lambda: cast(list[_WireTrack], []))
-
-
-class _WireGenre(_Wire):
-    name: str
-    count: int = 0
-
-
-def _genres(genres: list[_WireGenre]) -> tuple[Genre, ...]:
-    return tuple(Genre(g.name, g.count) for g in genres)
-
-
-class _WithGenres(_Wire):
-    genres: list[_WireGenre] = Field(default_factory=lambda: cast(list[_WireGenre], []))
 
 
 class _WireArtistGenres(_WithGenres):
@@ -672,6 +672,7 @@ def _track_to_domain(
         composer_sort=", ".join(dict.fromkeys(composer_sorts)) or None,
         lyricists=tuple(dict.fromkeys(lyricists)),
         remixers=tuple(dict.fromkeys(remixers)),
+        genres=_genres(rec.genres),
     )
     return parsed, work_languages
 

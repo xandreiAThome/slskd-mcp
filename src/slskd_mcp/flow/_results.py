@@ -319,6 +319,8 @@ NoteKind = Literal[
     "path-collision",
     "staging-leftover",
     "edition-adopted",
+    "duration-matched",
+    "thin-genre-cleared",
     "genres-retagged",
     "retag-failed",
 ]
@@ -508,6 +510,32 @@ class Discarded:
     deleted: Path | None
     leftover: Path | None = None
     status: Literal["discarded"] = "discarded"
+
+
+@dataclass(frozen=True)
+class LookupResolved:
+    """Stateless MusicBrainz inspection resolved to a single Release."""
+
+    release: Release
+    release_group_mbid: str
+    primary_type: str | None
+    secondary_types: tuple[str, ...]
+    tracks: tuple[Track, ...]
+    track: Track | None = None
+    status: Literal["resolved"] = "resolved"
+
+
+@dataclass(frozen=True)
+class LookupAmbiguous:
+    """Stateless MusicBrainz inspection found multiple or only close-matching Release groups."""
+
+    input: str
+    question: str
+    candidates: tuple[ReleaseGroupSummary, ...]
+    status: Literal["ambiguous"] = "ambiguous"
+
+
+LookupOutcome = LookupResolved | LookupAmbiguous | NotFoundItem | ItemError
 
 
 ManageDownloadOutcome = Cancelled | NeedsChoice | UnavailableItem | Discarded | DownloadReport
