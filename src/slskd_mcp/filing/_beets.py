@@ -38,8 +38,15 @@ from beets.util import FilesystemError, prune_dirs, samefile, sanitize_path, uni
 from beets.util.functemplate import Template
 from beetsplug.fetchart import IMAGE_EXTENSIONS
 from mediafile import (  # pyright: ignore[reportMissingTypeStubs]
+    ASFStorageStyle,
     FileTypeError,
+    ListMediaField,
+    ListStorageStyle,
     MediaFile,
+    MP3ListDescStorageStyle,
+    MP3ListPeopleStorageStyle,
+    MP3ListStorageStyle,
+    MP4ListStorageStyle,
     UnreadableFileError,
 )
 
@@ -69,6 +76,49 @@ from slskd_mcp.filing._results import (
 PLUGINS = ("fromfilename", "fetchart", "embedart")
 """All genre plugins (`lastgenre`, MusicBrainz `genres`) stay off: genres come from us."""
 DATA_SOURCE = "MusicBrainz"
+
+_ROLE_MEDIA_FIELDS: dict[str, ListMediaField] = {
+    "producers": ListMediaField(
+        MP3ListPeopleStorageStyle("TIPL", involvement="producer"),
+        MP4ListStorageStyle("----:com.apple.iTunes:PRODUCER"),
+        ListStorageStyle("PRODUCER"),
+        ASFStorageStyle("WM/Producer"),
+    ),
+    "conductors": ListMediaField(
+        MP3ListStorageStyle("TPE3"),
+        MP4ListStorageStyle("----:com.apple.iTunes:CONDUCTOR"),
+        ListStorageStyle("CONDUCTOR"),
+        ASFStorageStyle("WM/Conductor"),
+    ),
+    "engineers": ListMediaField(
+        MP3ListPeopleStorageStyle("TIPL", involvement="engineer"),
+        MP4ListStorageStyle("----:com.apple.iTunes:ENGINEER"),
+        ListStorageStyle("ENGINEER"),
+        ASFStorageStyle("WM/Engineer"),
+    ),
+    "mixers": ListMediaField(
+        MP3ListPeopleStorageStyle("TIPL", involvement="mix"),
+        MP4ListStorageStyle("----:com.apple.iTunes:MIXER"),
+        ListStorageStyle("MIXER"),
+        ASFStorageStyle("WM/Mixer"),
+    ),
+    "directors": ListMediaField(
+        MP3ListDescStorageStyle("DIRECTOR"),
+        MP4ListStorageStyle("----:com.apple.iTunes:DIRECTOR"),
+        ListStorageStyle("DIRECTOR"),
+        ASFStorageStyle("WM/Director"),
+    ),
+}
+
+
+def _register_role_fields() -> None:
+    """Register standard role credit fields on `MediaFile` once per process."""
+    for name, media_field in _ROLE_MEDIA_FIELDS.items():
+        if not hasattr(MediaFile, name):
+            MediaFile.add_field(name, media_field)  # pyright: ignore[reportUnknownMemberType]
+
+
+_register_role_fields()
 
 _lock = threading.Lock()
 
@@ -526,6 +576,12 @@ class _Run:
             tags["catalognums"] = list(release.catalog_numbers)
         if release.languages:
             tags["languages"] = list(release.languages)
+        track = _track_for_item(release, item)
+        if track is not None:
+            for field_name in _ROLE_MEDIA_FIELDS:
+                values: tuple[str, ...] = getattr(track, field_name)
+                if values:
+                    tags[field_name] = list(values)
 
     def on_written(self, item: Item, path: bytes) -> None:
         self.written.add(_path(path))
@@ -900,6 +956,21 @@ def _listen(plugin: beets.plugins.BeetsPlugin, event: str, func: Callable[..., N
 def _disc_prefix(item: Item) -> str:
     """`1-` on a Release with more than one disc, else nothing."""
     return f"{item.disc}-" if int(item.disctotal or 0) > 1 else ""
+
+
+def _track_for_item(release: Release, item: Item) -> Track | None:
+    """Find the `Track` on `release` corresponding to `item`."""
+    rec_id = str(item.mb_trackid or "")
+    if rec_id:
+        for track in release.tracks:
+            if track.recording_id == rec_id:
+                return track
+    disc = int(item.disc or 0)
+    pos = int(item.track or 0)
+    for track in release.tracks:
+        if track.medium == disc and track.position == pos:
+            return track
+    return None
 
 
 def _path(raw: bytes | str | Path) -> Path:
