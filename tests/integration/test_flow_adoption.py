@@ -630,4 +630,3 @@ async def test_adoption_does_not_override_higher_preference_target(tmp_path: Pat
     assert report.state == "filed"
     assert report.download.release.id == US
     assert [n.kind for n in report.notes] == []
-
