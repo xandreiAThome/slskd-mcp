@@ -94,6 +94,9 @@ from slskd_mcp.flow._results import (
     Flagged,
     ItemError,
     ItemResult,
+    LookupAmbiguous,
+    LookupOutcome,
+    LookupResolved,
     ManageAction,
     ManageDownloadOutcome,
     NeedsChoice,
@@ -299,6 +302,104 @@ class Flow:
         self._fallbacks: dict[str, NeedsChoice] = {}
         """By Download ID: the fallback shortlist offered for a failed Download. Held in memory
         like every choice; once its choices expire (or after a restart) it is searched again."""
+
+    # --- lookup_release ------------------------------------------------------------
+
+    async def lookup_release(self, item: RequestItem) -> LookupOutcome:
+        """Stateless, MusicBrainz-only inspection of a Release, Release group, or Track."""
+        s = self._services()
+        try:
+            return await self._lookup_one(s, item)
+        except (ServiceUnavailable, AuthRejected) as e:
+            message = str(e)
+            if (
+                isinstance(e, ServiceUnavailable)
+                and e.service == "musicbrainz"
+                and e.status_code == 503
+                and not item.mbid
+            ):
+                hint = MUSICBRAINZ_503_TRACK_HINT if item.track else MUSICBRAINZ_503_HINT
+                message = f"{message}. {hint}"
+            return ItemError(item.describe(), e.service, message)
+
+    async def _lookup_one(self, s: Services, item: RequestItem) -> LookupOutcome:
+        if item.mbid:
+            return await self._lookup_by_mbid(s, item.mbid, track=item.track)
+        wanted = Wanted(item.describe(), item.terms)
+        if not (item.release or item.track or item.query):
+            return NotFoundItem(wanted.input, "name a release, a track or a free-text query")
+        find = find_track if item.track else find_release_groups
+        found = await find(s.musicbrainz, wanted)
+        groups, wanted = found.groups, found.wanted
+        if not groups:
+            reason = (
+                f"MusicBrainz has no official Release matching {_searched_fields(item.terms)}, "
+                f"after {_listed(found.tried)}"
+            )
+            return NotFoundItem(wanted.input, reason)
+        if len(groups) > 1 or found.close:
+            question = (
+                f"MusicBrainz has nothing named exactly {wanted.input}. Did you mean one of these?"
+                if found.close
+                else f"Which of these did you mean by {wanted.input}?"
+            )
+            return LookupAmbiguous(wanted.input, question, tuple(groups))
+        summary = groups[0]
+        target = await soulseek_target(s.musicbrainz, summary, wanted)
+        if target is None:
+            what = "with this Track " if wanted.terms.track else ""
+            return NotFoundItem(
+                wanted.input,
+                f"MusicBrainz lists no Release {what}in {summary.artist} - {summary.title}",
+            )
+        release = target.release
+        return LookupResolved(
+            release=release,
+            release_group_mbid=release.release_group_id or summary.id,
+            primary_type=release.primary_type or summary.primary_type,
+            secondary_types=release.secondary_types or summary.secondary_types,
+            tracks=release.tracks,
+            track=target.track,
+        )
+
+    async def _lookup_by_mbid(
+        self, s: Services, text: str, track: str | None = None
+    ) -> LookupOutcome:
+        mbid = _parse_release_id(text)
+        if mbid is None:
+            return NotFoundItem(text, "not a MusicBrainz Release ID or release URL")
+        release = await s.musicbrainz.lookup_release(mbid)
+        if release is None:
+            return NotFoundItem(text, "MusicBrainz has no Release with this ID")
+        matched_track: Track | None = None
+        if track is not None:
+            matches = match_track(release, track)
+            if len(matches) == 1:
+                matched_track = matches[0]
+            elif len(matches) > 1:
+                titles = ", ".join(t.title for t in matches)
+                return NotFoundItem(
+                    text,
+                    f"Multiple Tracks on {release.artist} - {release.title} match "
+                    f"{track!r}: {titles}. Retry with the exact Track title.",
+                )
+            else:
+                listed = ", ".join(t.title for t in release.tracks[:20])
+                extra = len(release.tracks) - 20
+                suffix = f" (and {extra} more)" if extra > 0 else ""
+                return NotFoundItem(
+                    text,
+                    f"No Track matching {track!r} on {release.artist} - {release.title}. "
+                    f"Tracks: {listed}{suffix}",
+                )
+        return LookupResolved(
+            release=release,
+            release_group_mbid=release.release_group_id,
+            primary_type=release.primary_type,
+            secondary_types=release.secondary_types,
+            tracks=release.tracks,
+            track=matched_track,
+        )
 
     # --- request_release -----------------------------------------------------------
 

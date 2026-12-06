@@ -510,6 +510,32 @@ class Discarded:
     status: Literal["discarded"] = "discarded"
 
 
+@dataclass(frozen=True)
+class LookupResolved:
+    """Stateless MusicBrainz inspection resolved to a single Release."""
+
+    release: Release
+    release_group_mbid: str
+    primary_type: str | None
+    secondary_types: tuple[str, ...]
+    tracks: tuple[Track, ...]
+    track: Track | None = None
+    status: Literal["resolved"] = "resolved"
+
+
+@dataclass(frozen=True)
+class LookupAmbiguous:
+    """Stateless MusicBrainz inspection found multiple or only close-matching Release groups."""
+
+    input: str
+    question: str
+    candidates: tuple[ReleaseGroupSummary, ...]
+    status: Literal["ambiguous"] = "ambiguous"
+
+
+LookupOutcome = LookupResolved | LookupAmbiguous | NotFoundItem | ItemError
+
+
 ManageDownloadOutcome = Cancelled | NeedsChoice | UnavailableItem | Discarded | DownloadReport
 """`cancel` cancels; `switch` cancels, then offers a fallback shortlist, or the Release is
 Unavailable when nothing else qualifies; `discard` deletes a `duplicate` Download;

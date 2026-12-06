@@ -72,6 +72,9 @@ from slskd_mcp.flow import (
     GenreOverridden,
     ItemError,
     ItemResult,
+    LookupAmbiguous,
+    LookupOutcome,
+    LookupResolved,
     ManageAction,
     ManageDownloadOutcome,
     NeedsChoice,
@@ -102,6 +105,9 @@ tags and normalizes filenames into a Ready folder (`Artist - Album (Year)/01 Tit
 tagged Releases from the Ready folder into the Library is the user's responsibility.
 
 Flow:
+0. lookup_release inspects a Release, Release group, or Track in MusicBrainz without searching \
+Soulseek, checking duplicates, or writing state. Use it when you need to inspect metadata or a \
+tracklist before deciding what to request.
 1. request_release with up to 20 items. Clean the user's words into fields first: `artist` and \
 `release` for a Release, `artist` and `track` for a single Track (add `release` when the user \
 names the Release it is on), or `mbid` for a MusicBrainz Release ID or musicbrainz.org/release/… \
@@ -981,6 +987,59 @@ class ToolError(BaseModel):
     error: ErrorDetail
 
 
+class LookupReleaseGroupOut(BaseModel):
+    release_group_mbid: str
+    primary_type: str | None = Field(
+        description='Primary Release group type: "Album", "EP", or "Single"'
+    )
+    secondary_types: list[str] = Field(
+        description='Secondary Release group types, e.g. ["Soundtrack"], ["Compilation"]'
+    )
+
+
+class LookupResolvedOut(BaseModel):
+    status: Literal["resolved"] = "resolved"
+    release: ReleaseOut
+    release_group: LookupReleaseGroupOut
+    track: TrackOut | None = Field(
+        description="Matched Track, when `track` was provided in the lookup"
+    )
+    tracks: list[TrackOut] = Field(description="Full tracklist of the resolved Release")
+
+
+class ReleaseGroupCandidateOut(BaseModel):
+    release_group_mbid: str
+    artist: str
+    title: str
+    primary_type: str | None = Field(
+        description='Primary Release group type: "Album", "EP", or "Single"'
+    )
+    secondary_types: list[str] = Field(
+        description='Secondary Release group types, e.g. ["Soundtrack"], ["Compilation"]'
+    )
+    disambiguation: str | None = Field(
+        description='What tells Release groups of one title apart, e.g. "Blue Album"'
+    )
+    first_release_date: str | None = Field(
+        description="Only when known: a search gives none, since the dates it lists are "
+        "those of single editions"
+    )
+
+
+class LookupAmbiguousOut(BaseModel):
+    status: Literal["ambiguous"] = "ambiguous"
+    input: str
+    question: str
+    candidates: list[ReleaseGroupCandidateOut]
+
+
+LookupOut = LookupResolvedOut | LookupAmbiguousOut | NotFoundOut | ItemErrorOut
+
+
+class LookupReleaseResult(BaseModel):
+    result: LookupOut
+
+
 class RequestItemIn(BaseModel):
     mbid: str | None = Field(
         default=None,
@@ -1492,6 +1551,43 @@ def _error(e: SlskdMcpError) -> CallToolResult:
     )
 
 
+def _lookup_outcome(result: LookupOutcome) -> LookupOut:
+    match result:
+        case LookupResolved():
+            tracks = [t for tr in result.tracks if (t := _track(tr)) is not None]
+            return LookupResolvedOut(
+                release=_release(result.release),
+                release_group=LookupReleaseGroupOut(
+                    release_group_mbid=result.release_group_mbid,
+                    primary_type=result.primary_type,
+                    secondary_types=list(result.secondary_types),
+                ),
+                track=_track(result.track),
+                tracks=tracks,
+            )
+        case LookupAmbiguous():
+            return LookupAmbiguousOut(
+                input=result.input,
+                question=result.question,
+                candidates=[
+                    ReleaseGroupCandidateOut(
+                        release_group_mbid=g.id,
+                        artist=g.artist,
+                        title=g.title,
+                        primary_type=g.primary_type,
+                        secondary_types=list(g.secondary_types),
+                        disambiguation=g.disambiguation,
+                        first_release_date=g.first_release_date,
+                    )
+                    for g in result.candidates
+                ],
+            )
+        case NotFoundItem():
+            return NotFoundOut(input=result.input, reason=result.reason)
+        case ItemError():
+            return ItemErrorOut(input=result.input, service=result.service, message=result.message)
+
+
 def _summarize_items(items: Sequence[PendingOut]) -> str:
     counts: dict[str, int] = {}
     for item in items:
@@ -1522,6 +1618,72 @@ def build_server(app: App) -> MCPServer:
         except SlskdMcpError as e:
             result = _error(e)
         return _scrub(_with_line(result, app.counts_line()), secrets)
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            read_only_hint=True, destructive_hint=False, open_world_hint=True
+        ),
+    )
+    async def lookup_release(
+        mbid: Annotated[
+            str | None,
+            Field(
+                description="A MusicBrainz Release ID, or a musicbrainz.org/release/… URL "
+                "(can be paired with track to match a single Track)"
+            ),
+        ] = None,
+        artist: Annotated[
+            str | None,
+            Field(
+                description="The credited artist. Omit when the user only gives a Release or "
+                "Track name, or when a prefix might be a franchise, game or show (e.g. "
+                "soundtracks) rather than the credited artist — don't guess or blindly split "
+                "on '-'"
+            ),
+        ] = None,
+        release: Annotated[
+            str | None, Field(description="The Release's title, e.g. 'OK Computer'")
+        ] = None,
+        track: Annotated[
+            str | None, Field(description="A single Track's title to resolve and match")
+        ] = None,
+        query: Annotated[
+            str | None,
+            Field(
+                description="Free text, only for what can't be split into the fields above; "
+                "it goes to MusicBrainz search as is"
+            ),
+        ] = None,
+    ) -> Annotated[CallToolResult, LookupReleaseResult]:
+        """Inspect a Release, Release group, or Track in MusicBrainz without searching Soulseek,
+        checking duplicates, or writing state. Returns the resolved Release (with its Release group
+        metadata and full tracklist), an `ambiguous` list of candidate Release groups, `not_found`,
+        or `error`."""
+
+        async def run() -> CallToolResult:
+            outcome = await app.flow.lookup_release(
+                RequestItem(
+                    mbid=mbid,
+                    artist=artist,
+                    release=release,
+                    track=track,
+                    query=query,
+                )
+            )
+            out = _lookup_outcome(outcome)
+            match out:
+                case LookupResolvedOut():
+                    summary = (
+                        f"{out.release.artist} - {out.release.title} "
+                        f"({out.release.track_count} tracks)"
+                    )
+                case LookupAmbiguousOut():
+                    summary = f"ambiguous ({len(out.candidates)} Release groups)"
+                case _:
+                    summary = out.status.replace("_", " ")
+            return _ok(LookupReleaseResult(result=out), summary)
+
+        return await guarded(run)
 
     @server.tool(
         annotations=ToolAnnotations(

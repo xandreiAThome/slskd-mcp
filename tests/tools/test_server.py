@@ -727,6 +727,7 @@ async def test_tools_publish_output_schemas_and_annotations(tmp_path: Path):
         tools = {t.name: t for t in (await client.list_tools()).tools}
 
     assert set(tools) == {
+        "lookup_release",
         "request_release",
         "choose",
         "check_downloads",
@@ -1135,6 +1136,7 @@ async def test_editing_the_config_between_tool_calls_takes_effect_without_a_rest
 
 
 EVERY_TOOL: dict[str, dict[str, Any]] = {
+    "lookup_release": {"mbid": US},
     "request_release": {"items": [{"mbid": US}]},
     "choose": {"choice_id": "c-any"},
     "check_downloads": {},
@@ -1143,6 +1145,94 @@ EVERY_TOOL: dict[str, dict[str, Any]] = {
     "list_pending": {},
     "manage_pending": {"action": "retry", "kind": "unavailable"},
 }
+
+
+async def test_lookup_release_tool_annotations_and_resolved_shape(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    release = replace(ok_computer(), primary_type="Album", secondary_types=("Soundtrack",))
+    fakes.mb.add(release)
+    server = build_server(fakes.app())
+
+    async with Client(server) as client:
+        tools = {t.name: t for t in (await client.list_tools()).tools}
+        tool = tools["lookup_release"]
+        assert tool.annotations is not None
+        assert tool.annotations.read_only_hint is True
+        assert tool.annotations.destructive_hint is False
+        assert "genres" not in (tool.input_schema.get("properties") or {})
+
+        res = await call(client, "lookup_release", {"mbid": US, "track": "Paranoid Android"})
+
+    out = res["result"]
+    assert out["status"] == "resolved"
+    assert out["release"]["mbid"] == US
+    assert out["release"]["artist"] == "Radiohead"
+    assert out["release"]["title"] == "OK Computer"
+    assert out["release"]["track_count"] == 3
+    assert out["release_group"] == {
+        "release_group_mbid": release.release_group_id,
+        "primary_type": "Album",
+        "secondary_types": ["Soundtrack"],
+    }
+    assert out["track"]["title"] == "Paranoid Android"
+    assert [t["title"] for t in out["tracks"]] == [
+        "Airbag",
+        "Paranoid Android",
+        "Subterranean Homesick Alien",
+    ]
+    assert out["tracks"][0]["disc"] == 1
+    assert out["tracks"][0]["position"] == 1
+    assert out["tracks"][0]["length_s"] == 284
+
+
+async def test_lookup_release_tool_ambiguous_not_found_and_error(tmp_path: Path):
+    fakes = Fakes(tmp_path)
+    blue = replace(
+        ok_computer(),
+        id="11111111-1111-1111-1111-111111111111",
+        release_group_id="rg-blue",
+        artist="Weezer",
+        title="Weezer",
+        date="1994-05-10",
+        primary_type="Album",
+    )
+    green = replace(
+        ok_computer(),
+        id="22222222-2222-2222-2222-222222222222",
+        release_group_id="rg-green",
+        artist="Weezer",
+        title="Weezer",
+        date="2001-05-15",
+        primary_type="Album",
+    )
+    fakes.mb.add_group(blue, disambiguation="Blue Album")
+    fakes.mb.add_group(green, disambiguation="Green Album")
+    server = build_server(fakes.app())
+
+    async with Client(server) as client:
+        ambiguous = await call(client, "lookup_release", {"artist": "Weezer", "release": "Weezer"})
+        not_found = await call(client, "lookup_release", {"artist": "Nobody", "release": "Nothing"})
+        fakes.mb.search_error = ServiceUnavailable("musicbrainz", "rate limited", status_code=503)
+        errored = await call(
+            client, "lookup_release", {"artist": "Radiohead", "release": "OK Computer"}
+        )
+
+        pending = await call(client, "list_pending", {})
+
+    amb = ambiguous["result"]
+    assert amb["status"] == "ambiguous"
+    assert len(amb["candidates"]) == 2
+    assert "choice_id" not in amb["candidates"][0]
+    assert amb["candidates"][0]["release_group_mbid"] == "rg-blue"
+    assert amb["candidates"][0]["primary_type"] == "Album"
+    assert amb["candidates"][0]["secondary_types"] == []
+
+    assert not_found["result"]["status"] == "not_found"
+    assert errored["result"]["status"] == "error"
+    assert errored["result"]["service"] == "musicbrainz"
+    assert "musicbrainz.org" in errored["result"]["message"]
+    assert pending["flags"] == []
+    assert pending["unavailables"] == []
 
 
 @pytest.mark.parametrize(
