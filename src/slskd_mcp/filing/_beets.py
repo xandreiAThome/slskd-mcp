@@ -219,6 +219,8 @@ def has_audio_files(folder: Path) -> bool:
             if name.rpartition(".")[2].lower() in _AUDIO_EXTENSIONS:
                 return True
     return False
+
+
 _UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
 

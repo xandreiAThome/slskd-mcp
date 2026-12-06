@@ -2006,9 +2006,7 @@ def _staging_leftover_notes(leftover: Path | None) -> tuple[FilingNote, ...]:
     )
 
 
-def _remove_staging_dir(
-    folder: Path, *, staging_root: Path
-) -> tuple[Path | None, Path | None]:
+def _remove_staging_dir(folder: Path, *, staging_root: Path) -> tuple[Path | None, Path | None]:
     """Best-effort removal of `folder` (revalidating on NFS) plus empty ancestor pruning.
     Never raises `OSError`. Returns `(deleted, leftover)`."""
     if not _staging_dir_exists(folder):
