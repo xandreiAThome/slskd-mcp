@@ -262,10 +262,10 @@ async def test_dismissing_with_delete_files_keeps_flag_when_staging_removal_fail
 
     monkeypatch.setattr(shutil, "rmtree", busy_rmtree)
 
-    with pytest.raises(OSError, match="Device or resource busy"):
-        await w.flow.manage_pending("dismiss", ids=[flag_id], delete_files=True)
+    [(_, outcome)] = await w.flow.manage_pending("dismiss", ids=[flag_id], delete_files=True)
 
-    assert [f.id for f in w.flow.list_pending().flags] == [flag_id]
+    assert outcome == Dismissed(flag_id, deleted=None, leftover=folder)
+    assert w.flow.list_pending().flags == ()
     assert folder.is_dir()
 
 

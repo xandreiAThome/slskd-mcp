@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import shutil
@@ -42,23 +43,32 @@ from slskd_mcp.errors import (
     NotFound,
     ServiceUnavailable,
 )
-from slskd_mcp.filing import Filed, ToFile, WeakMatch, embedded_release_id, target_folder
+from slskd_mcp.filing import (
+    Filed,
+    ToFile,
+    WeakMatch,
+    embedded_release_id,
+    has_audio_files,
+    target_folder,
+)
 from slskd_mcp.flow._elsewhere import check_elsewhere, set_elsewhere_url
 from slskd_mcp.flow._genre import (
     GenreFit,
-    attach_to_thin_genre,
     decide_genre,
+    fresh_genres,
     override_genres,
     queued_under,
     raise_thin_genre,
     refresh_thin,
     remove_overrides,
     retry_thin_genre,
+    settle_thin_genre,
 )
 from slskd_mcp.flow._resolve import (
     Wanted,
     find_release_groups,
     find_track,
+    match_track,
     soulseek_target,
     track_on,
 )
@@ -149,6 +159,12 @@ MUSICBRAINZ_503_HINT = (
     "You can search musicbrainz.org directly for the Release URL or MBID and retry "
     "request_release with mbid (or ask the user for the MusicBrainz URL if you have no web "
     "access)."
+)
+
+MUSICBRAINZ_503_TRACK_HINT = (
+    "You can search musicbrainz.org directly for the Release URL or MBID and retry "
+    "request_release with mbid alongside track (or ask the user for the MusicBrainz URL if "
+    "you have no web access)."
 )
 
 
@@ -306,9 +322,9 @@ class Flow:
                     and e.service == "musicbrainz"
                     and e.status_code == 503
                     and not item.mbid
-                    and not item.track
                 ):
-                    message = f"{message}. {MUSICBRAINZ_503_HINT}"
+                    hint = MUSICBRAINZ_503_TRACK_HINT if item.track else MUSICBRAINZ_503_HINT
+                    message = f"{message}. {hint}"
                 results.append(ItemError(item.describe(), e.service, message))
         return results
 
@@ -317,7 +333,9 @@ class Flow:
     ) -> ItemResult:
         suggestion = _Suggestion(item.genres)
         if item.mbid:
-            return await self._request_by_mbid(s, item.mbid, auto, suggestion, allow_duplicate)
+            return await self._request_by_mbid(
+                s, item.mbid, auto, suggestion, allow_duplicate, track=item.track
+            )
         wanted = Wanted(item.describe(), item.terms)
         if not (item.release or item.track or item.query):
             return NotFoundItem(wanted.input, "name a release, a track or a free-text query")
@@ -386,6 +404,7 @@ class Flow:
         auto: bool,
         suggestion: _Suggestion,
         allow_duplicate: bool = False,
+        track: str | None = None,
     ) -> ItemResult:
         mbid = _parse_release_id(text)
         if mbid is None:
@@ -393,13 +412,34 @@ class Flow:
         release = await s.musicbrainz.lookup_release(mbid)
         if release is None:
             return NotFoundItem(text, "MusicBrainz has no Release with this ID")
+        matched_track: Track | None = None
+        if track is not None:
+            matches = match_track(release, track)
+            if len(matches) == 1:
+                matched_track = matches[0]
+            elif len(matches) > 1:
+                titles = ", ".join(t.title for t in matches)
+                return NotFoundItem(
+                    text,
+                    f"Multiple Tracks on {release.artist} - {release.title} match "
+                    f"{track!r}: {titles}. Retry with the exact Track title.",
+                )
+            else:
+                listed = ", ".join(t.title for t in release.tracks[:20])
+                extra = len(release.tracks) - 20
+                suffix = f" (and {extra} more)" if extra > 0 else ""
+                return NotFoundItem(
+                    text,
+                    f"No Track matching {track!r} on {release.artist} - {release.title}. "
+                    f"Tracks: {listed}{suffix}",
+                )
         # A Release MBID names an edition, so it must match exactly: no other edition is
         # ranked, and the Release group's editions aren't browsed.
         group = ReleaseGroup(release.release_group_id, release.title, release.artist, (release,))
         search = _Search(
             group,
             release,
-            None,
+            matched_track,
             auto,
             exact_edition=True,
             allow_duplicate=allow_duplicate,
@@ -555,8 +595,9 @@ class Flow:
         """Nothing qualifies: save the Unavailable, counting each Candidate that failed, and
         drop the failed Download this was a fallback for."""
         release, track, tried = search.release, search.track, search.tried
+        leftover: Path | None = None
         if tried.replaces is not None:
-            self._drop_download(s, tried.replaces)
+            _, leftover = self._drop_download(s, tried.replaces)
         now = s.clock.now()
         entry = s.store.save_unavailable(
             Unavailable(
@@ -570,7 +611,7 @@ class Flow:
                 discogs_url=search.discogs_url,
             )
         )
-        return UnavailableItem(release, near_miss, searched, entry.id, track)
+        return UnavailableItem(release, near_miss, searched, entry.id, track, leftover=leftover)
 
     async def _queue_or_fall_back(
         self, s: Services, candidate: Candidate, search: _Search, genre: GenreFit
@@ -750,21 +791,15 @@ class Flow:
             allow_duplicate=allow_duplicate,
             pinned_edition=pinned_edition,
         )
+        leftover: Path | None = None
         if tried.replaces is not None:
-            # One Download per Candidate: drop the replaced Download before saving the new one
-            # so a failed Staging removal never leaves both records in state.db.
-            try:
-                self._drop_download(s, tried.replaces)
-            except OSError:
-                with suppress(Exception):
-                    await self._cancel_transfers(s, download)
-                raise
+            _, leftover = self._drop_download(s, tried.replaces)
         s.store.save_download(download)
         if missing_flag_id is None:
             s.store.clear_unavailables(release.release_group_id, track)
         if genre is None:
-            return Queued(download)
-        return Queued(download, await queued_under(s, release, genre))
+            return Queued(download, leftover=leftover)
+        return Queued(download, await queued_under(s, release, genre), leftover=leftover)
 
     def _staging_subfolder(self, s: Services, release: Release) -> str:
         base = _safe_folder_name(release.display_name)
@@ -916,13 +951,19 @@ class Flow:
         if failures and (unmoved or d.missing_flag_id is not None):
             # A file slskd never moved into Staging fails again from any uploader, and an
             # override download has no MusicBrainz Release to rank another Candidate by: no
-            # fallback.
+            # fallback. When nothing is unmoved (terminal failure), clean up Staging.
+            leftover = None
+            if not unmoved and not s.store.staging_subfolder_in_use(
+                d.staging_subfolder, exclude_download_id=d.id
+            ):
+                _, leftover = _remove_staging_dir(folder, staging_root=s.config.staging)
             return DownloadReport(
                 d,
                 "failed",
                 percent=percent,
                 speed=0.0,
                 path=folder,
+                notes=_staging_leftover_notes(leftover),
                 failures=tuple(failures),
                 actions=("cancel",),
             )
@@ -1063,7 +1104,8 @@ class Flow:
                     "isn't one (cancel it instead)"
                 )
             if action == "discard":
-                return Discarded(d.id, self._drop_download(s, d.id))
+                deleted, leftover = self._drop_download(s, d.id)
+                return Discarded(d.id, deleted, leftover=leftover)
             anyway = replace(d, allow_duplicate=True, duplicate_of=())
             s.store.save_download(anyway)
             return await self._file(s, anyway, s.config.staging / d.staging_subfolder)
@@ -1078,7 +1120,8 @@ class Flow:
             )
         await self._cancel_transfers(s, d)
         if action == "cancel":
-            return Cancelled(d.id, self._drop_download(s, d.id))
+            deleted, leftover = self._drop_download(s, d.id)
+            return Cancelled(d.id, deleted, leftover=leftover)
         async with self._falling_back:
             current = s.store.download(d.id)
             if current is None:
@@ -1095,18 +1138,22 @@ class Flow:
             if not t.is_completed:
                 await s.slskd.cancel(d.candidate.username, t.transfer_id)
 
-    def _drop_download(self, s: Services, download_id: str) -> Path | None:
-        """Delete a Download's Staging folder (with any partial files) and its record;
-        return the folder if it was there."""
+    def _drop_download(self, s: Services, download_id: str) -> tuple[Path | None, Path | None]:
+        """Delete a Download's record and, if no other active Download or Flag shares its
+        Staging folder, best-effort remove that folder and prune empty ancestors. Returns
+        `(deleted, leftover)`."""
         d = s.store.download(download_id)
         if d is None:
             self._fallbacks.pop(download_id, None)
-            return None
-        deleted = _remove_staging_dir(s.config.staging / d.staging_subfolder)
+            return None, None
         self._fallbacks.pop(download_id, None)
         self._staging_rechecked.discard(d.batch_id)
         s.store.delete_download(download_id)
-        return deleted
+        if s.store.staging_subfolder_in_use(d.staging_subfolder):
+            return None, None
+        return _remove_staging_dir(
+            s.config.staging / d.staging_subfolder, staging_root=s.config.staging
+        )
 
     # --- Failures, step 1: retry from the same Candidate -------------------------
 
@@ -1201,6 +1248,9 @@ class Flow:
                 return _hold_duplicate(s, reported, folder, same)
         if release.id == d.release.id:
             release, track = await _enrich_release(s, release, track)
+        genres = fresh_genres(s, release, d.genres)
+        if genres != reported.genres:
+            reported = replace(reported, genres=genres)
         _staging_dir_exists(folder)
         report: DownloadReport | None = None
         with anyio.CancelScope(shield=True):
@@ -1209,7 +1259,7 @@ class Flow:
                     ToFile(
                         release=release,
                         folder=folder,
-                        genres=d.genres,
+                        genres=genres,
                         track=track,
                     )
                 )
@@ -1238,7 +1288,7 @@ class Flow:
                             s, reported, folder, "weak-match", outcome.reason, outcome.reason
                         )
                     case Filed():
-                        notes, thin = _filed_effects(
+                        notes, thin = await _filed_effects(
                             s, d.staging_subfolder, release, adopted_from, outcome
                         )
                         report = _settled(
@@ -1422,13 +1472,19 @@ class Flow:
         if isinstance(target, Unavailable):
             s.store.delete_unavailable(target.id)
             return Dismissed(target.id)
-        deleted = (
-            _remove_staging_dir(s.config.staging / target.staging_subfolder)
-            if delete_files and target.blocking and target.staging_subfolder
-            else None
-        )
         s.store.delete_flag(target.id)
-        return Dismissed(target.id, deleted=deleted)
+        if (
+            delete_files
+            and target.blocking
+            and target.staging_subfolder
+            and not s.store.staging_subfolder_in_use(target.staging_subfolder)
+        ):
+            deleted, leftover = _remove_staging_dir(
+                s.config.staging / target.staging_subfolder, staging_root=s.config.staging
+            )
+        else:
+            deleted, leftover = None, None
+        return Dismissed(target.id, deleted=deleted, leftover=leftover)
 
     async def _retry_entry(
         self, s: Services, target: Flag | Unavailable, mbid: str | None
@@ -1649,8 +1705,8 @@ class Flow:
         match outcome:
             case Filed():
                 s.store.delete_flag(flag.id)
-                notes, thin = _filed_effects(
-                    s, flag.staging_subfolder, release, adopted_from, outcome
+                notes, thin = await _filed_effects(
+                    s, flag.staging_subfolder, enriched_release, adopted_from, outcome
                 )
                 return FiledItem(release, outcome.paths, notes, thin)
             case WeakMatch():
@@ -1845,19 +1901,27 @@ def _fallback_report(
                 fallback=result,
                 actions=("cancel",),
             )
-        case Queued(download=queued):
+        case Queued(download=queued, leftover=leftover):
             return DownloadReport(
                 queued,
                 "in_progress",
                 percent=0.0,
                 speed=0.0,
                 path=folder.parent / queued.staging_subfolder,
+                notes=_staging_leftover_notes(leftover),
                 failures=failures,
                 replaces=d.id,
                 actions=_actions(queued),
             )
         case UnavailableItem():
-            return _settled(d, folder, "unavailable", failures=failures, unavailable=result)
+            return _settled(
+                d,
+                folder,
+                "unavailable",
+                failures=failures,
+                unavailable=result,
+                notes=_staging_leftover_notes(result.leftover),
+            )
         case _:
             # A fallback for a single Track whose new folder lacks it; nothing else is
             # reachable from a fallback search.
@@ -1915,22 +1979,64 @@ def _staging_dir_exists(folder: Path) -> bool:
     return folder.is_dir()
 
 
-def _remove_staging_dir(folder: Path) -> Path | None:
-    """Remove `folder` if present (revalidating on NFS); return it if it was removed."""
+_log = logging.getLogger(__name__)
+
+
+def _prune_empty_ancestors(folder: Path, staging_root: Path) -> None:
+    """Remove empty parent directories of `folder` up to, but never including, `staging_root`."""
+    root = Path(os.path.normpath(os.path.abspath(staging_root)))
+    curr = Path(os.path.normpath(os.path.abspath(folder))).parent
+    while curr != root and curr.is_relative_to(root):
+        try:
+            curr.rmdir()
+        except OSError:
+            break
+        curr = curr.parent
+
+
+def _staging_leftover_notes(leftover: Path | None) -> tuple[FilingNote, ...]:
+    if leftover is None:
+        return ()
+    return (
+        FilingNote(
+            "staging-leftover",
+            f"Staging folder {leftover} could not be removed; delete it by hand.",
+            (leftover,),
+        ),
+    )
+
+
+def _remove_staging_dir(folder: Path, *, staging_root: Path) -> tuple[Path | None, Path | None]:
+    """Best-effort removal of `folder` (revalidating on NFS) plus empty ancestor pruning.
+    Never raises `OSError`. Returns `(deleted, leftover)`."""
     if not _staging_dir_exists(folder):
-        return None
+        _prune_empty_ancestors(folder, staging_root)
+        return None, None
     root_missing = False
+    failed = False
 
     def _on_error(_func: Callable[..., object], path: str, exc: BaseException) -> None:
-        nonlocal root_missing
+        nonlocal root_missing, failed
         if isinstance(exc, FileNotFoundError):
             if Path(path) == folder:
                 root_missing = True
             return
+        if isinstance(exc, OSError):
+            failed = True
+            _log.warning("could not remove staging path %s: %s", path, exc)
+            return
         raise exc
 
-    shutil.rmtree(folder, onexc=_on_error)
-    return None if root_missing else folder
+    try:
+        shutil.rmtree(folder, onexc=_on_error)
+    except OSError as exc:
+        failed = True
+        _log.warning("could not remove staging folder %s: %s", folder, exc)
+
+    if failed:
+        return None, folder
+    _prune_empty_ancestors(folder, staging_root)
+    return (None, None) if root_missing else (folder, None)
 
 
 def _missing(folder: Path, names: Sequence[str]) -> list[str]:
@@ -1950,21 +2056,33 @@ def _missing(folder: Path, names: Sequence[str]) -> list[str]:
     return missing
 
 
-def _filed_effects(
+async def _filed_effects(
     s: Services,
     staging_subfolder: str,
     release: Release,
     adopted_from: Release | None,
     outcome: Filed,
 ) -> tuple[tuple[FilingNote, ...], ThinGenre | None]:
-    """Clear blocking Flags, build notes, and attach Library paths to any thin-genre Flag."""
+    """Clear blocking Flags, clean up Staging if unreferenced and audio-free, build notes,
+    and attach Library paths to any thin-genre Flag."""
     s.store.clear_blocking_flags(release.id, staging_subfolder)
     if adopted_from is not None:
         s.store.clear_blocking_flags(adopted_from.id, staging_subfolder)
+    leftover: Path | None = None
+    if not s.store.staging_subfolder_in_use(staging_subfolder):
+        folder = s.config.staging / staging_subfolder
+        if _staging_dir_exists(folder):
+            if not has_audio_files(folder):
+                _, leftover = _remove_staging_dir(folder, staging_root=s.config.staging)
+        else:
+            _prune_empty_ancestors(folder, s.config.staging)
     adopted = (adopted_from, release) if adopted_from is not None else None
-    notes = _filing_notes(outcome, s.config.download.quality, adopted=adopted)
-    thin = attach_to_thin_genre(s, release, outcome.paths)
-    return notes, thin
+    notes = (
+        *_filing_notes(outcome, s.config.download.quality, adopted=adopted),
+        *_staging_leftover_notes(leftover),
+    )
+    thin, thin_notes = await settle_thin_genre(s, release, outcome.paths)
+    return (*notes, *thin_notes), thin
 
 
 def _filing_notes(

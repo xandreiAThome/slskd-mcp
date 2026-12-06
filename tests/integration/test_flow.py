@@ -1223,7 +1223,7 @@ async def test_request_release_omits_503_hint_when_mbid_is_set(tmp_path: Path):
     assert "musicbrainz.org" not in result.message
 
 
-async def test_request_release_omits_503_hint_when_track_is_set(tmp_path: Path):
+async def test_request_release_appends_track_fallback_hint_on_musicbrainz_503(tmp_path: Path):
     w = world(tmp_path)
     w.mb.search_error = ServiceUnavailable(
         "musicbrainz", "busy: still answering 503 after backing off", status_code=503
@@ -1232,7 +1232,9 @@ async def test_request_release_omits_503_hint_when_track_is_set(tmp_path: Path):
     [result] = await w.flow.request([RequestItem(artist="Radiohead", track="Paranoid Android")])
 
     assert isinstance(result, ItemError)
-    assert "musicbrainz.org" not in result.message
+    assert "musicbrainz.org" in result.message
+    assert "mbid" in result.message
+    assert "track" in result.message
 
 
 async def test_request_release_omits_503_hint_on_non_503_musicbrainz_error(tmp_path: Path):
@@ -1243,6 +1245,109 @@ async def test_request_release_omits_503_hint_on_non_503_musicbrainz_error(tmp_p
 
     assert isinstance(result, ItemError)
     assert "musicbrainz.org" not in result.message
+
+
+async def test_request_by_mbid_with_track_picks_exact_normalized_match(tmp_path: Path):
+    w = world(tmp_path)
+    share_flac(w, "flacfan")
+
+    [result] = await w.flow.request(
+        [RequestItem(mbid=US, track="paranoid android")], auto_download=True
+    )
+
+    assert isinstance(result, Queued)
+    assert result.download.track is not None
+    assert result.download.track.title == "Paranoid Android"
+    assert len(w.slskd.queued[result.download.batch_id].files) == 1
+
+
+async def test_request_by_mbid_with_track_picks_unique_substring_match(tmp_path: Path):
+    w = world(tmp_path)
+    tracks = (
+        ("Opening", 240),
+        ("KOMM, SÜSSER TOD (M-10 Director's Edit. Version)", 240),
+        ("Ending", 240),
+    )
+    release = replace(
+        ok_computer(),
+        id=US,
+        artist="Shiro Sagisu",
+        title="The End of Evangelion",
+        tracks=tuple(
+            Track(1, i + 1, name, length * 1000, f"rec-{i + 1}")
+            for i, (name, length) in enumerate(tracks)
+        ),
+    )
+    w.mb.add(release)
+    share_flac(w, "flacfan", tracks=tracks, folder="@@flacfan\\Shiro Sagisu\\The End of Evangelion")
+
+    [result] = await w.flow.request(
+        [RequestItem(mbid=US, track="Komm, süsser Tod")], auto_download=True
+    )
+
+    assert isinstance(result, Queued)
+    assert result.download.track is not None
+    assert result.download.track.title == "KOMM, SÜSSER TOD (M-10 Director's Edit. Version)"
+    assert len(w.slskd.queued[result.download.batch_id].files) == 1
+
+
+async def test_request_by_mbid_with_track_returns_not_found_on_multiple_substring_matches(
+    tmp_path: Path,
+):
+    w = world(tmp_path)
+    tracks = (
+        ("Opening", 240),
+        ("Komm, süsser Tod (Original)", 240),
+        ("Komm, süsser Tod (Remix)", 240),
+    )
+    release = replace(
+        ok_computer(),
+        id=US,
+        artist="Shiro Sagisu",
+        title="The End of Evangelion",
+        tracks=tuple(
+            Track(1, i + 1, name, length * 1000, f"rec-{i + 1}")
+            for i, (name, length) in enumerate(tracks)
+        ),
+    )
+    w.mb.add(release)
+
+    [result] = await w.flow.request([RequestItem(mbid=US, track="Komm, süsser Tod")])
+
+    assert isinstance(result, NotFoundItem)
+    assert "Komm, süsser Tod (Original)" in result.reason
+    assert "Komm, süsser Tod (Remix)" in result.reason
+
+
+async def test_request_by_mbid_with_track_returns_not_found_on_zero_matches(
+    tmp_path: Path,
+):
+    w = world(tmp_path)
+
+    [result] = await w.flow.request([RequestItem(mbid=US, track="Nonexistent Song")])
+
+    assert isinstance(result, NotFoundItem)
+    assert "Radiohead" in result.reason
+    assert "OK Computer" in result.reason
+    assert "Airbag" in result.reason
+    assert "Paranoid Android" in result.reason
+
+
+async def test_request_by_mbid_with_track_caps_listed_tracks_for_large_release(tmp_path: Path):
+    w = world(tmp_path)
+    large_tracks = tuple(
+        Track(1, i + 1, f"Track {i + 1:02d}", 180_000, f"rec-{i + 1}") for i in range(30)
+    )
+    release = replace(ok_computer(), id=US, title="Huge Box Set", tracks=large_tracks)
+    w.mb.add(release)
+
+    [result] = await w.flow.request([RequestItem(mbid=US, track="Missing")])
+
+    assert isinstance(result, NotFoundItem)
+    assert "Huge Box Set" in result.reason
+    assert "Track 01" in result.reason
+    assert "Track 30" not in result.reason
+    assert "more" in result.reason
 
 
 def mp3s(folder: str) -> list[SharedFile]:

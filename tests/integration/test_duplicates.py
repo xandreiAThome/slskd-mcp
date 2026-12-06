@@ -239,3 +239,86 @@ async def test_a_release_sitting_in_the_ready_folder_is_found_as_a_duplicate(tmp
     assert len(found) == 1
     assert found[0].kind == "same-release"
     assert found[0].release_id == short.id
+
+
+async def test_a_partial_copy_in_the_library_is_not_a_duplicate_for_a_full_release(tmp_path: Path):
+    index = FakeSubsonic()
+    index.add(
+        replace(ok_computer_in_library(US), track_count=1),
+        [paranoid_on("al-okc", "OK Computer", PARANOID.recording_id)],
+    )
+
+    assert await duplicates.check(index, store(tmp_path), RELEASE, GROUP) == []
+
+
+async def test_a_partial_copy_of_another_track_is_not_a_duplicate_for_a_single_track(
+    tmp_path: Path,
+):
+    index = FakeSubsonic()
+    index.add(
+        replace(ok_computer_in_library(US), track_count=1),
+        [paranoid_on("al-okc", "OK Computer", PARANOID.recording_id)],
+    )
+    airbag = RELEASE.tracks[0]
+
+    assert await duplicates.check(index, store(tmp_path), RELEASE, GROUP, airbag) == []
+
+
+async def test_a_partial_copy_containing_the_requested_track_is_same_release(tmp_path: Path):
+    index = FakeSubsonic()
+    index.add(
+        replace(ok_computer_in_library(US), track_count=1),
+        [paranoid_on("al-okc", "OK Computer", PARANOID.recording_id)],
+    )
+
+    [dup] = await duplicates.check(index, store(tmp_path), RELEASE, GROUP, PARANOID)
+
+    assert dup.kind == "same-release"
+    assert dup.release_id == US
+    assert dup.track == "Paranoid Android"
+
+
+async def test_a_partial_copy_containing_the_requested_track_by_title_is_same_release(
+    tmp_path: Path,
+):
+    index = FakeSubsonic(recording_id_search=False)
+    index.add(
+        replace(ok_computer_in_library(US), track_count=1),
+        [paranoid_on("al-okc", "OK Computer", None)],
+    )
+
+    [dup] = await duplicates.check(index, store(tmp_path), RELEASE, GROUP, PARANOID)
+
+    assert dup.kind == "same-release"
+    assert dup.release_id == US
+    assert dup.track == "Paranoid Android"
+
+
+async def test_a_partial_single_track_in_ready_does_not_block_full_release_or_other_tracks(
+    tmp_path: Path,
+):
+    from slskd_mcp.filing import Filed, Filer, ToFile
+    from tests.fakes.audio import TRACK_LENGTH_MS, stage_release
+
+    ready = tmp_path / "ready"
+    staged = tmp_path / "staged"
+    short = replace(
+        RELEASE, tracks=tuple(replace(t, length_ms=TRACK_LENGTH_MS) for t in RELEASE.tracks)
+    )
+    stage_release(staged, short, skip=[0, 2])
+    outcome = await Filer.create(
+        ready=ready, passthrough={"fetchart": {"sources": ["filesystem"]}}
+    ).file(ToFile(release=short, folder=staged, track=short.tracks[1]))
+    assert isinstance(outcome, Filed)
+
+    s = store(tmp_path)
+    # Full Release is not a duplicate.
+    assert await duplicates.check(FakeSubsonic(), s, short, GROUP, ready=ready) == []
+    # A different Track of the same Release is not a duplicate.
+    assert (
+        await duplicates.check(FakeSubsonic(), s, short, GROUP, short.tracks[0], ready=ready) == []
+    )
+    # The same Track IS a same-release duplicate.
+    [dup] = await duplicates.check(FakeSubsonic(), s, short, GROUP, short.tracks[1], ready=ready)
+    assert dup.kind == "same-release"
+    assert dup.release_id == short.id

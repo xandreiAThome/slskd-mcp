@@ -105,7 +105,8 @@ Flow:
 1. request_release with up to 20 items. Clean the user's words into fields first: `artist` and \
 `release` for a Release, `artist` and `track` for a single Track (add `release` when the user \
 names the Release it is on), or `mbid` for a MusicBrainz Release ID or musicbrainz.org/release/… \
-URL. Omit `artist` when the user only gives a Release or Track name, or when a prefix might be \
+URL (pair with `track` for a single Track on that Release). Omit `artist` when the user only \
+gives a Release or Track name, or when a prefix might be \
 a franchise, game or show (e.g. soundtracks) rather than the credited artist — don't guess or \
 blindly split on `-`. Use `query` only for text you can't split. The server resolves each item \
 in MusicBrainz, searches Soulseek and ranks the folders it finds.
@@ -122,7 +123,9 @@ choose another `choice_id` from that item's own result; then choose the table's 
 to queue every row not yet decided, in one call. Expand a Release's full shortlist only when \
 asked. Choices expire \
 after about 30 minutes; if one has expired, run the request again. A single Track downloads \
-only its file, tagged into its Release's folder in the Ready folder.
+only its file, tagged into its Release's folder in the Ready folder. If a full-Release request \
+supersedes an in-flight single-Track Download, cancel the single-Track Download with \
+manage_download(action="cancel").
 Before searching Soulseek, each item is checked for duplicates: the Library (through the \
 OpenSubsonic server), the Ready folder, Downloads and the Staging folder. `duplicate_stopped`: \
 the Release itself is already in the Library or Ready folder, so nothing was downloaded; tell the \
@@ -139,7 +142,9 @@ attribution "Data provided by Discogs". Without one, the hint may say to search 
 you find the Release elsewhere, save the link with manage_pending `set_elsewhere_url` (ids: \
 the Flag, url). If the user wants it anyway, offer the missing-release override: call \
 manage_pending `download_override` (ids: the Flag) only with user approval to pick a Soulseek \
-folder, downloaded unchecked and held in the Staging folder. `unavailable`: nobody shares it \
+folder, downloaded unchecked and held in the Staging folder. On a MusicBrainz 503 error, search \
+musicbrainz.org directly for the Release URL or MBID and retry request_release with `mbid` \
+(keeping `track` for a single Track). `unavailable`: nobody shares it \
 completely; it is saved to retry later.
 3. check_downloads reports progress. Pass wait_seconds (up to 30) to wait for something to \
 finish. Call it again later, or in a later conversation, to follow a Download. A finished \
@@ -588,6 +593,10 @@ class QueuedOut(BaseModel):
     status: Literal["queued"] = "queued"
     download: DownloadOut
     thin_genre: ThinGenreOut | None
+    leftover_folder: str | None = Field(
+        default=None,
+        description="The previous Staging folder if it could not be removed; delete it by hand",
+    )
 
 
 class UnavailableOut(BaseModel):
@@ -597,6 +606,10 @@ class UnavailableOut(BaseModel):
     track: TrackOut | None
     near_miss: NearMissOut | None
     searched: list[str]
+    leftover_folder: str | None = Field(
+        default=None,
+        description="The previous Staging folder if it could not be removed; delete it by hand",
+    )
 
 
 class OverrideUnavailableOut(BaseModel):
@@ -970,7 +983,9 @@ class ToolError(BaseModel):
 
 class RequestItemIn(BaseModel):
     mbid: str | None = Field(
-        default=None, description="A MusicBrainz Release ID, or a musicbrainz.org/release/… URL"
+        default=None,
+        description="A MusicBrainz Release ID, or a musicbrainz.org/release/… URL "
+        "(can be paired with track for a single Track)",
     )
     artist: str | None = Field(
         default=None,
@@ -1181,6 +1196,7 @@ def _unavailable(result: UnavailableItem) -> UnavailableOut:
         track=_track(result.track),
         near_miss=_near_miss(result.near_miss),
         searched=list(result.searched),
+        leftover_folder=str(result.leftover) if result.leftover else None,
     )
 
 
@@ -1273,6 +1289,7 @@ def _queue_outcome(result: Queued | QueueFailed) -> QueuedOut | QueueFailedOut:
             return QueuedOut(
                 download=_download(result.download),
                 thin_genre=_thin_genre(result.thin_genre),
+                leftover_folder=str(result.leftover) if result.leftover else None,
             )
         case QueueFailed():
             return QueueFailedOut(reason=result.reason)

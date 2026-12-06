@@ -201,7 +201,12 @@ async def test_search_returns_releases_with_their_release_ids():
 
     assert hits.releases == (
         IndexedRelease(
-            id="al-okc", title="OK Computer", artist="Radiohead", release_id=US, year=1997
+            id="al-okc",
+            title="OK Computer",
+            artist="Radiohead",
+            release_id=US,
+            year=1997,
+            track_count=3,
         ),
     )
 

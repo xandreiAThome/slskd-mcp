@@ -98,6 +98,27 @@ class Store:
         with Session(self._engine) as session:
             return set(session.scalars(select(DownloadRow.staging_subfolder)))
 
+    def staging_subfolder_in_use(
+        self, staging_subfolder: str, *, exclude_download_id: str | None = None
+    ) -> bool:
+        """Whether any active Download or Flag still references `staging_subfolder`."""
+        with Session(self._engine) as session:
+            dl_query = select(DownloadRow.id).where(
+                DownloadRow.staging_subfolder == staging_subfolder
+            )
+            if exclude_download_id is not None:
+                dl_query = dl_query.where(DownloadRow.id != exclude_download_id)
+            if session.scalars(dl_query.limit(1)).first() is not None:
+                return True
+            return (
+                session.scalars(
+                    select(FlagRow.id)
+                    .where(FlagRow.staging_subfolder == staging_subfolder)
+                    .limit(1)
+                ).first()
+                is not None
+            )
+
     def record_progress(self, download_id: str, progress_bytes: int, at: datetime) -> None:
         """Bytes were seen moving in the Download's latest batch: what a stall is measured
         from. Touches nothing else, so it can't undo a retry made meanwhile."""

@@ -182,6 +182,7 @@ class NeedsDuplicateChoice:
 class Queued:
     download: Download
     thin_genre: ThinGenre | None = None
+    leftover: Path | None = None
     status: Literal["queued"] = "queued"
 
 
@@ -195,6 +196,7 @@ class UnavailableItem:
     searched: tuple[str, ...]
     unavailable_id: str
     track: Track | None = None
+    leftover: Path | None = None
     status: Literal["unavailable"] = "unavailable"
 
 
@@ -312,7 +314,14 @@ class Stall:
     seconds: float
 
 
-NoteKind = Literal["quality-mismatch", "path-collision", "staging-leftover", "edition-adopted"]
+NoteKind = Literal[
+    "quality-mismatch",
+    "path-collision",
+    "staging-leftover",
+    "edition-adopted",
+    "genres-retagged",
+    "retag-failed",
+]
 
 
 @dataclass(frozen=True)
@@ -382,6 +391,8 @@ class Dismissed:
     entry_id: str
     deleted: Path | None = None
     """The staged folder removed with `delete_files`."""
+    leftover: Path | None = None
+    """The staged folder that could not be removed on `delete_files`."""
     status: Literal["dismissed"] = "dismissed"
 
 
@@ -485,6 +496,7 @@ class Cancelled:
 
     download_id: str
     deleted: Path | None
+    leftover: Path | None = None
     status: Literal["cancelled"] = "cancelled"
 
 
@@ -494,6 +506,7 @@ class Discarded:
 
     download_id: str
     deleted: Path | None
+    leftover: Path | None = None
     status: Literal["discarded"] = "discarded"
 
 

@@ -275,3 +275,121 @@ async def test_an_unknown_release_group_cannot_be_overridden(tmp_path: Path):
 
     with pytest.raises(NotFound):
         await w.flow.manage_pending("override_genre", ids=["00000000-0000-0000-0000-000000000000"])
+
+
+async def test_filing_refreshes_genres_and_clears_thin_flag_when_voted_during_download(
+    tmp_path: Path,
+):
+    w = world(tmp_path)
+    thin(w, US, ("art rock", 1))
+    share_flac(w, "u")
+    await queue(w, US)
+    assert len(w.services.store.flags()) == 1
+
+    # User votes on MusicBrainz while the Download is in progress.
+    thin(w, US, ("electronic", 3), ("art rock", 5), ("idm", 1))
+    [batch] = w.slskd.queued
+    w.slskd.complete(batch)
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "filed"
+    assert w.filer.calls[0].genres == ("art rock", "electronic", "idm")
+    assert report.download.genres == ("art rock", "electronic", "idm")
+    assert report.thin_genre is None
+    assert w.services.store.flags() == []
+
+
+async def test_filing_retags_earlier_ready_paths_on_cleared_flag_and_adds_note(tmp_path: Path):
+    w = world(tmp_path)
+    flag = await filed_thin(w)
+    earlier_paths = tuple(Path(p) for p in flag.library_paths)
+    thin(w, JP, ("art rock", 1))
+    await queue(w, JP)
+
+    # Votes arrive while JP is downloading.
+    thin(w, JP, ("art rock", 5), ("alternative rock", 2))
+    w.slskd.complete(list(w.slskd.queued)[-1])
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "filed"
+    assert report.thin_genre is None
+    assert w.services.store.flags() == []
+    assert w.filer.retags == [(earlier_paths, ("art rock", "alternative rock"))]
+    assert any(n.kind == "genres-retagged" and n.paths == earlier_paths for n in report.notes)
+
+
+async def test_filing_treats_retag_failure_of_earlier_files_as_non_fatal_note(tmp_path: Path):
+    w = world(tmp_path)
+    await filed_thin(w)
+    thin(w, JP, ("art rock", 1))
+    await queue(w, JP)
+
+    thin(w, JP, ("art rock", 5), ("alternative rock", 2))
+    w.filer.retag_failure = "permission denied"
+    w.slskd.complete(list(w.slskd.queued)[-1])
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "filed"
+    assert report.thin_genre is None
+    assert any(n.kind == "retag-failed" and "permission denied" in n.message for n in report.notes)
+
+
+async def test_filing_keeps_fallback_genres_when_musicbrainz_is_still_thin(tmp_path: Path):
+    w = world(tmp_path)
+    release = thin(w, US, ("art rock", 1))
+    credit = ArtistCredit((CreditedArtist(RADIOHEAD, "Radiohead", "Radiohead"),))
+    w.mb.add(replace(release, credit=credit))
+    w.mb.artist_genres_by_id[RADIOHEAD] = (Genre("alternative rock", 9), Genre("idm", 4))
+    share_flac(w, "u")
+    queued = await queue(w, US)
+
+    [batch] = w.slskd.queued
+    w.slskd.complete(batch)
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "filed"
+    assert w.filer.calls[0].genres == queued.download.genres
+    assert report.download.genres == queued.download.genres
+    assert report.thin_genre is not None
+
+
+async def test_filing_refreshes_genres_even_without_open_thin_flag(tmp_path: Path):
+    w = world(tmp_path)
+    thin(w, US, ("art rock", 5), ("alternative rock", 2))
+    share_flac(w, "u")
+    await queue(w, US)
+    assert w.services.store.flags() == []
+
+    thin(w, US, ("electronic", 9), ("art rock", 5), ("idm", 3))
+    [batch] = w.slskd.queued
+    w.slskd.complete(batch)
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "filed"
+    assert w.filer.calls[0].genres == ("electronic", "art rock", "idm")
+    assert report.download.genres == ("electronic", "art rock", "idm")
+    assert report.thin_genre is None
+
+
+async def test_weak_match_does_not_clear_thin_genre_flag(tmp_path: Path):
+    w = world(tmp_path)
+    thin(w, US, ("art rock", 1))
+    share_flac(w, "u")
+    await queue(w, US)
+    [flag] = w.services.store.flags()
+
+    thin(w, US, ("electronic", 3), ("art rock", 5))
+    w.filer.weak_match()
+    [batch] = w.slskd.queued
+    w.slskd.complete(batch)
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "flagged"
+    assert w.services.store.thin_genre_flag(GROUP) is not None
+    assert w.services.store.thin_genre_flag(GROUP).id == flag.id  # type: ignore[union-attr]
