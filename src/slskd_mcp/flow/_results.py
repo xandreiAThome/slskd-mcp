@@ -319,6 +319,7 @@ NoteKind = Literal[
     "path-collision",
     "staging-leftover",
     "edition-adopted",
+    "duration-matched",
     "genres-retagged",
     "retag-failed",
 ]

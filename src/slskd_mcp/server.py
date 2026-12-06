@@ -735,7 +735,7 @@ class FilingNoteOut(BaseModel):
     paths: list[str] = Field(
         description="quality-mismatch: the files concerned; path-collision: the existing file, "
         "then ours; staging-leftover: the filed files still in the Staging folder; "
-        "edition-adopted: empty"
+        "edition-adopted: empty; duration-matched: empty"
     )
 
 
@@ -1788,7 +1788,8 @@ def build_server(app: App) -> MCPServer:
         awaiting_fallback (it failed: `fallback` is a shortlist of other uploaders' folders to
         choose from); unavailable (it failed and nothing else qualifies, or 3 Candidates
         failed: saved as an Unavailable, reported once); filed (Library paths, plus
-        quality-mismatch, path-collision, staging-leftover and edition-adopted notes); flagged
+        quality-mismatch, path-collision, staging-leftover, edition-adopted and duration-matched
+        notes); flagged
         (weak-match, a missing-release override, or filing-failed after 3 failed filings in a row:
         held in the Staging folder and saved as the Flag `flag_id`, reported once); failed (a reason
         per file, with no fallback: slskd reported a file done that never reached the Staging
