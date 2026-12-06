@@ -480,10 +480,10 @@ async def test_cancel_keeps_download_record_when_staging_removal_fails(
 
     monkeypatch.setattr(shutil, "rmtree", busy_rmtree)
 
-    with pytest.raises(OSError, match="Device or resource busy"):
-        await w.flow.manage_download(dl, "cancel")
+    result = await w.flow.manage_download(dl, "cancel")
 
-    assert w.services.store.download(dl) is not None
+    assert result == Cancelled(dl, None, leftover=folder)
+    assert w.services.store.download(dl) is None
     assert folder.is_dir()
 
 
@@ -566,12 +566,11 @@ async def test_fallback_queue_leaves_no_split_brain_when_old_staging_removal_fai
 
     monkeypatch.setattr(shutil, "rmtree", busy_rmtree)
 
-    with pytest.raises(OSError, match="Device or resource busy"):
-        await w.flow.choose(offer.choices[0].choice_id)
+    result = await w.flow.choose(offer.choices[0].choice_id)
 
-    assert [d.id for d in w.services.store.downloads()] == [dl]
+    assert isinstance(result, Queued)
+    assert [d.id for d in w.services.store.downloads()] == [result.download.id]
     assert (w.staging / FOLDER).is_dir()
-    assert any(user == "second" for user, _ in w.slskd.cancelled)
 
 
 async def test_marking_unavailable_leaves_no_split_brain_when_staging_removal_fails(
@@ -579,7 +578,7 @@ async def test_marking_unavailable_leaves_no_split_brain_when_staging_removal_fa
 ):
     w = world(tmp_path)
     share_flac(w, "first")
-    dl = await queued_from(w, "first")
+    await queued_from(w, "first")
     batch = list(w.slskd.queued)[-1]
     w.slskd.complete(batch)
     fail_latest(w)
@@ -590,11 +589,11 @@ async def test_marking_unavailable_leaves_no_split_brain_when_staging_removal_fa
 
     monkeypatch.setattr(shutil, "rmtree", busy_rmtree)
 
-    with pytest.raises(OSError, match="Device or resource busy"):
-        await w.flow.check_downloads()
+    [report] = await w.flow.check_downloads()
 
-    assert [d.id for d in w.services.store.downloads()] == [dl]
-    assert w.flow.list_pending().unavailables == ()
+    assert report.state == "unavailable"
+    assert w.services.store.downloads() == []
+    assert len(w.flow.list_pending().unavailables) == 1
     assert (w.staging / FOLDER).is_dir()
 
 

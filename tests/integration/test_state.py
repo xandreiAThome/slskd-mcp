@@ -87,6 +87,21 @@ def test_staging_subfolders_lists_the_folder_of_each_download(tmp_path: Path):
     }
 
 
+def test_staging_subfolder_in_use_checks_active_downloads_and_flags(tmp_path: Path):
+    store = Store.open(tmp_path / "state.db")
+    store.save_download(a_download("dl-1", "shared/album"))
+    store.raise_flag(replace(a_weak_match("fl-1"), staging_subfolder="flagged/album"))
+
+    assert store.staging_subfolder_in_use("shared/album") is True
+    assert store.staging_subfolder_in_use("flagged/album") is True
+    assert store.staging_subfolder_in_use("unused/album") is False
+
+    store.delete_download("dl-1")
+    store.delete_flag("fl-1")
+    assert store.staging_subfolder_in_use("shared/album") is False
+    assert store.staging_subfolder_in_use("flagged/album") is False
+
+
 def test_a_single_tracks_download_keeps_its_track(tmp_path: Path):
     db = tmp_path / "state.db"
     d = a_download()

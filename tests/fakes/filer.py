@@ -77,5 +77,10 @@ class FakeFiler:
         for f in files:
             f.path.parent.mkdir(parents=True, exist_ok=True)
             f.path.touch()
+        if not self.stuck_in_staging and folder.is_dir():
+            track_titles = tuple(t.title.lower() for t in tracks)
+            for p in list(folder.iterdir()):
+                if p.is_file() and any(title in p.name.lower() for title in track_titles):
+                    p.unlink(missing_ok=True)
         stuck = tuple(folder / name for name in names) if self.stuck_in_staging else ()
         return Filed(files, collisions, stuck)
