@@ -1116,3 +1116,40 @@ async def test_bare_filename_untagged_files_outside_duration_tolerance_are_weak_
 
     assert isinstance(outcome, WeakMatch)
     assert f.ready_files() == []
+
+
+async def test_filing_writes_role_credit_tags_and_leaves_empty_roles_unset(tmp_path: Path):
+    f = Folders(tmp_path)
+    base = ok_computer()
+    release = replace(
+        base,
+        tracks=(
+            replace(
+                base.tracks[0],
+                arrangers=("Jonny Greenwood", "Nigel Godrich"),
+                producers=("Nigel Godrich", "Radiohead"),
+                conductors=("Track Conductor",),
+                engineers=("Jim Warren", "Chris Blair"),
+                mixers=("Nigel Godrich",),
+                directors=("Stanley Donwood",),
+            ),
+            base.tracks[1],
+            base.tracks[2],
+        ),
+    )
+    stage_release(f.staged, release)
+
+    outcome = await file(f.filer(), release, f.staged)
+
+    assert isinstance(outcome, Filed)
+    t0 = mutagen.flac.FLAC(outcome.paths[0])
+    assert t0["arranger"] == ["Jonny Greenwood", "Nigel Godrich"]
+    assert t0["producer"] == ["Nigel Godrich", "Radiohead"]
+    assert t0["conductor"] == ["Track Conductor"]
+    assert t0["engineer"] == ["Jim Warren", "Chris Blair"]
+    assert t0["mixer"] == ["Nigel Godrich"]
+    assert t0["director"] == ["Stanley Donwood"]
+
+    t1 = mutagen.flac.FLAC(outcome.paths[1])
+    for key in ("arranger", "producer", "conductor", "engineer", "mixer", "director"):
+        assert key not in t1

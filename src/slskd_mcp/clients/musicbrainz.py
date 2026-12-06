@@ -568,16 +568,20 @@ class _WireRelease(_Credited, _WithGenres):
     text_representation: _WireTextRepresentation = Field(
         default_factory=_WireTextRepresentation, alias="text-representation"
     )
+    relations: list[_WireRecordingRelation] = Field(
+        default_factory=lambda: cast(list[_WireRecordingRelation], [])
+    )
 
     def to_domain(self, release_group_id: str | None) -> Release:
         group = self.release_group
         group_id = release_group_id or (group.id if group else "")
+        release_roles = _extract_role_credits(self.relations)
         tracks: list[Track] = []
         work_languages: list[str] = []
         for medium in sorted(self.media, key=lambda m: m.position):
             disctitle = medium.title or None
             for track in sorted(medium.tracks, key=lambda t: t.position):
-                parsed, langs = _track_to_domain(medium, track, disctitle)
+                parsed, langs = _track_to_domain(medium, track, disctitle, release_roles)
                 tracks.append(parsed)
                 work_languages.extend(langs)
         # Like beets' own MusicBrainz plugin: the first label and its catalogue number.
@@ -620,11 +624,49 @@ class _WireRelease(_Credited, _WithGenres):
         )
 
 
+_ARRANGER_REL_TYPES = frozenset({"arranger", "instrument arranger", "vocal arranger"})
+_ENGINEER_REL_TYPES = frozenset({"engineer", "recording", "mastering", "audio", "sound"})
+_DIRECTOR_REL_TYPES = frozenset({"director", "art direction"})
+
+
+def _extract_role_credits(
+    relations: Iterable[_WireRecordingRelation],
+) -> dict[str, list[str]]:
+    roles: dict[str, list[str]] = {
+        "arrangers": [],
+        "producers": [],
+        "conductors": [],
+        "engineers": [],
+        "mixers": [],
+        "directors": [],
+    }
+    for rel in relations:
+        if rel.artist is None or not rel.artist.name:
+            continue
+        name = rel.artist.name
+        if rel.type in _ARRANGER_REL_TYPES:
+            roles["arrangers"].append(name)
+        elif rel.type == "producer":
+            roles["producers"].append(name)
+        elif rel.type == "conductor":
+            roles["conductors"].append(name)
+        elif rel.type in _ENGINEER_REL_TYPES:
+            roles["engineers"].append(name)
+        elif rel.type == "mix":
+            roles["mixers"].append(name)
+        elif rel.type in _DIRECTOR_REL_TYPES:
+            roles["directors"].append(name)
+    return roles
+
+
 def _track_to_domain(
-    medium: _WireMedium, track: _WireTrack, disctitle: str | None
+    medium: _WireMedium,
+    track: _WireTrack,
+    disctitle: str | None,
+    release_roles: dict[str, list[str]],
 ) -> tuple[Track, list[str]]:
     rec = track.recording
-    arrangers: list[str] = []
+    roles = _extract_role_credits(rec.relations)
     remixers: list[str] = []
     composers: list[str] = []
     composer_sorts: list[str] = []
@@ -632,11 +674,8 @@ def _track_to_domain(
     works: list[_WireWork] = []
     work_languages: list[str] = []
     for rel in rec.relations:
-        if rel.artist is not None and rel.artist.name:
-            if rel.type == "arranger":
-                arrangers.append(rel.artist.name)
-            elif rel.type == "remixer":
-                remixers.append(rel.artist.name)
+        if rel.artist is not None and rel.artist.name and rel.type == "remixer":
+            remixers.append(rel.artist.name)
         if rel.work is not None and rel.type == "performance":
             works.append(rel.work)
             work_languages.extend(rel.work.languages)
@@ -645,7 +684,9 @@ def _track_to_domain(
             for wrel in rel.work.relations:
                 if wrel.artist is None or not wrel.artist.name:
                     continue
-                if wrel.type == "composer":
+                if wrel.type in _ARRANGER_REL_TYPES:
+                    roles["arrangers"].append(wrel.artist.name)
+                elif wrel.type == "composer":
                     composers.append(wrel.artist.name)
                     if wrel.artist.sort_name:
                         composer_sorts.append(wrel.artist.sort_name)
@@ -667,11 +708,16 @@ def _track_to_domain(
         work=(last_work.title or None) if last_work else None,
         work_id=(last_work.id or None) if last_work else None,
         work_disambiguation=(last_work.disambiguation or None) if last_work else None,
-        arrangers=tuple(dict.fromkeys(arrangers)),
+        arrangers=tuple(dict.fromkeys((*roles["arrangers"], *release_roles["arrangers"]))),
         composers=tuple(dict.fromkeys(composers)),
         composer_sort=", ".join(dict.fromkeys(composer_sorts)) or None,
         lyricists=tuple(dict.fromkeys(lyricists)),
         remixers=tuple(dict.fromkeys(remixers)),
+        producers=tuple(dict.fromkeys((*roles["producers"], *release_roles["producers"]))),
+        conductors=tuple(dict.fromkeys((*roles["conductors"], *release_roles["conductors"]))),
+        engineers=tuple(dict.fromkeys((*roles["engineers"], *release_roles["engineers"]))),
+        mixers=tuple(dict.fromkeys((*roles["mixers"], *release_roles["mixers"]))),
+        directors=tuple(dict.fromkeys((*roles["directors"], *release_roles["directors"]))),
         genres=_genres(rec.genres),
     )
     return parsed, work_languages

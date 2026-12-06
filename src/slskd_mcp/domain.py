@@ -79,6 +79,11 @@ class Track:
     composer_sort: str | None = None
     lyricists: tuple[str, ...] = ()
     remixers: tuple[str, ...] = ()
+    producers: tuple[str, ...] = ()
+    conductors: tuple[str, ...] = ()
+    engineers: tuple[str, ...] = ()
+    mixers: tuple[str, ...] = ()
+    directors: tuple[str, ...] = ()
     genres: tuple[Genre, ...] = ()
     """The recording's own MusicBrainz genres, if any."""
 
