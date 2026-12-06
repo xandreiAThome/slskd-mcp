@@ -1,12 +1,12 @@
 [project]
 name = "slskd-mcp"
 version = "0.1.0"
-description = "MCP server that finds Releases on Soulseek through slskd, tags them from MusicBrainz and files them into a music Library"
+description = "MCP server that finds Releases and Tracks on Soulseek through slskd, tags them from MusicBrainz, and moves them into a Ready folder"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [
-    { name = "Ellexandrei Esponilla" }
+    { name = "xandreiAThome" }
 ]
 requires-python = ">=3.12"
 dependencies = [
