@@ -60,6 +60,7 @@ class FakeMusicBrainz:
         found_by: SearchMode | None = SearchMode.EXACT,
         score: int = 100,
         artist_id: str | None = None,
+        title: str | None = None,
         disambiguation: str | None = None,
         any_terms: bool = False,
     ) -> ReleaseGroupSummary:
@@ -70,7 +71,7 @@ class FakeMusicBrainz:
         first = releases[0]
         summary = ReleaseGroupSummary(
             id=first.release_group_id,
-            title=first.title,
+            title=title or first.release_group_title or first.title,
             artist=first.artist,
             first_release_date=min((r.date for r in releases if r.date), default=None),
             score=score,

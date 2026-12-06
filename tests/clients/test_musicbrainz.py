@@ -1141,3 +1141,157 @@ async def test_lookup_release_parses_embedded_recording_genres():
     )
     assert release.tracks[1].genres == ()
     assert len(server.requests) == 1
+
+
+async def test_lookup_release_broadens_arrangers_from_recording_and_work_relations():
+    clock = FakeClock()
+    body = fixture("musicbrainz", "release-ok-computer-us")
+    body["media"][0]["tracks"][0]["recording"]["relations"] = [
+        {"type": "arranger", "artist": {"name": "Jonny Greenwood"}},
+        {"type": "instrument arranger", "artist": {"name": "Nigel Godrich"}},
+        {"type": "vocal arranger", "artist": {"name": "Thom Yorke"}},
+        {
+            "type": "performance",
+            "work": {
+                "id": "w1",
+                "title": "Airbag",
+                "relations": [
+                    {"type": "arranger", "artist": {"name": "Jonny Greenwood"}},  # duplicate
+                    {"type": "instrument arranger", "artist": {"name": "Colin Greenwood"}},
+                    {"type": "vocal arranger", "artist": {"name": "Ed O'Brien"}},
+                ],
+            },
+        },
+    ]
+    server = Server(clock, {f"/ws/2/release/{US}": [(200, body)]})
+
+    release = await client(server, clock).lookup_release(US)
+
+    assert release is not None
+    assert release.tracks[0].arrangers == (
+        "Jonny Greenwood",
+        "Nigel Godrich",
+        "Thom Yorke",
+        "Colin Greenwood",
+        "Ed O'Brien",
+    )
+    assert len(server.requests) == 1
+
+
+async def test_lookup_release_extracts_role_credits_and_merges_release_relations():
+    clock = FakeClock()
+    body = fixture("musicbrainz", "release-ok-computer-us")
+    body["relations"] = [
+        {"type": "producer", "artist": {"name": "Nigel Godrich"}},
+        {"type": "producer", "artist": {"name": "Radiohead"}},
+        {"type": "conductor", "artist": {"name": "Release Conductor"}},
+        {"type": "mastering", "artist": {"name": "Chris Blair"}},
+        {"type": "mix", "artist": {"name": "Nigel Godrich"}},
+        {"type": "art direction", "artist": {"name": "Stanley Donwood"}},
+        {"type": "arranger", "artist": {"name": "Release Arranger"}},
+    ]
+    body["media"][0]["tracks"][0]["recording"]["relations"] = [
+        {"type": "producer", "artist": {"name": "Nigel Godrich"}},  # also on release
+        {"type": "conductor", "artist": {"name": "Track Conductor"}},
+        {"type": "engineer", "artist": {"name": "Jim Warren"}},
+        {"type": "recording", "artist": {"name": "Nigel Godrich"}},
+        {"type": "audio", "artist": {"name": "Audio Eng"}},
+        {"type": "sound", "artist": {"name": "Sound Eng"}},
+        {"type": "mix", "artist": {"name": "Track Mixer"}},
+        {"type": "director", "artist": {"name": "Track Director"}},
+        {"type": "arranger", "artist": {"name": "Track Arranger"}},
+    ]
+    body["media"][0]["tracks"][1]["recording"]["relations"] = []
+    server = Server(clock, {f"/ws/2/release/{US}": [(200, body)]})
+
+    release = await client(server, clock).lookup_release(US)
+
+    assert release is not None
+    t0 = release.tracks[0]
+    assert t0.producers == ("Nigel Godrich", "Radiohead")
+    assert t0.conductors == ("Track Conductor", "Release Conductor")
+    assert t0.engineers == ("Jim Warren", "Nigel Godrich", "Audio Eng", "Sound Eng", "Chris Blair")
+    assert t0.mixers == ("Track Mixer", "Nigel Godrich")
+    assert t0.directors == ("Track Director", "Stanley Donwood")
+    assert t0.arrangers == ("Track Arranger", "Release Arranger")
+
+    t1 = release.tracks[1]
+    assert t1.producers == ("Nigel Godrich", "Radiohead")
+    assert t1.conductors == ("Release Conductor",)
+    assert t1.engineers == ("Chris Blair",)
+    assert t1.mixers == ("Nigel Godrich",)
+    assert t1.directors == ("Stanley Donwood",)
+    assert t1.arrangers == ("Release Arranger",)
+    assert len(server.requests) == 1
+
+
+async def test_lookup_release_extracts_performers_with_attributes_and_merges_release_relations():
+    clock = FakeClock()
+    body = fixture("musicbrainz", "release-ok-computer-us")
+    body["relations"] = [
+        {
+            "type": "performer",
+            "artist": {"name": "London Philharmonic Orchestra"},
+            "attributes": [],
+        },
+        {
+            "type": "instrument",
+            "artist": {"name": "Budapest Scoring"},
+            "attributes": ["harp"],
+        },
+    ]
+    body["media"][0]["tracks"][0]["recording"]["relations"] = [
+        {
+            "type": "instrument",
+            "artist": {"name": "陈致逸"},
+            "attributes": ["guitar", "piano"],
+        },
+        {
+            "type": "instrument",
+            "artist": {"name": "高胜寒"},
+            "attributes": ["solo", "violin"],
+        },
+        {
+            "type": "instrument",
+            "artist": {"name": "Erhu Player"},
+            "attributes": ["violin"],
+            "attribute-credits": {"violin": "erhu"},
+        },
+        {
+            "type": "vocal",
+            "artist": {"name": "林禾"},
+            "attributes": [],
+        },
+        {
+            "type": "vocal",
+            "artist": {"name": "Lead Singer"},
+            "attributes": ["guest", "lead vocals"],
+        },
+        # Duplicate of release-level performer
+        {
+            "type": "performer",
+            "artist": {"name": "London Philharmonic Orchestra"},
+            "attributes": [],
+        },
+    ]
+    body["media"][0]["tracks"][1]["recording"]["relations"] = []
+    server = Server(clock, {f"/ws/2/release/{US}": [(200, body)]})
+
+    release = await client(server, clock).lookup_release(US)
+
+    assert release is not None
+    assert release.tracks[0].performers == (
+        ("guitar", "陈致逸"),
+        ("piano", "陈致逸"),
+        ("solo violin", "高胜寒"),
+        ("erhu", "Erhu Player"),
+        ("vocals", "林禾"),
+        ("guest lead vocals", "Lead Singer"),
+        ("", "London Philharmonic Orchestra"),
+        ("harp", "Budapest Scoring"),
+    )
+    assert release.tracks[1].performers == (
+        ("", "London Philharmonic Orchestra"),
+        ("harp", "Budapest Scoring"),
+    )
+    assert len(server.requests) == 1

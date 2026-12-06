@@ -79,6 +79,13 @@ class Track:
     composer_sort: str | None = None
     lyricists: tuple[str, ...] = ()
     remixers: tuple[str, ...] = ()
+    producers: tuple[str, ...] = ()
+    conductors: tuple[str, ...] = ()
+    engineers: tuple[str, ...] = ()
+    mixers: tuple[str, ...] = ()
+    directors: tuple[str, ...] = ()
+    performers: tuple[tuple[str, str], ...] = ()
+    """Performer credits as `(role, artist)` pairs (`role` is `""` when unattributed)."""
     genres: tuple[Genre, ...] = ()
     """The recording's own MusicBrainz genres, if any."""
 
@@ -115,6 +122,7 @@ class Release:
     barcode: str | None = None
     asin: str | None = None
     disambiguation: str | None = None
+    release_group_title: str | None = None
     release_group_disambiguation: str | None = None
     script: str | None = None
     """ISO 15924 code of the tracklist's script: `Latn`."""

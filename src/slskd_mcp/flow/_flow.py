@@ -7,6 +7,7 @@ import logging
 import os
 import re
 import shutil
+import unicodedata
 from collections.abc import Callable, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, replace
@@ -71,6 +72,7 @@ from slskd_mcp.flow._resolve import (
     find_release_groups,
     find_track,
     match_track,
+    release_preference_key,
     soulseek_target,
     track_on,
 )
@@ -382,7 +384,12 @@ class Flow:
             )
             return LookupAmbiguous(wanted.input, question, tuple(groups))
         summary = groups[0]
-        target = await soulseek_target(s.musicbrainz, summary, wanted)
+        target = await soulseek_target(
+            s.musicbrainz,
+            summary,
+            wanted,
+            preferred_countries=s.config.musicbrainz.preferred_countries,
+        )
         if target is None:
             what = "with this Track " if wanted.terms.track else ""
             return NotFoundItem(
@@ -573,7 +580,12 @@ class Flow:
                 )
         # A Release MBID names an edition, so it must match exactly: no other edition is
         # ranked, and the Release group's editions aren't browsed.
-        group = ReleaseGroup(release.release_group_id, release.title, release.artist, (release,))
+        group = ReleaseGroup(
+            release.release_group_id,
+            release.release_group_title or release.title,
+            release.artist,
+            (release,),
+        )
         search = _Search(
             group,
             release,
@@ -595,7 +607,12 @@ class Flow:
         allow_duplicate: bool = False,
         discogs_url: str | None = None,
     ) -> ItemResult:
-        found = await soulseek_target(s.musicbrainz, summary, wanted)
+        found = await soulseek_target(
+            s.musicbrainz,
+            summary,
+            wanted,
+            preferred_countries=s.config.musicbrainz.preferred_countries,
+        )
         if found is None:
             what = "with this Track " if wanted.terms.track else ""
             return NotFoundItem(
@@ -674,7 +691,9 @@ class Flow:
         candidates: tuple[Candidate, ...] = ()
         near_miss = None
         out_of_fallbacks = 0 < tried.failed >= s.config.download.max_fallbacks
-        for text in [] if out_of_fallbacks else _search_texts(release, track):
+        for text in (
+            [] if out_of_fallbacks else _search_texts(release, track, group_title=group.title)
+        ):
             searched.append(text)
             found = await s.slskd.search(text)
             responses = [r for r in found if r.username not in tried.excluded]
@@ -1361,7 +1380,10 @@ class Flow:
             replaces=d.id,
         )
         group = ReleaseGroup(
-            d.release.release_group_id, d.release.title, d.release.artist, (d.release,)
+            d.release.release_group_id,
+            d.release.release_group_title or d.release.title,
+            d.release.artist,
+            (d.release,),
         )
         search = _Search(
             group,
@@ -1856,7 +1878,12 @@ class Flow:
             editions = (
                 releases if any(r.id == release.id for r in releases) else (release, *releases)
             )
-            group = ReleaseGroup(release.release_group_id, release.title, release.artist, editions)
+            group = ReleaseGroup(
+                release.release_group_id,
+                release.release_group_title or release.title,
+                release.artist,
+                editions,
+            )
             genre = await decide_genre(s, release)
             auto = s.config.auto_download
             search = _Search(group, release, target.track, auto, exact_edition=False)
@@ -1932,7 +1959,12 @@ class Flow:
             )
         elif len(found.groups) > 1 or found.close:
             reason = "MusicBrainz has several Release groups that could be this"
-        elif target := await soulseek_target(s.musicbrainz, found.groups[0], found.wanted):
+        elif target := await soulseek_target(
+            s.musicbrainz,
+            found.groups[0],
+            found.wanted,
+            preferred_countries=s.config.musicbrainz.preferred_countries,
+        ):
             return target.release, target.track
         else:
             reason = f"MusicBrainz lists no Release of {found.groups[0].title} to file it by"
@@ -2113,6 +2145,9 @@ async def _adopt_release(
         or (adopted.status or "").casefold() != "official"
     ):
         return release, track, None
+    preferred = s.config.musicbrainz.preferred_countries
+    if release_preference_key(adopted, preferred) > release_preference_key(release, preferred):
+        return release, track, None
     if track is not None:
         ids = {track.recording_id} if track.recording_id else ()
         adopted_track = track_on(adopted, ids, track.title)
@@ -2178,7 +2213,13 @@ async def _try_release_group_fallback(
         and (r.status or "").casefold() == "official"
         and len(r.tracks) == len(staged_durations)
     ]
-    editions.sort(key=lambda r: _duration_fit_score(r, staged_durations))
+    preferred = s.config.musicbrainz.preferred_countries
+    editions.sort(
+        key=lambda r: (
+            _duration_fit_score(r, staged_durations),
+            release_preference_key(r, preferred),
+        )
+    )
     for edition in editions[:EDITION_FALLBACK_LIMIT]:
         if not allow_duplicate:
             try:
@@ -2600,13 +2641,88 @@ def _parse_release_id(text: str) -> str | None:
     return None
 
 
-def _search_texts(release: Release, track: Track | None = None) -> list[str]:
-    """A single Track is searched by its own title first, then like its Release."""
+def _is_latin_letter(ch: str) -> bool:
+    return unicodedata.category(ch).startswith("L") and "LATIN" in unicodedata.name(ch, "")
+
+
+def _is_non_latin_letter(ch: str) -> bool:
+    return unicodedata.category(ch).startswith("L") and "LATIN" not in unicodedata.name(ch, "")
+
+
+def _latin_part(text: str) -> str | None:
+    """For mixed non-Latin/Latin text, return its Latin-word portion if non-trivial."""
+    cleaned = plain(text)
+    if not any(_is_non_latin_letter(ch) for ch in cleaned):
+        return None
+    words = [w for w in cleaned.split() if any(_is_latin_letter(ch) for ch in w)]
+    joined = " ".join(words)
+    if sum(1 for ch in joined if _is_latin_letter(ch)) < 4:
+        return None
+    return joined
+
+
+_SHORT_STOPWORDS = frozenset(
+    {
+        "the",
+        "for",
+        "and",
+        "with",
+        "from",
+        "les",
+        "des",
+        "der",
+        "die",
+        "das",
+        "und",
+        "von",
+        "del",
+        "della",
+        "vol",
+        "nos",
+    }
+)
+_ARTIST_SPLIT = re.compile(r"\s*(?:;|,|/|&|\bfeat\.?|\bwith\b)\s*", re.IGNORECASE)
+
+
+def _short_fallback(artist: str, title: str) -> str | None:
+    """Compact fallback (artist surnames + up to 3 distinctive title words) for long queries."""
+    surnames: list[str] = []
+    for segment in _ARTIST_SPLIT.split(artist):
+        words = plain(segment).split()
+        if words:
+            surnames.append(words[-1])
+    title_words = [
+        w for w in plain(title).split() if len(w) >= 3 and w.casefold() not in _SHORT_STOPWORDS
+    ][:3]
+    parts = list(dict.fromkeys([*surnames[:3], *title_words]))
+    full_words = plain(f"{artist} {title}").split()
+    if len(full_words) < 5 or len(parts) < 2 or len(parts) >= len(full_words):
+        return None
+    return " ".join(parts)
+
+
+def _search_texts(
+    release: Release, track: Track | None = None, *, group_title: str | None = None
+) -> list[str]:
+    """Search texts in decreasing specificity: Track (if any), Release, Release group,
+    mixed-script Latin fallbacks, and a short fallback for long artist+title queries."""
     texts = [plain(f"{release.artist} {track.title}")] if track else []
     texts.append(plain(f"{release.artist} {release.title}"))
     if release.year:
         texts.append(plain(f"{release.title} {release.year}"))
-    return texts
+    if group_title:
+        texts.append(plain(f"{release.artist} {group_title}"))
+        if release.year:
+            texts.append(plain(f"{group_title} {release.year}"))
+    if track and (latin_track := _latin_part(track.title)):
+        texts.append(latin_track)
+    if latin_release := _latin_part(release.title):
+        texts.append(latin_release)
+    if group_title and (latin_group := _latin_part(group_title)):
+        texts.append(latin_group)
+    if short := _short_fallback(release.artist, group_title or release.title):
+        texts.append(short)
+    return list(dict.fromkeys(texts))
 
 
 def _listed(things: Sequence[str]) -> str:

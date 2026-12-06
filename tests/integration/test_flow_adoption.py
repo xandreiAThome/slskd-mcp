@@ -589,3 +589,44 @@ async def test_release_group_fallback_skipped_when_pinned(tmp_path: Path):
     assert report.state == "flagged"
     assert [f.kind for f in w.flow.list_pending(kind="weak-match").flags] == ["weak-match"]
     assert [c.release.id for c in w.filer.calls] == [US]
+
+
+async def test_target_release_prefers_xw_then_english_then_latin(tmp_path: Path):
+    w = world(tmp_path, auto_download=True)
+    jp = official(replace(ok_computer(JP), country="JP", language="jpn", script="Jpan"))
+    xw_zho = official(replace(ok_computer(US), country="XW", language="zho", script="Hani"))
+    xw_eng = official(
+        replace(
+            ok_computer("33333333-3333-3333-3333-333333333333"),
+            country="XW",
+            language="eng",
+            script="Latn",
+        )
+    )
+    w.mb.add_group(jp, xw_zho, xw_eng)
+    share_flac(w, "u")
+
+    [queued] = await w.flow.request(
+        [RequestItem(artist="Radiohead", release="OK Computer")],
+        auto_download=True,
+    )
+
+    assert isinstance(queued, Queued)
+    assert queued.download.release.id == xw_eng.id
+
+
+async def test_adoption_does_not_override_higher_preference_target(tmp_path: Path):
+    w = world(tmp_path, auto_download=True)
+    xw = official(replace(ok_computer(US), country="XW", language="eng", script="Latn"))
+    jp = official(replace(ok_computer(JP), country="JP", language="jpn", script="Jpan"))
+    w.mb.add_group(jp, xw)
+    share_flac(w, "u")
+
+    await queue_unpinned(w)
+    complete_with_tags(w, jp, release_mbid=JP)
+
+    [report] = await w.flow.check_downloads()
+
+    assert report.state == "filed"
+    assert report.download.release.id == US
+    assert [n.kind for n in report.notes] == []

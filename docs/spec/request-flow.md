@@ -15,7 +15,7 @@ The steps for one `request_release` item, in order. Any step can stop with a res
 ## 1. Resolve
 
 - **`mbid` or MusicBrainz URL:** look it up directly. Release lookups use `inc=recordings+media+release-groups+genres` for the tracklist, per-track lengths and the Release group's genres in one call. A 404 is unknown; a 400 is malformed.
-- **Fields or `query`:** recording or release search, filtered to `status:(official OR "pseudo-release") AND primarytype:(album OR ep OR single)` (keeping `Bootleg`, `Promotion`, `Broadcast` and `Other` excluded; `Official` is still preferred when picking a target Release from a Release group). Pick a Release group, asking with a Release group choice when more than one remains, then browse its Releases (`release?release-group=…&inc=artist-credits+labels+media+recordings+release-groups+genres&limit=100`; recordings give the per-track lengths edition completeness needs, labels and the Release group the tags, genres the Top-level genre).
+- **Fields or `query`:** recording or release search, filtered to `status:(official OR "pseudo-release") AND primarytype:(album OR ep OR single)` (keeping `Bootleg`, `Promotion`, `Broadcast` and `Other` excluded; when picking a target Release from a Release group, `Official` is preferred over `Pseudo-Release`, then `[musicbrainz].preferred_countries` (default `["XW"]`) in order, then `language == "eng"`, then `script == "Latn"`). Pick a Release group, asking with a Release group choice when more than one remains, then browse its Releases (`release?release-group=…&inc=artist-credits+labels+media+recordings+release-groups+genres&limit=100`; recordings give the per-track lengths edition completeness needs, labels and the Release group the tags, genres the Top-level genre).
   - **Scores don't mean a match.** MusicBrainz normalises scores so a search's best hit is always 100, and its looser searches nearly always return something. Names are compared casefolded, with "&" read as "and" and punctuation removed ("matches" below).
   - **Exact fielded search** (`release:"…" AND artist:"…"`): taken at its word, but kept to the Release groups that **match** the request (below) when any do, else all of them. The Release groups at the top score are the result; ties at 100 are common (Weezer's self-titled albums are a 7-way tie) and become a Release group choice. Matching drops the noise in a tie: for Genesis's "Genesis", Génesis's "Génesis" and Genesis's "From Genesis to Revelation" also score 100, and only Genesis's "Genesis" is kept.
   - **Any other search** (unquoted, `dismax`, or any search for a free-text `query`): a Release group counts only if it **matches** the request: its title and artist each match the named `release` and `artist`; for a `query`, its title and its artist both appear in the query as whole words (or the query is just the title). The best-scored matching Release groups are the result, wherever MusicBrainz ranked them; ties are asked about.
@@ -37,7 +37,7 @@ The steps for one `request_release` item, in order. Any step can stop with a res
 
 ## 4. Search
 
-- Search text: `"<artist> <release title>"` with punctuation removed. If nothing qualifies, one retry with `"<release title> <year>"`.
+- Search text: `"<artist> <release title>"` with punctuation removed, stopping at the first query that yields a qualifying Candidate. If nothing qualifies, fall back in order: `"<release title> <year>"`, `"<artist> <release group title>"`, `"<release group title> <year>"`, Latin-only parts of mixed-script titles, and — for long queries (5+ words) — a short fallback of artist surnames plus up to 3 distinctive title words.
 - Single Track: `"<artist> <track title>"` first, then the album query.
 - slskd search is start → poll until complete → fetch responses ([`external-apis.md`](external-apis.md)).
 
@@ -47,7 +47,7 @@ Ranking is fixed code in the server; the model only passes the result on.
 
 ### Candidates
 
-A **Candidate** is one Soulseek user's folder: files grouped by parent directory. When the tracklist has more than one medium, disc subfolders (`CD1/`, `CD2/`, `Disc 1 - Title/`, `CD 2 (Bonus)/`, …) are merged under their shared parent.
+A **Candidate** is one Soulseek user's folder: files grouped by parent directory. When any checked edition has more than one medium, disc subfolders (`CD1/`, `CD2/`, `Disc 1 - Title/`, `CD 2 (Bonus)/`, …) are merged under their shared parent.
 
 ### Quality tiers
 

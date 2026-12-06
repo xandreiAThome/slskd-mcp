@@ -40,6 +40,7 @@ password = '…'                       # or token; overridable from env
 [musicbrainz]
 contact = ''                         # optional, added to the User-Agent
 thin_genre_max = 1                   # raise thin-genre Flag when at most this many genres are voted
+preferred_countries = ['XW']         # preferred Release countries in priority order; [] disables
 
 [discogs]
 token = ''                           # optional, or DISCOGS_TOKEN

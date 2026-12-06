@@ -123,7 +123,7 @@ A seam exists only where something actually varies:
 
 - **Domain types** (`domain.py`): frozen dataclasses named with [`GLOSSARY.md`](../GLOSSARY.md) terms: `Release`, `ReleaseGroup`, `Track`, `Candidate`, `Download`, `Flag`, `Unavailable`, and the Library index's `IndexedRelease` and `IndexedTrack` (the server's album and song, named for what they stand for), `IndexHits`, `IndexMode` and `IndexCapabilities`, and the `Duplicate` (with its `DuplicateKind`) the duplicate check finds. Code uses the glossary's word everywhere; its _Avoid_ words (album, result, job, transfer for a whole Release) stay out of names.
 - **Wire types:** each client parses JSON into its own private models and returns domain types. Raw service JSON never leaves `clients/`.
-- **Tool types:** Pydantic models in `server.py` (or `server/` if it grows) define inputs and `outputSchema`. `flow` returns domain types; `server` converts them.
+- **Tool types:** Pydantic models in `server.py` (or `server/` if it grows) define inputs and `structuredContent` (omitting `outputSchema` from `list_tools()`). `flow` returns domain types; `server` converts them.
 - **Config types:** Pydantic models with `extra="forbid"` in `config/`.
 - **ORM models** stay inside `state/`. `Store` returns domain types.
 - Pyright runs strict on `src/`. Use `Literal` unions or `enum.StrEnum` for states and kinds (`in_progress`, `weak-match`…), with values matching the spec's strings exactly.

@@ -629,3 +629,70 @@ async def test_pseudo_release_fallback_excludes_bootleg_and_prefers_official(tmp
 
     assert isinstance(result, NeedsChoice)
     assert result.release.id == "rel-pseudo"
+
+
+# --- Soulseek search fallbacks (classical / long titles) ---------------------------
+
+
+async def test_soulseek_search_falls_back_to_release_group_title(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    debussy_id = "774e48f1-ab3b-4e5a-9025-6bc39dd76fef"
+    classical = replace(
+        ok_computer(),
+        id=debussy_id,
+        release_group_id="rg-debussy",
+        title="Préludes, Livres I et II / Deux arabesques / L'isle joyeuse / Pour le piano",
+        release_group_title="Complete Works for Solo Piano, Vol. 1",
+        artist="Debussy; Jean-Yves Thibaudet",
+        date="1996",
+        medium_count=2,
+    )
+    w.mb.add_group(classical)
+    parent = (
+        "@@u\\Jean-Yves Thibaudet\\"
+        "Jean-Yves Thibaudet - Debussy Complete Works for Solo Piano, Vol.1 (1996)"
+    )
+    disc1 = folder_of(*TRACKS[:2], folder=f"{parent}\\Disc 1")
+    disc2 = folder_of(*TRACKS[2:], folder=f"{parent}\\Disc 2")
+    w.slskd.share("u", [*disc1, *disc2])
+
+    [result] = await w.flow.request([RequestItem(mbid=debussy_id)])
+
+    assert isinstance(result, NeedsChoice)
+    assert result.release.id == debussy_id
+    assert any("Complete Works for Solo Piano Vol 1" in q for q in w.slskd.searches)
+
+
+async def test_soulseek_search_falls_back_to_short_query_for_long_titles(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    debussy_short_id = "774e48f1-ab3b-4e5a-9025-6bc39dd76fe0"
+    classical = replace(
+        ok_computer(),
+        id=debussy_short_id,
+        release_group_id="rg-debussy-short",
+        title="Préludes, Livres I et II / Deux arabesques / L'isle joyeuse / Pour le piano",
+        release_group_title="Complete Works for Solo Piano, Vol. 1",
+        artist="Claude Debussy; Jean-Yves Thibaudet",
+        date="1996",
+    )
+    w.mb.add_group(classical)
+    # Uploader omits first names ("Claude", "Jean-Yves") and "Vol. 1".
+    w.slskd.share(
+        "u",
+        folder_of(*TRACKS, folder="@@u\\Debussy - Complete Works for Solo Piano (Thibaudet)"),
+    )
+
+    [result] = await w.flow.request([RequestItem(mbid=debussy_short_id)])
+
+    assert isinstance(result, NeedsChoice)
+    assert result.release.id == debussy_short_id
+    assert w.slskd.searches[-1] == "Debussy Thibaudet Complete Works Solo"
+
+
+async def test_short_release_title_does_not_add_extra_short_fallback(tmp_path: Path):
+    w = free_text_world(tmp_path)
+    w.mb.add_group(ok_computer())
+
+    await w.flow.request([OK_COMPUTER])
+
+    assert w.slskd.searches == ["Radiohead OK Computer", "OK Computer 1997"]
