@@ -98,18 +98,17 @@ class Store:
         with Session(self._engine) as session:
             return set(session.scalars(select(DownloadRow.staging_subfolder)))
 
-    def staging_subfolder_in_use(self, staging_subfolder: str) -> bool:
+    def staging_subfolder_in_use(
+        self, staging_subfolder: str, *, exclude_download_id: str | None = None
+    ) -> bool:
         """Whether any active Download or Flag still references `staging_subfolder`."""
         with Session(self._engine) as session:
-            in_downloads = (
-                session.scalars(
-                    select(DownloadRow.id)
-                    .where(DownloadRow.staging_subfolder == staging_subfolder)
-                    .limit(1)
-                ).first()
-                is not None
+            dl_query = select(DownloadRow.id).where(
+                DownloadRow.staging_subfolder == staging_subfolder
             )
-            if in_downloads:
+            if exclude_download_id is not None:
+                dl_query = dl_query.where(DownloadRow.id != exclude_download_id)
+            if session.scalars(dl_query.limit(1)).first() is not None:
                 return True
             return (
                 session.scalars(

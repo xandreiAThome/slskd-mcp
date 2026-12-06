@@ -182,6 +182,7 @@ class NeedsDuplicateChoice:
 class Queued:
     download: Download
     thin_genre: ThinGenre | None = None
+    leftover: Path | None = None
     status: Literal["queued"] = "queued"
 
 
@@ -195,6 +196,7 @@ class UnavailableItem:
     searched: tuple[str, ...]
     unavailable_id: str
     track: Track | None = None
+    leftover: Path | None = None
     status: Literal["unavailable"] = "unavailable"
 
 

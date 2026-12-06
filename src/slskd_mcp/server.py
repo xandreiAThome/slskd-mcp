@@ -593,6 +593,10 @@ class QueuedOut(BaseModel):
     status: Literal["queued"] = "queued"
     download: DownloadOut
     thin_genre: ThinGenreOut | None
+    leftover_folder: str | None = Field(
+        default=None,
+        description="The previous Staging folder if it could not be removed; delete it by hand",
+    )
 
 
 class UnavailableOut(BaseModel):
@@ -602,6 +606,10 @@ class UnavailableOut(BaseModel):
     track: TrackOut | None
     near_miss: NearMissOut | None
     searched: list[str]
+    leftover_folder: str | None = Field(
+        default=None,
+        description="The previous Staging folder if it could not be removed; delete it by hand",
+    )
 
 
 class OverrideUnavailableOut(BaseModel):
@@ -1188,6 +1196,7 @@ def _unavailable(result: UnavailableItem) -> UnavailableOut:
         track=_track(result.track),
         near_miss=_near_miss(result.near_miss),
         searched=list(result.searched),
+        leftover_folder=str(result.leftover) if result.leftover else None,
     )
 
 
@@ -1280,6 +1289,7 @@ def _queue_outcome(result: Queued | QueueFailed) -> QueuedOut | QueueFailedOut:
             return QueuedOut(
                 download=_download(result.download),
                 thin_genre=_thin_genre(result.thin_genre),
+                leftover_folder=str(result.leftover) if result.leftover else None,
             )
         case QueueFailed():
             return QueueFailedOut(reason=result.reason)

@@ -595,8 +595,9 @@ class Flow:
         """Nothing qualifies: save the Unavailable, counting each Candidate that failed, and
         drop the failed Download this was a fallback for."""
         release, track, tried = search.release, search.track, search.tried
+        leftover: Path | None = None
         if tried.replaces is not None:
-            self._drop_download(s, tried.replaces)
+            _, leftover = self._drop_download(s, tried.replaces)
         now = s.clock.now()
         entry = s.store.save_unavailable(
             Unavailable(
@@ -610,7 +611,7 @@ class Flow:
                 discogs_url=search.discogs_url,
             )
         )
-        return UnavailableItem(release, near_miss, searched, entry.id, track)
+        return UnavailableItem(release, near_miss, searched, entry.id, track, leftover=leftover)
 
     async def _queue_or_fall_back(
         self, s: Services, candidate: Candidate, search: _Search, genre: GenreFit
@@ -790,14 +791,15 @@ class Flow:
             allow_duplicate=allow_duplicate,
             pinned_edition=pinned_edition,
         )
+        leftover: Path | None = None
         if tried.replaces is not None:
-            self._drop_download(s, tried.replaces)
+            _, leftover = self._drop_download(s, tried.replaces)
         s.store.save_download(download)
         if missing_flag_id is None:
             s.store.clear_unavailables(release.release_group_id, track)
         if genre is None:
-            return Queued(download)
-        return Queued(download, await queued_under(s, release, genre))
+            return Queued(download, leftover=leftover)
+        return Queued(download, await queued_under(s, release, genre), leftover=leftover)
 
     def _staging_subfolder(self, s: Services, release: Release) -> str:
         base = _safe_folder_name(release.display_name)
@@ -949,13 +951,19 @@ class Flow:
         if failures and (unmoved or d.missing_flag_id is not None):
             # A file slskd never moved into Staging fails again from any uploader, and an
             # override download has no MusicBrainz Release to rank another Candidate by: no
-            # fallback.
+            # fallback. When nothing is unmoved (terminal failure), clean up Staging.
+            leftover = None
+            if not unmoved and not s.store.staging_subfolder_in_use(
+                d.staging_subfolder, exclude_download_id=d.id
+            ):
+                _, leftover = _remove_staging_dir(folder, staging_root=s.config.staging)
             return DownloadReport(
                 d,
                 "failed",
                 percent=percent,
                 speed=0.0,
                 path=folder,
+                notes=_staging_leftover_notes(leftover),
                 failures=tuple(failures),
                 actions=("cancel",),
             )
@@ -1893,19 +1901,27 @@ def _fallback_report(
                 fallback=result,
                 actions=("cancel",),
             )
-        case Queued(download=queued):
+        case Queued(download=queued, leftover=leftover):
             return DownloadReport(
                 queued,
                 "in_progress",
                 percent=0.0,
                 speed=0.0,
                 path=folder.parent / queued.staging_subfolder,
+                notes=_staging_leftover_notes(leftover),
                 failures=failures,
                 replaces=d.id,
                 actions=_actions(queued),
             )
         case UnavailableItem():
-            return _settled(d, folder, "unavailable", failures=failures, unavailable=result)
+            return _settled(
+                d,
+                folder,
+                "unavailable",
+                failures=failures,
+                unavailable=result,
+                notes=_staging_leftover_notes(result.leftover),
+            )
         case _:
             # A fallback for a single Track whose new folder lacks it; nothing else is
             # reachable from a fallback search.
@@ -1978,14 +1994,25 @@ def _prune_empty_ancestors(folder: Path, staging_root: Path) -> None:
         curr = curr.parent
 
 
+def _staging_leftover_notes(leftover: Path | None) -> tuple[FilingNote, ...]:
+    if leftover is None:
+        return ()
+    return (
+        FilingNote(
+            "staging-leftover",
+            f"Staging folder {leftover} could not be removed; delete it by hand.",
+            (leftover,),
+        ),
+    )
+
+
 def _remove_staging_dir(
-    folder: Path, *, staging_root: Path | None = None
+    folder: Path, *, staging_root: Path
 ) -> tuple[Path | None, Path | None]:
     """Best-effort removal of `folder` (revalidating on NFS) plus empty ancestor pruning.
     Never raises `OSError`. Returns `(deleted, leftover)`."""
     if not _staging_dir_exists(folder):
-        if staging_root is not None:
-            _prune_empty_ancestors(folder, staging_root)
+        _prune_empty_ancestors(folder, staging_root)
         return None, None
     root_missing = False
     failed = False
@@ -2010,8 +2037,7 @@ def _remove_staging_dir(
 
     if failed:
         return None, folder
-    if staging_root is not None:
-        _prune_empty_ancestors(folder, staging_root)
+    _prune_empty_ancestors(folder, staging_root)
     return (None, None) if root_missing else (folder, None)
 
 
@@ -2053,16 +2079,10 @@ async def _filed_effects(
         else:
             _prune_empty_ancestors(folder, s.config.staging)
     adopted = (adopted_from, release) if adopted_from is not None else None
-    notes = _filing_notes(outcome, s.config.download.quality, adopted=adopted)
-    if leftover is not None:
-        notes = (
-            *notes,
-            FilingNote(
-                "staging-leftover",
-                f"Staging folder {leftover} could not be removed; delete it by hand.",
-                (leftover,),
-            ),
-        )
+    notes = (
+        *_filing_notes(outcome, s.config.download.quality, adopted=adopted),
+        *_staging_leftover_notes(leftover),
+    )
     thin, thin_notes = await settle_thin_genre(s, release, outcome.paths)
     return (*notes, *thin_notes), thin
 
