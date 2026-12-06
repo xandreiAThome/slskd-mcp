@@ -105,7 +105,8 @@ Flow:
 1. request_release with up to 20 items. Clean the user's words into fields first: `artist` and \
 `release` for a Release, `artist` and `track` for a single Track (add `release` when the user \
 names the Release it is on), or `mbid` for a MusicBrainz Release ID or musicbrainz.org/release/… \
-URL. Omit `artist` when the user only gives a Release or Track name, or when a prefix might be \
+URL (pair with `track` for a single Track on that Release). Omit `artist` when the user only \
+gives a Release or Track name, or when a prefix might be \
 a franchise, game or show (e.g. soundtracks) rather than the credited artist — don't guess or \
 blindly split on `-`. Use `query` only for text you can't split. The server resolves each item \
 in MusicBrainz, searches Soulseek and ranks the folders it finds.
@@ -141,7 +142,9 @@ attribution "Data provided by Discogs". Without one, the hint may say to search 
 you find the Release elsewhere, save the link with manage_pending `set_elsewhere_url` (ids: \
 the Flag, url). If the user wants it anyway, offer the missing-release override: call \
 manage_pending `download_override` (ids: the Flag) only with user approval to pick a Soulseek \
-folder, downloaded unchecked and held in the Staging folder. `unavailable`: nobody shares it \
+folder, downloaded unchecked and held in the Staging folder. On a MusicBrainz 503 error, search \
+musicbrainz.org directly for the Release URL or MBID and retry request_release with `mbid` \
+(keeping `track` for a single Track). `unavailable`: nobody shares it \
 completely; it is saved to retry later.
 3. check_downloads reports progress. Pass wait_seconds (up to 30) to wait for something to \
 finish. Call it again later, or in a later conversation, to follow a Download. A finished \
@@ -972,7 +975,9 @@ class ToolError(BaseModel):
 
 class RequestItemIn(BaseModel):
     mbid: str | None = Field(
-        default=None, description="A MusicBrainz Release ID, or a musicbrainz.org/release/… URL"
+        default=None,
+        description="A MusicBrainz Release ID, or a musicbrainz.org/release/… URL "
+        "(can be paired with track for a single Track)",
     )
     artist: str | None = Field(
         default=None,
