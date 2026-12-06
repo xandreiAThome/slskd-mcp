@@ -10,6 +10,7 @@ from __future__ import annotations
 import contextlib
 import os
 import re
+import shutil
 import tempfile
 import threading
 from collections.abc import Callable, Mapping, Sequence
@@ -142,7 +143,11 @@ def file_release(config: Mapping[str, Any], to_file: ToFile) -> Filed | WeakMatc
             "statefile": str(ephemeral / "beets-state.pickle"),
         }
         folder = to_file.folder
-        run = _Run(to_file)
+        run = _Run(
+            to_file,
+            ready=Path(str(run_config["directory"])),
+            stash_dir=ephemeral / "replaced",
+        )
         _reset_beets(run_config, run)
         lib = _Library(str(run_config["library"]), str(run_config["directory"]))
         try:
@@ -268,16 +273,18 @@ def _scan_ready_sync(ready: Path) -> IndexHits:
                     release_id=release_id,
                     year=year,
                     path=folder_key,
+                    track_count=1,
                 )
-            elif releases[folder_key].release_id is None and release_id is not None:
+            else:
                 prev = releases[folder_key]
                 releases[folder_key] = IndexedRelease(
                     id=prev.id,
                     title=prev.title,
                     artist=prev.artist,
-                    release_id=release_id,
+                    release_id=prev.release_id or release_id,
                     year=prev.year,
                     path=prev.path,
+                    track_count=(prev.track_count or 0) + 1,
                 )
             tracks.append(
                 IndexedTrack(
@@ -301,11 +308,15 @@ class _Run:
     """What one import is about, and what it found."""
 
     to_file: ToFile
+    ready: Path
+    stash_dir: Path
     files: list[FiledFile] = field(default_factory=lambda: list[FiledFile]())
     collisions: list[PathCollision] = field(default_factory=lambda: list[PathCollision]())
     weak_reason: str | None = None
     copied: list[tuple[Path, Path]] = field(default_factory=lambda: list[tuple[Path, Path]]())
     """(Staging source, Ready destination) of every file copied so far."""
+    stashed: list[tuple[Path, Path]] = field(default_factory=lambda: list[tuple[Path, Path]]())
+    """(Backup path, Ready original) of partial same-Release files stashed before overwriting."""
     sidecars: list[tuple[Path, Path]] = field(default_factory=lambda: list[tuple[Path, Path]]())
     """(Staging source, Ready destination) of every matching `.lrc` sidecar copied so far."""
     written: set[Path] = field(default_factory=lambda: set[Path]())
@@ -354,6 +365,10 @@ class _Run:
                 leftovers.append(target)
             else:
                 prune_dirs(bytes(target.parent), lib.directory)
+        for backup, original in self.stashed:
+            with contextlib.suppress(OSError):
+                original.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(backup), str(original))
         if album is not None and album.id is not None:
             # Rows left behind (beets.db locked, say) don't block a retry: beets replaces rows
             # whose path it re-imports, and beets.db is not the duplicate index.
@@ -386,10 +401,38 @@ class _Run:
                 curr = curr.parent
         return tuple(left)
 
+    def _stash_partial_same_release(self) -> None:
+        """When filing a full Release into a Ready subfolder that already holds a partial copy
+        of the same Release, move those files aside so beets writes cleanly without collisions."""
+        release = self.to_file.release
+        dest_dir = self.ready / target_folder(release)
+        if not dest_dir.is_dir():
+            return
+        same_release: list[Path] = []
+        for entry in sorted(dest_dir.iterdir()):
+            if not entry.is_file():
+                continue
+            try:
+                tags: Any = MediaFile(os.fsencode(entry))
+            except (OSError, UnreadableFileError):
+                continue
+            raw = str(tags.mb_albumid).strip() if tags.mb_albumid else ""
+            if raw and raw.lower() == release.id.lower():
+                same_release.append(entry)
+        if not (0 < len(same_release) < len(release.tracks)):
+            return
+        self.stash_dir.mkdir(parents=True, exist_ok=True)
+        for existing in same_release:
+            backup = self.stash_dir / existing.name
+            shutil.move(str(existing), str(backup))
+            self.stashed.append((backup, existing))
+
     # beets event listeners
 
     def on_apply(self, session: ImportSession, task: ImportTask) -> None:
         self.task = task
+        if self.to_file.track is None:
+            self._stash_partial_same_release()
         if isinstance(task, SingletonImportTask) and isinstance(task.match, TrackMatch):
             # beets applies only a singleton's own fields; ours carries the Release's too, so
             # the Track lands in its Release's folder with the Release's tags.

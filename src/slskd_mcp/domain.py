@@ -657,6 +657,7 @@ class IndexedRelease:
     release_id: str | None = None
     year: int | None = None
     path: str | None = None
+    track_count: int | None = None
 
 
 @dataclass(frozen=True)

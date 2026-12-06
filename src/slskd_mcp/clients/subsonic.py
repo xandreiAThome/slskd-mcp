@@ -260,6 +260,7 @@ class _WireAlbum(_Wire):
     year: int | None = None
     music_brainz_id: str | None = Field(default=None, alias="musicBrainzId")
     path: str | None = None
+    song_count: int | None = Field(default=None, alias="songCount")
     song: list[_WireSong] = Field(default_factory=lambda: list[_WireSong]())
 
     _blank_is_none = field_validator("music_brainz_id", "path", "year", mode="before")(_id_or_none)
@@ -272,6 +273,7 @@ class _WireAlbum(_Wire):
             release_id=self.music_brainz_id,
             year=self.year,
             path=self.path,
+            track_count=self.song_count,
         )
 
 
