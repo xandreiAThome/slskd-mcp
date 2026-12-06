@@ -47,6 +47,7 @@ class PathsConfig(_Section):
 class MusicBrainzConfig(_Section):
     contact: str = ""
     thin_genre_max: int = Field(default=1, ge=0)
+    preferred_countries: tuple[str, ...] = ("XW",)
 
 
 class DiscogsConfig(_Section):

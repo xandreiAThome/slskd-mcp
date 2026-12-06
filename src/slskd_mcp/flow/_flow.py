@@ -71,6 +71,7 @@ from slskd_mcp.flow._resolve import (
     find_release_groups,
     find_track,
     match_track,
+    release_preference_key,
     soulseek_target,
     track_on,
 )
@@ -382,7 +383,12 @@ class Flow:
             )
             return LookupAmbiguous(wanted.input, question, tuple(groups))
         summary = groups[0]
-        target = await soulseek_target(s.musicbrainz, summary, wanted)
+        target = await soulseek_target(
+            s.musicbrainz,
+            summary,
+            wanted,
+            preferred_countries=s.config.musicbrainz.preferred_countries,
+        )
         if target is None:
             what = "with this Track " if wanted.terms.track else ""
             return NotFoundItem(
@@ -595,7 +601,12 @@ class Flow:
         allow_duplicate: bool = False,
         discogs_url: str | None = None,
     ) -> ItemResult:
-        found = await soulseek_target(s.musicbrainz, summary, wanted)
+        found = await soulseek_target(
+            s.musicbrainz,
+            summary,
+            wanted,
+            preferred_countries=s.config.musicbrainz.preferred_countries,
+        )
         if found is None:
             what = "with this Track " if wanted.terms.track else ""
             return NotFoundItem(
@@ -1932,7 +1943,12 @@ class Flow:
             )
         elif len(found.groups) > 1 or found.close:
             reason = "MusicBrainz has several Release groups that could be this"
-        elif target := await soulseek_target(s.musicbrainz, found.groups[0], found.wanted):
+        elif target := await soulseek_target(
+            s.musicbrainz,
+            found.groups[0],
+            found.wanted,
+            preferred_countries=s.config.musicbrainz.preferred_countries,
+        ):
             return target.release, target.track
         else:
             reason = f"MusicBrainz lists no Release of {found.groups[0].title} to file it by"
@@ -2113,6 +2129,9 @@ async def _adopt_release(
         or (adopted.status or "").casefold() != "official"
     ):
         return release, track, None
+    preferred = s.config.musicbrainz.preferred_countries
+    if release_preference_key(adopted, preferred) > release_preference_key(release, preferred):
+        return release, track, None
     if track is not None:
         ids = {track.recording_id} if track.recording_id else ()
         adopted_track = track_on(adopted, ids, track.title)
@@ -2178,7 +2197,13 @@ async def _try_release_group_fallback(
         and (r.status or "").casefold() == "official"
         and len(r.tracks) == len(staged_durations)
     ]
-    editions.sort(key=lambda r: _duration_fit_score(r, staged_durations))
+    preferred = s.config.musicbrainz.preferred_countries
+    editions.sort(
+        key=lambda r: (
+            _duration_fit_score(r, staged_durations),
+            release_preference_key(r, preferred),
+        )
+    )
     for edition in editions[:EDITION_FALLBACK_LIMIT]:
         if not allow_duplicate:
             try:

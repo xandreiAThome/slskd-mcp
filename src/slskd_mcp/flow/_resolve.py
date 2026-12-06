@@ -143,8 +143,31 @@ async def find_track(mb: MusicBrainzPort, wanted: Wanted) -> Found:
 _EXCLUDED_STATUSES = frozenset({"bootleg", "promotion"})
 
 
+def release_preference_key(
+    release: Release, preferred_countries: Sequence[str] = ("XW",)
+) -> tuple[int, int, int]:
+    """Lower is more preferred: Official > Pseudo-Release > other, then `preferred_countries` in
+    order, then `language == 'eng'` > `script == 'Latn'` > other."""
+    status = (release.status or "").casefold()
+    status_rank = 0 if status == "official" else 1 if status == "pseudo-release" else 2
+    country = (release.country or "").casefold()
+    folded_countries = [c.casefold() for c in preferred_countries]
+    try:
+        country_rank = folded_countries.index(country) if country else len(folded_countries)
+    except ValueError:
+        country_rank = len(folded_countries)
+    language = (release.language or "").casefold()
+    script = (release.script or "").casefold()
+    lang_rank = 0 if language == "eng" else 1 if script == "latn" else 2
+    return (status_rank, country_rank, lang_rank)
+
+
 async def soulseek_target(
-    mb: MusicBrainzPort, summary: ReleaseGroupSummary, wanted: Wanted
+    mb: MusicBrainzPort,
+    summary: ReleaseGroupSummary,
+    wanted: Wanted,
+    *,
+    preferred_countries: Sequence[str] = ("XW",),
 ) -> SoulseekTarget | None:
     """The Release group's Releases, and the one to aim for; None when none fits."""
     releases = tuple(
@@ -157,13 +180,9 @@ async def soulseek_target(
         releases = tuple(r for r in releases if track_on(r, wanted.recording_ids, title))
     if not releases:
         return None
-    # A request by fields names no edition: aim at an official one (or pseudo-release fallback),
-    # and let ranking switch to whichever edition a folder fits.
-    target = (
-        next((r for r in releases if (r.status or "").casefold() == "official"), None)
-        or next((r for r in releases if (r.status or "").casefold() == "pseudo-release"), None)
-        or releases[0]
-    )
+    # A request by fields names no edition: aim at the most preferred edition (Official,
+    # preferred_countries, English/Latin) and let ranking switch to whichever edition fits.
+    target = min(releases, key=lambda r: release_preference_key(r, preferred_countries))
     group = ReleaseGroup(summary.id, summary.title, summary.artist, releases)
     track = track_on(target, wanted.recording_ids, title) if title else None
     return SoulseekTarget(group, target, track)
