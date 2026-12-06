@@ -11,6 +11,7 @@ from contextlib import suppress
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
+from typing import Literal
 
 import anyio
 
@@ -49,6 +50,7 @@ from slskd_mcp.filing import (
     WeakMatch,
     embedded_release_id,
     has_audio_files,
+    staged_audio_durations,
     target_folder,
 )
 from slskd_mcp.flow._elsewhere import check_elsewhere, set_elsewhere_url
@@ -1281,13 +1283,47 @@ class Flow:
             else:
                 # Its record is deleted once filed, or once held as a weak match: the Flag follows
                 # the staged folder from then on, and the Download is reported once.
-                s.store.delete_download(d.id)
                 match outcome:
                     case WeakMatch():
-                        report = _hold_staged(
-                            s, reported, folder, "weak-match", outcome.reason, outcome.reason
+                        fallback = await _try_release_group_fallback(
+                            s,
+                            folder,
+                            release,
+                            genres,
+                            pinned_edition=d.pinned_edition,
+                            already_adopted=adopted_from is not None,
+                            track=track,
+                            allow_duplicate=d.allow_duplicate,
                         )
+                        if fallback is not None:
+                            kind, fb_release, fb_data = fallback
+                            if kind == "duplicate":
+                                assert isinstance(fb_data, tuple)
+                                report = _hold_duplicate(
+                                    s, replace(reported, release=fb_release), folder, fb_data
+                                )
+                            else:
+                                assert isinstance(fb_data, Filed)
+                                s.store.delete_download(d.id)
+                                fb_reported = replace(reported, release=fb_release)
+                                notes, thin = await _filed_effects(
+                                    s, d.staging_subfolder, fb_release, release, fb_data
+                                )
+                                report = _settled(
+                                    fb_reported,
+                                    folder,
+                                    "filed",
+                                    library_paths=fb_data.paths,
+                                    notes=notes,
+                                    thin_genre=thin,
+                                )
+                        else:
+                            s.store.delete_download(d.id)
+                            report = _hold_staged(
+                                s, reported, folder, "weak-match", outcome.reason, outcome.reason
+                            )
                     case Filed():
+                        s.store.delete_download(d.id)
                         notes, thin = await _filed_effects(
                             s, d.staging_subfolder, release, adopted_from, outcome
                         )
@@ -1762,6 +1798,73 @@ async def _adopt_release(
     return adopted, None, release
 
 
+EDITION_FALLBACK_LIMIT = 5
+
+
+def _duration_fit_score(release: Release, staged_durations: Sequence[float]) -> float:
+    """Lower is a better tracklist/duration fit between staged audio files and `release`."""
+    score = 0.0
+    for actual_s, track in zip(staged_durations, release.tracks, strict=True):
+        if track.length_ms and track.length_ms > 0:
+            score += abs(actual_s - track.length_ms / 1000.0)
+        else:
+            score += 10.0
+    return score
+
+
+async def _try_release_group_fallback(
+    s: Services,
+    folder: Path,
+    release: Release,
+    genres: tuple[str, ...],
+    *,
+    pinned_edition: bool,
+    already_adopted: bool,
+    track: Track | None,
+    allow_duplicate: bool,
+) -> tuple[Literal["filed", "duplicate"], Release, Filed | tuple[Duplicate, ...]] | None:
+    """When an unpinned full-Release Download fails as `weak-match` without embedded `mb_albumid`
+    adoption, try up to 5 other official Releases in the same Release group with matching track
+    count, ordered by best tracklist/duration fit."""
+    if pinned_edition or already_adopted or track is not None or not release.release_group_id:
+        return None
+    staged_durations = await staged_audio_durations(folder)
+    if not staged_durations:
+        return None
+    try:
+        editions = await s.musicbrainz.release_group_releases(release.release_group_id)
+    except ServiceUnavailable:
+        return None
+    candidates = [
+        r
+        for r in editions
+        if r.id != release.id
+        and (r.status or "").casefold() == "official"
+        and len(r.tracks) == len(staged_durations)
+    ]
+    candidates.sort(key=lambda r: _duration_fit_score(r, staged_durations))
+    for candidate in candidates[:EDITION_FALLBACK_LIMIT]:
+        if not allow_duplicate:
+            try:
+                found = await in_library(s.library_index, candidate)
+            except (ServiceUnavailable, AuthRejected):
+                continue
+            found += await in_ready(s.config.ready, candidate)
+            same = tuple(x for x in found if x.kind == "same-release")
+            if same:
+                return "duplicate", candidate, same
+        enriched, _ = await _enrich_release(s, candidate, None)
+        try:
+            outcome = await s.filer.file(
+                ToFile(release=enriched, folder=folder, genres=genres, track=None)
+            )
+        except FilingFailed:
+            continue
+        if isinstance(outcome, Filed):
+            return "filed", enriched, outcome
+    return None
+
+
 async def _enrich_release(
     s: Services, release: Release, track: Track | None
 ) -> tuple[Release, Track | None]:
@@ -2098,7 +2201,7 @@ def _filing_notes(
         notes.append(
             FilingNote(
                 "edition-adopted",
-                f"Adopted {target.display_name} ({target.id}) from embedded tags "
+                f"Adopted {target.display_name} ({target.id}) "
                 f"instead of pre-chosen {original.display_name} ({original.id})",
                 (),
             )
@@ -2125,6 +2228,15 @@ def _filing_notes(
         )
         for c in filed.collisions
     ]
+    if filed.duration_matched:
+        notes.append(
+            FilingNote(
+                "duration-matched",
+                "Untagged bare-filename files were matched to the Release by track count and "
+                "durations alone",
+                (),
+            )
+        )
     if filed.left_in_staging:
         notes.append(
             FilingNote(

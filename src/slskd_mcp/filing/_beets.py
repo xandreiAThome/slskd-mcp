@@ -66,7 +66,7 @@ from slskd_mcp.filing._results import (
     WeakMatch,
 )
 
-PLUGINS = ("fetchart", "embedart")
+PLUGINS = ("fromfilename", "fetchart", "embedart")
 """All genre plugins (`lastgenre`, MusicBrainz `genres`) stay off: genres come from us."""
 DATA_SOURCE = "MusicBrainz"
 
@@ -104,14 +104,16 @@ def generated_config(
         # tagged with another edition's album ID, year, country, label, catalogue number or media
         # is no weaker a match.
         "match": {
+            "strong_rec_thresh": 0.15,
             "distance_weights": {
                 "album_id": 0.0,
+                "track_id": 0.0,
                 "year": 0.0,
                 "country": 0.0,
                 "label": 0.0,
                 "catalognum": 0.0,
                 "media": 0.0,
-            }
+            },
         },
         "paths": paths_config(),
     }
@@ -186,6 +188,27 @@ async def embedded_release_id(folder: Path) -> str | None:
     """The embedded MusicBrainz Release ID (`mb_albumid`) when every audio file in `folder`
     agrees on the same non-empty value; else None."""
     return await anyio.to_thread.run_sync(_embedded_release_id_sync, folder)
+
+
+async def staged_audio_durations(folder: Path) -> tuple[float, ...]:
+    """Durations (in seconds) of every readable audio file under `folder`, in sorted path order."""
+    return await anyio.to_thread.run_sync(_staged_audio_durations_sync, folder)
+
+
+def _staged_audio_durations_sync(folder: Path) -> tuple[float, ...]:
+    if not folder.is_dir():
+        return ()
+    durations: list[float] = []
+    for root, _, filenames in os.walk(folder):
+        base = Path(root)
+        for name in sorted(filenames):
+            path = base / name
+            try:
+                tags: Any = MediaFile(os.fsencode(path))
+            except (OSError, UnreadableFileError, FileTypeError):
+                continue
+            durations.append(float(tags.length or 0.0))
+    return tuple(durations)
 
 
 _AUDIO_EXTENSIONS = frozenset(
@@ -326,6 +349,7 @@ class _Run:
     files: list[FiledFile] = field(default_factory=lambda: list[FiledFile]())
     collisions: list[PathCollision] = field(default_factory=lambda: list[PathCollision]())
     weak_reason: str | None = None
+    duration_matched: bool = False
     copied: list[tuple[Path, Path]] = field(default_factory=lambda: list[tuple[Path, Path]]())
     """(Staging source, Ready destination) of every file copied so far."""
     stashed: list[tuple[Path, Path]] = field(default_factory=lambda: list[tuple[Path, Path]]())
@@ -342,7 +366,12 @@ class _Run:
     def outcome(self, folder: Path, left_in_staging: tuple[Path, ...]) -> Filed | WeakMatch:
         if self.weak_reason is not None or not self.files:
             return WeakMatch(folder, self.weak_reason or "beets imported nothing from the folder")
-        return Filed(tuple(self.files), tuple(self.collisions), left_in_staging)
+        return Filed(
+            tuple(self.files),
+            tuple(self.collisions),
+            left_in_staging,
+            duration_matched=self.duration_matched,
+        )
 
     def copy_sidecars(self) -> None:
         """Copy matching `.lrc` lyrics sidecars beside each filed audio file."""
@@ -541,6 +570,11 @@ class _Session(ImportSession):
         candidates: Sequence[AlbumMatch] = task.candidates  # type: ignore[assignment]
         if task.rec == Recommendation.strong and candidates:
             return candidates[0]
+        if candidates and _fromfilename_match(candidates[0]):
+            return candidates[0]
+        if candidates and _duration_only_match(candidates[0]):
+            self._run.duration_matched = True
+            return candidates[0]
         self._run.weak_reason = _weak_reason(candidates)
         return Action.SKIP
 
@@ -568,6 +602,51 @@ def _half_copied(error: Exception) -> Path | None:
     ):
         return _path(error.paths[1])
     return None
+
+
+def _fromfilename_match(match: AlbumMatch) -> bool:
+    """When untagged files have no album tag, `fromfilename` still infers track numbers and
+    titles from filenames. Accept when every track matches within `strong_rec_thresh`."""
+    if match.extra_tracks or match.extra_items or not match.mapping:
+        return False
+    if not all(not (item.album or "").strip() for item in match.mapping):
+        return False
+    if any(_is_bare_title(item.title) for item in match.mapping):
+        return False
+    if not match.distance.tracks:
+        return False
+    thresh = float(beets.config["match"]["strong_rec_thresh"].as_number())
+    return all(td.distance <= thresh for td in match.distance.tracks.values())
+
+
+def _duration_tolerance(length_s: float) -> float:
+    """Within 5 seconds, or 2% for tracks longer than 4 minutes (never stricter than 5s)."""
+    return max(5.0, 0.02 * length_s)
+
+
+def _is_bare_title(title: str | None) -> bool:
+    """True when a file has no real title tag (empty or purely numeric track number)."""
+    stripped = (title or "").strip()
+    return not stripped or stripped.isdigit()
+
+
+def _duration_only_match(match: AlbumMatch) -> bool:
+    """Fallback for bare-filename untagged rips: exact track count and every known MusicBrainz
+    track duration within tolerance."""
+    if match.extra_tracks or match.extra_items or not match.mapping:
+        return False
+    if not all(_is_bare_title(item.title) for item in match.mapping):
+        return False
+    known = 0
+    for item, track_info in match.mapping.items():
+        if track_info.length is None or track_info.length <= 0:
+            continue
+        known += 1
+        if abs(float(item.length) - float(track_info.length)) > _duration_tolerance(
+            float(track_info.length)
+        ):
+            return False
+    return known > 0
 
 
 def _weak_reason(candidates: Sequence[AlbumMatch]) -> str:
@@ -770,9 +849,12 @@ def _reset_beets(config: Mapping[str, Any], run: _Run) -> None:
     beets.config.set(dict(config))
     source = run.source = _ReleaseSource(run.to_file.release, run.to_file.track)
     if source.track_id is not None:
-        # A single Track is imported on its own, pinned to the Track.
+        # A single Track is imported on its own, pinned to the Track. Match on title, artist,
+        # and duration regardless of which album or recording ID the file was tagged with.
         beets.config["import"]["singletons"] = True
         beets.config["import"]["search_ids"] = [source.track_id]
+        beets.config["match"]["distance_weights"]["album"] = 0.0
+        beets.config["match"]["distance_weights"]["track_id"] = 0.0
     else:
         beets.config["import"]["search_ids"] = [run.to_file.release.id]
     # One task for the whole staged folder, subfolders included, so the Release is filed or

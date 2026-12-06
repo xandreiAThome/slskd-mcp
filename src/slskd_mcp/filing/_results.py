@@ -51,6 +51,8 @@ class Filed:
     collisions: tuple[PathCollision, ...] = ()
     left_in_staging: tuple[Path, ...] = ()
     """Imported files that could not be deleted from Staging. The Release is in Ready anyway."""
+    duration_matched: bool = False
+    """True when bare-filename untagged files were matched by track count and durations alone."""
 
     @property
     def paths(self) -> tuple[Path, ...]:
