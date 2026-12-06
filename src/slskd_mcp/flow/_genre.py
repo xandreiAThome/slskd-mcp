@@ -148,7 +148,8 @@ async def settle_thin_genre(
     or clear the Flag when MusicBrainz now has enough votes."""
     if is_thin(s, release):
         return attach_to_thin_genre(s, release, paths), ()
-    if s.store.thin_genre_flag(release.release_group_id) is None:
+    flag = s.store.thin_genre_flag(release.release_group_id)
+    if flag is None:
         return None, ()
     genres = decide(GenreSources.of(release)).genres
     try:
@@ -161,10 +162,17 @@ async def settle_thin_genre(
         )
         return None, (note,)
     if not retagged:
-        return None, ()
+        note = FilingNote(
+            "thin-genre-cleared",
+            f"Cleared thin-genre Flag {flag.id}; tagged with fresh MusicBrainz genres: "
+            f"{', '.join(genres)}",
+            (),
+        )
+        return None, (note,)
     note = FilingNote(
         "genres-retagged",
-        f"Retagged {len(retagged)} earlier file(s) with fresh genres: {', '.join(genres)}",
+        f"Cleared thin-genre Flag {flag.id} and retagged {len(retagged)} earlier file(s) "
+        f"with fresh genres: {', '.join(genres)}",
         retagged,
     )
     return None, (note,)

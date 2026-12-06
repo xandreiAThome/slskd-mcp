@@ -320,6 +320,7 @@ NoteKind = Literal[
     "staging-leftover",
     "edition-adopted",
     "duration-matched",
+    "thin-genre-cleared",
     "genres-retagged",
     "retag-failed",
 ]
