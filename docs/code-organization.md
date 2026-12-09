@@ -22,6 +22,7 @@ src/slskd_mcp/
     subsonic.py
   ranking/             Candidates, quality tiers, completeness, order (pure)
   genres/              source chain, normalisation, thin-genre rule (pure core)
+  search/              Search texts for Soulseek: ordered, most specific first (pure)
   duplicates/          Library index and Ready-folder duplicate checks over subsonic + state
   filing/              embedded beets: tag and move into the Ready folder (only beets importer)
   state/               state.db: SQLAlchemy models, Store, Alembic migrations
@@ -31,7 +32,7 @@ src/slskd_mcp/
   setup/               the `slskd-mcp setup` CLI and client registration
 
 tests/
-  unit/                pure modules: ranking, genres, config, setup
+  unit/                pure modules: ranking, genres, search, config, setup; flow/_resolve over fakes (see Tests)
   clients/             each client against recorded fixtures
   integration/         filing with real beets, state with real SQLite, flow with fakes
   tools/               the MCP server driven in process
@@ -71,8 +72,9 @@ Each package presents one small interface from its `__init__.py`. Everything els
 | `clients.subsonic` | `Subsonic.create(url, user, password, token)`, `.server_info() -> ServerInfo` (`ping` and the OpenSubsonic extensions; reported, never relied on), `.probe() -> IndexCapabilities` (always probes), `.capabilities()` (the last probe's outcome, probing first when there is none or the Library was empty), `.search(query) -> IndexHits` (`search3`: `IndexedRelease`s and `IndexedTrack`s, by text or by MusicBrainz ID), `.album_tracks(album_id) -> tuple[IndexedTrack, ...] \| None` | salted-token auth (hex password when the server refuses tokens, `apiKey` for a token), `f=json`, the response envelope and error codes, `""` IDs as `None`, the probe's sample and ID searches |
 | `ranking` | `rank(release_group, release_id, responses, prefs, list_folder) -> Ranking`, `unaccepted_tier(format, bit_depth, accepted) -> QualityTier \| None`, `track_file(candidate, track) -> SharedFile`, `unchecked(release, responses, prefs) -> tuple[Candidate, ...]` (missing-release override: no completeness check) | grouping into Candidates, disc merging, tiers, completeness, edition switch, near-miss |
 | `genres` | `decide(sources) -> Decided`, `GenreSources(release_group, release, discogs, artist, suggested)` (`GenreSources.of(release, suggested)`), `is_thin(genres, max_genres)`, `recording_genres_map(release)`, `track_genres(release, track)` | normalisation, vote summing, source order |
+| `search` | `search_texts(release, track=None, *, group_title=None) -> list[str]`, `plain(text) -> str` (both pure) | the order of Search texts, de-duplication, the Latin-only part of a mixed-script title, the short form of a long query with its stopwords |
 | `duplicates` | `check(index, store, release, group, track=None, *, ready=None) -> list[Duplicate]` (strongest first), `in_library(index, release, group=None, track=None)` (the Library index alone: the repeat at filing), `in_ready(ready, release, group=None, track=None)` (Ready-folder duplicate check), `LibraryIndexPort` (`capabilities`, `search`) | fast / portable / name-only paths, ID and name comparison, Ready-folder scan, one Duplicate per album, `downloading` and `held` from state |
-| `filing` | `Filer.create(ready, …)`, `Filer.file(ToFile(release=…, folder=…, genres=…, track=None, track_genres=…)) -> Filed \| WeakMatch` (`Filed` lists `FiledFile`s, `PathCollision`s, and `duration_matched`), `READY_PATH_FORMAT`, `paths_config()`, `target_folder(release)` (the Ready-folder subfolder shown in the Candidate choice), `embedded_release_id(folder)` (unanimous embedded `mb_albumid` of audio files in a staged folder), `staged_audio_durations(folder)` (audio file durations in a staged folder), `has_audio_files(folder)` (whether any audio file remains under a staged folder), `scan_ready(ready)` (reads embedded tags of files waiting in the Ready folder), `Filer.retag_genre(paths, genres, track_genres=…)` (rewrites only the `genre` tag of files still in the Ready folder) | beets config generation and its process-wide state, ephemeral beets DB per import, `ImportSession` subclass, `Library`/`Album` subclasses that keep existing cover art, the in-process metadata source |
+| `filing` | `Filer.create(ready, …)`, `Filer.file(ToFile(release=…, folder=…, genres=…, track=None, track_genres=…)) -> Filed \| WeakMatch` (`Filed` lists `FiledFile`s, `PathCollision`s, and `duration_matched`), `Filer.inspect_staged(folder) -> StagedFolder` (one pass over a staged folder: unanimous embedded `mb_albumid`, audio durations, whether audio remains), `READY_PATH_FORMAT`, `paths_config()`, `target_folder(release)` (the Ready-folder subfolder shown in the Candidate choice), `scan_ready(ready)` (reads embedded tags of files waiting in the Ready folder), `Filer.retag_genre(paths, genres, track_genres=…)` (rewrites only the `genre` tag of files still in the Ready folder) | beets config generation and its process-wide state, ephemeral beets DB per import, `ImportSession` subclass, `Library`/`Album` subclasses that keep existing cover art, the in-process metadata source |
 | `state` | `Store.open(db, migrations=MIGRATIONS) -> Store` (migrates; raises `StateTooNew`, or `ConfigError` when it can't be opened), `.close()`, methods per record: `.save_download`, `.download`, `.downloads`, `.downloads_of(release_group_id)`, `.staging_subfolders`, `.staging_subfolder_in_use(staging_subfolder, *, exclude_download_id=None)`, `.record_progress(download_id, bytes, at)` (only the stall baseline, so a concurrent retry isn't overwritten), `.delete_download`; `.raise_flag` (upserts by subject and kind, adding to its `library_paths`), `.save_flag`, `.flag`, `.flags`, `.thin_genre_flag(release_group_id)`, `.delete_flag`, `.clear_blocking_flags`; `.save_unavailable` (upserts by Release and Track, adding its `attempts`: one per failed Candidate), `.unavailables`, `.delete_unavailable`, `.clear_unavailables`; `.pending_counts`; `.save_genre_override`, `.has_genre_override`, `.genre_overrides`, `.delete_genre_override`; `check_openable(db, migrations=MIGRATIONS)` for `check_setup` (read-only, raises the same); `MIGRATIONS`, the Alembic script folder that tests copy to stand in for another build | SQLAlchemy models and sessions, Alembic and the backup before a migration, JSON columns for nested domain types |
 | `flow` | `Flow.lookup_release(item) -> LookupOutcome` (`LookupResolved \| LookupAmbiguous \| NotFoundItem \| ItemError`), `Flow.request(items, auto_download=None, allow_duplicate=False)`, `.choose`, `.offer_together(choice_ids)` (the combined table's `confirm_id`), `.check_downloads`, `.run_poller`, `.poll_once`, `.poll_interval_for_active`, `.manage_download(download_id, cancel \| switch \| discard \| file_anyway) -> Cancelled \| NeedsChoice \| UnavailableItem \| Discarded \| DownloadReport`, `.list_pending`, `.manage_pending` (`retry`, `dismiss`, `override_genre`, `remove_override`, `set_elsewhere_url`, `download_override`) | step order, the choice store, retry/fallback/stall rules, clearing rules |
 | `setup` | `run_setup(config_path, *, is_default_config=True, io=None, slskd_factory=None, subsonic_factory=None, register_clients=None) -> int`, `write_template(path) -> None`, `QUALITY_PRESETS`, `ConsoleIO`, `SetupIO`, `SlskdSetupPort`, `SubsonicSetupPort`, `ClientRegistrar`, `CommandResult`, `default_register_clients` | interactive prompts, live service checks and probe file, tomlkit editing preserving comments/keys, mode `0600` atomic write, 8-client detection and CLI/JSONC registration |
@@ -86,12 +88,12 @@ Imports point down this list, never up or sideways across the same level:
 1. `__main__`, `server`, `setup`, `health`
 2. `flow`
 3. `duplicates`
-4. `ranking`, `genres`, `filing`, `state`, `clients.*`, `config`
+4. `ranking`, `genres`, `search`, `filing`, `state`, `clients.*`, `config`
 5. `domain`, `errors`, `ids`
 
 Rules on top of the order:
 
-- `ranking` and `genres` are **pure**: no I/O, no clock, no config objects. Their dependencies come in as arguments (a `list_folder` callable, a `sources` object, a preferences value).
+- `ranking`, `genres` and `search` are **pure**: no I/O, no clock, no config objects. Their dependencies come in as arguments (a `list_folder` callable, a `sources` object, a preferences value).
 - Only `filing` imports `beets`. Only `state` imports `sqlalchemy` or `alembic`. Only `clients.*` imports `httpx`. Only `server` imports `mcp`.
 - Packages on level 4 don't import each other. When two of them need to cooperate, `flow` (or `duplicates`) calls both.
 - `domain` imports only the standard library.
@@ -107,7 +109,7 @@ A seam exists only where something actually varies:
 | Seam | Real adapter | Test adapter |
 |---|---|---|
 | Each `clients.*` class | httpx against the service | `tests/fakes/` in-memory fake, plus fixture-backed tests of the real one |
-| `filing.Filer` | embedded beets | `tests/fakes/filer.py`, for `flow` tests |
+| `filing.Filer` | embedded beets | `tests/fakes/filer.py`, for `flow` tests: scripts `inspect_staged` per folder and follows the files on disk for `has_audio` |
 | `health.SlskdHealthPort` | `clients.slskd.Slskd` | `tests/fakes/slskd.py`, for tool tests of `check_setup` |
 | `health.SubsonicHealthPort` (and `server.LibraryIndexPort`, which adds `capabilities` for the probe at start), `duplicates.LibraryIndexPort` | `clients.subsonic.Subsonic` | `tests/fakes/subsonic.py`, an in-memory Library index whose probe follows what it holds |
 | Clock (`domain.Clock`) | `domain.SystemClock`: `time.monotonic`, UTC now, `asyncio.sleep` | `tests/fakes/clock.py`, a settable clock whose `sleep` advances time, for the MusicBrainz queue, polling, stall thresholds and choice expiry |
@@ -144,6 +146,7 @@ A seam exists only where something actually varies:
 ## Tests
 
 - **Test through the interface.** Each package is tested through what its `__init__.py` exports. A test that needs a private function is a sign the interface is the wrong shape.
+  - **Exception: a private module that a ticket names as a test seam.** When a ticket asks for table-driven tests of one private module inside a package, because driving every case through the package's interface would repeat the same setup per case, those tests may import that module directly. They test only that module's own functions, over the shared fakes, and live in `tests/unit/`. Today this is `flow/_resolve.py`, tested in `tests/unit/test_resolve.py` with `tests/fakes/musicbrainz.py`. Don't export the module from `__init__.py` to avoid this.
 - **Fixtures:** recorded from a real service once, trimmed to what the test needs, with secrets and usernames replaced. Name each file after the case (`release-ok-computer.json`, `batch-partial-failure.json`). A state that can't be recorded yet, such as a failure nobody has seen, may be hand-written from the researched shape; record it when it comes up. While both kinds exist for a service, recordings carry a `recorded-` prefix.
 - **Fakes** implement the same interface as the real adapter and are shared from `tests/fakes/`; each test builds its scenario through the fake's setup methods.
 - `flow` tests: fake clients, fake filer, fake clock, real `Store`.

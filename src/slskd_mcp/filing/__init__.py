@@ -4,10 +4,7 @@ The only module importing beets.
 """
 
 from slskd_mcp.filing._beets import (
-    embedded_release_id,
-    has_audio_files,
     scan_ready,
-    staged_audio_durations,
     target_folder,
 )
 from slskd_mcp.filing._filer import Filer
@@ -16,6 +13,7 @@ from slskd_mcp.filing._results import (
     Filed,
     FiledFile,
     PathCollision,
+    StagedFolder,
     ToFile,
     WeakMatch,
 )
@@ -26,12 +24,10 @@ __all__ = [
     "FiledFile",
     "Filer",
     "PathCollision",
+    "StagedFolder",
     "ToFile",
     "WeakMatch",
-    "embedded_release_id",
-    "has_audio_files",
     "paths_config",
     "scan_ready",
-    "staged_audio_durations",
     "target_folder",
 ]

@@ -24,30 +24,21 @@ from slskd_mcp.flow import (
     RequestItem,
     UnavailableItem,
 )
+from tests.fakes.flow_world import (
+    PARANOID,
+    World,
+    fail_latest,
+    queued_from,
+    request_choice,
+    share_flac,
+    world,
+)
 from tests.fakes.releases import US
 from tests.fakes.slskd import folder_of
-from tests.integration.test_flow import World, request_choice, share_flac, world
 
 pytestmark = pytest.mark.anyio
 
-PARANOID = "02 - Paranoid Android.flac"
 FOLDER = "Radiohead - OK Computer (1997)"
-
-
-async def queued_from(w: World, user: str) -> str:
-    """Queue the Candidate of `user` from a fresh request; return the Download's ID."""
-    choice = await request_choice(w)
-    [pick] = [c for c in choice.choices if c.candidate.username == user]
-    result = await w.flow.choose(pick.choice_id)
-    assert isinstance(result, Queued)
-    return result.download.id
-
-
-def fail_latest(w: World, phase: TransferPhase = TransferPhase.REJECTED) -> None:
-    """The latest batch settles with Paranoid Android failed, unretryable by default."""
-    batch = list(w.slskd.queued)[-1]
-    w.slskd.complete(batch)
-    w.slskd.fail(batch, PARANOID, phase, "File not shared.")
 
 
 async def awaiting(w: World) -> DownloadReport:

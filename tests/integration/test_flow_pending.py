@@ -13,13 +13,14 @@ import anyio
 import pytest
 
 from slskd_mcp.domain import Flag, Genre
-from slskd_mcp.errors import InvalidArguments, NotFound
+from slskd_mcp.errors import InvalidArguments, NotFound, ServiceUnavailable
 from slskd_mcp.flow import (
     Dismissed,
     DownloadReport,
     FiledItem,
     FilingFailedItem,
     Flagged,
+    ItemError,
     NeedsChoice,
     NeedsOverrideChoice,
     OverrideUnavailableItem,
@@ -27,9 +28,10 @@ from slskd_mcp.flow import (
     RequestItem,
     UnavailableItem,
 )
+from tests.fakes.flow_world import World, share_flac, world
 from tests.fakes.releases import JP, TRACKS, US, ok_computer
 from tests.fakes.slskd import folder_of
-from tests.integration.test_flow import World, settled, share_flac, world
+from tests.integration.test_flow import settled
 
 pytestmark = pytest.mark.anyio
 
@@ -104,7 +106,7 @@ async def test_retrying_an_unavailable_searches_again_and_leads_to_a_choice(tmp_
 
     assert entry_id == entry.unavailable_id
     assert isinstance(result, NeedsChoice)
-    assert w.slskd.searches == ["Radiohead OK Computer"]
+    assert w.slskd.searches[0] == "Radiohead OK Computer"
     queued = await w.flow.choose(result.choices[0].choice_id)
     assert isinstance(queued, Queued)
     assert w.flow.list_pending().unavailables == ()
@@ -627,6 +629,74 @@ async def test_a_staged_missing_release_still_missing_on_retry_stays_flagged(tmp
     assert still.attempts == 1
 
 
+async def test_a_staged_retry_with_several_groups_lists_each_mbid_and_keeps_the_flag(
+    tmp_path: Path,
+):
+    w = world(tmp_path)
+    flag = await staged_override(w, OK_COMPUTER, ALBUM_FOLDER, *TRACKS)
+    w.mb.add_group(
+        replace(ok_computer(), id="11111111-1111-1111-1111-111111111111", release_group_id="rg-a")
+    )
+    w.mb.add_group(
+        replace(ok_computer(), id="22222222-2222-2222-2222-222222222222", release_group_id="rg-b")
+    )
+
+    [(_, result)] = await w.flow.manage_pending("retry", ids=[flag.id])
+
+    assert isinstance(result, Flagged)
+    assert "rg-a" in result.reason and "rg-b" in result.reason
+    assert "OK Computer" in result.reason
+    [still] = w.flow.list_pending().flags
+    assert still.id == flag.id
+
+
+async def test_a_missing_release_retry_on_a_musicbrainz_503_shows_the_hint(tmp_path: Path):
+    w = world(tmp_path)
+    flagged = await missing(w)
+    w.mb.search_error = ServiceUnavailable("musicbrainz", "rate limited", status_code=503)
+
+    [(_, result)] = await w.flow.manage_pending("retry", ids=[flagged.flag_id])
+
+    assert isinstance(result, ItemError)
+    assert "musicbrainz.org" in result.message
+    assert "alongside track" not in result.message
+
+
+async def test_a_missing_track_retry_on_a_musicbrainz_503_shows_the_track_hint(tmp_path: Path):
+    w = world(tmp_path)
+    w.mb.releases.clear()
+    [flagged] = await w.flow.request([RequestItem(artist="Radiohead", track="Paranoid Android")])
+    assert isinstance(flagged, Flagged)
+    w.mb.search_error = ServiceUnavailable("musicbrainz", "rate limited", status_code=503)
+
+    [(_, result)] = await w.flow.manage_pending("retry", ids=[flagged.flag_id])
+
+    assert isinstance(result, ItemError)
+    assert "alongside track" in result.message
+
+
+async def test_a_retry_looking_up_a_release_id_gets_no_free_text_503_hint(tmp_path: Path):
+    w = world(tmp_path)
+    w.mb.add_group(ok_computer(), ok_computer(JP))
+    share_flac(w, "u")
+    [choice] = await w.flow.request([OK_COMPUTER])
+    assert isinstance(choice, NeedsChoice)
+    await w.flow.choose(choice.choices[0].choice_id)
+    w.slskd.complete(list(w.slskd.queued)[-1])
+    w.filer.weak_match("weak match (0.30): 1 Track(s) of the Release missing")
+    [report] = await w.flow.check_downloads()
+    assert report.flag_id is not None
+    # Filing looks the staged folder's embedded Release ID up: no free-text search runs.
+    w.filer.staged(w.staging / "Radiohead - OK Computer (1997)", embedded_release_id=JP)
+    w.mb.lookup_error = ServiceUnavailable("musicbrainz", "rate limited", status_code=503)
+
+    [(_, result)] = await w.flow.manage_pending("retry", ids=[report.flag_id])
+
+    assert isinstance(result, ItemError)
+    assert "rate limited" in result.message
+    assert "musicbrainz.org" not in result.message, "that hint is for a free-text search"
+
+
 async def test_a_staged_missing_single_track_files_only_that_track(tmp_path: Path):
     w = world(tmp_path)
     flag = await staged_override(
@@ -642,6 +712,50 @@ async def test_a_staged_missing_single_track_files_only_that_track(tmp_path: Pat
     assert isinstance(result, FiledItem)
     track = w.filer.calls[-1].track
     assert track is not None and track.title == "Paranoid Android"
+
+
+async def test_a_staged_missing_single_track_retried_by_mbid_accepts_a_partial_title(
+    tmp_path: Path,
+):
+    w = world(tmp_path)
+    flag = await staged_override(
+        w,
+        RequestItem(artist="Radiohead", track="Paranoid"),
+        "@@u\\Radiohead\\Paranoid Android",
+        TRACKS[1],
+    )
+    w.mb.add(ok_computer())
+
+    [(_, result)] = await w.flow.manage_pending("retry", ids=[flag.id], mbid=US)
+
+    assert isinstance(result, FiledItem)
+    track = w.filer.calls[-1].track
+    assert track is not None and track.title == "Paranoid Android"
+
+
+async def test_a_missing_single_track_retried_by_mbid_keeps_the_track_and_its_genres(
+    tmp_path: Path,
+):
+    w = world(tmp_path)
+    w.mb.releases.clear()
+    [flagged] = await w.flow.request(
+        [RequestItem(artist="Radiohead", track="Paranoid Android", genres=("shoegaze",))]
+    )
+    assert isinstance(flagged, Flagged)
+    w.mb.add(replace(ok_computer(), release_group_genres=()))
+    share_flac(w, "u")
+
+    [(_, result)] = await w.flow.manage_pending("retry", ids=[flagged.flag_id], mbid=US)
+
+    assert isinstance(result, NeedsChoice)
+    assert result.track is not None and result.track.title == "Paranoid Android"
+    queued = await w.flow.choose(result.choices[0].choice_id)
+    assert isinstance(queued, Queued)
+    assert len(w.slskd.queued[queued.download.batch_id].files) == 1
+    w.slskd.complete(queued.download.batch_id)
+    [report] = await w.flow.check_downloads()
+    assert report.state == "filed"
+    assert w.filer.calls[-1].genres == ("shoegaze",)
 
 
 # --- list_pending and targets --------------------------------------------------------------

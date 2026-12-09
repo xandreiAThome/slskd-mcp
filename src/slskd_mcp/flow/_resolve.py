@@ -3,6 +3,7 @@ Release group, then to its Releases (editions) and, for a single Track, the Trac
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass, replace
 from difflib import SequenceMatcher
@@ -16,8 +17,12 @@ from slskd_mcp.domain import (
     SearchTerms,
     Track,
 )
+from slskd_mcp.errors import AuthRejected, ServiceUnavailable
 from slskd_mcp.flow._services import MusicBrainzPort
-from slskd_mcp.flow._text import plain
+from slskd_mcp.flow._text import UUID, is_mbid
+from slskd_mcp.search import plain
+
+_RELEASE_URL = re.compile(rf"^https?://(?:[\w-]+\.)?musicbrainz\.org/release/({UUID})(?:[/?#].*)?$")
 
 MAX_TIED_ARTISTS = 5
 """Artists tied at the top score whose Release groups are browsed; each costs a request."""
@@ -34,6 +39,18 @@ _SEARCH_NAMES = {
 }
 _ARTIST_BROWSE = "a look through the artist's Release groups"
 _TITLE_ONLY = "a title-only search"
+
+MUSICBRAINZ_503_HINT = (
+    "You can search musicbrainz.org directly for the Release URL or MBID and retry "
+    "request_release with mbid (or ask the user for the MusicBrainz URL if you have no web "
+    "access)."
+)
+
+MUSICBRAINZ_503_TRACK_HINT = (
+    "You can search musicbrainz.org directly for the Release URL or MBID and retry "
+    "request_release with mbid alongside track (or ask the user for the MusicBrainz URL if "
+    "you have no web access)."
+)
 
 
 @dataclass(frozen=True)
@@ -70,6 +87,45 @@ class SoulseekTarget:
     release: Release
     track: Track | None
     """The wanted Track on `release`, for a single Track."""
+
+
+@dataclass(frozen=True)
+class Resolved:
+    """A request resolved to one Release, and for a single Track, the Track itself."""
+
+    release: Release
+    release_group: ReleaseGroup
+    """What to search Soulseek for: the whole Release group for free text; only the pinned
+    Release for an MBID."""
+    summary: ReleaseGroupSummary | None
+    """The Release group as the search listed it; None for an MBID."""
+    track: Track | None
+    wanted: Wanted | None
+    """None for an MBID."""
+
+
+@dataclass(frozen=True)
+class Ambiguous:
+    """More than one Release group fits, or none names the request exactly: ask."""
+
+    groups: list[ReleaseGroupSummary]
+    close: bool
+    """Nothing named the request exactly, only came close."""
+    wanted: Wanted
+
+
+@dataclass(frozen=True)
+class NotFoundResult:
+    """Nothing MusicBrainz lists fits the request."""
+
+    reason: str
+    wanted: Wanted | None = None
+    """None for an MBID."""
+    tried: tuple[str, ...] = ()
+    """What ran, in order; empty for an MBID."""
+    has_group: bool = False
+    """A Release group was found, but it has no Release that fits: the request is not
+    missing from MusicBrainz, only unsearchable."""
 
 
 async def find_release_groups(mb: MusicBrainzPort, wanted: Wanted) -> Found:
@@ -186,6 +242,134 @@ async def soulseek_target(
     group = ReleaseGroup(summary.id, summary.title, summary.artist, releases)
     track = track_on(target, wanted.recording_ids, title) if title else None
     return SoulseekTarget(group, target, track)
+
+
+async def resolve_free_text(
+    mb: MusicBrainzPort,
+    wanted: Wanted,
+    *,
+    still: bool = False,
+    preferred_countries: Sequence[str] = ("XW",),
+) -> Resolved | Ambiguous | NotFoundResult:
+    """Resolve a request by fields or free text to one Release group's Release, and for a
+    single Track, the Track itself. `still` words the "not found" reason for a retry."""
+    find = find_track if wanted.terms.track else find_release_groups
+    found = await find(mb, wanted)
+    groups, wanted = found.groups, found.wanted
+    if not groups:
+        prefix = "MusicBrainz still has" if still else "MusicBrainz has"
+        return NotFoundResult(
+            f"{prefix} no official Release matching {_searched_fields(wanted.terms)}, "
+            f"after {_listed(found.tried)}",
+            wanted,
+            found.tried,
+        )
+    if len(groups) > 1 or found.close:
+        return Ambiguous(groups, found.close, wanted)
+    summary = groups[0]
+    target = await soulseek_target(mb, summary, wanted, preferred_countries=preferred_countries)
+    if target is None:
+        what = "with this Track " if wanted.terms.track else ""
+        return NotFoundResult(
+            f"MusicBrainz lists no Release {what}in {summary.artist} - {summary.title}",
+            wanted,
+            found.tried,
+            has_group=True,
+        )
+    return Resolved(
+        release=target.release,
+        release_group=target.group,
+        summary=summary,
+        track=target.track,
+        wanted=wanted,
+    )
+
+
+async def resolve_mbid(
+    mb: MusicBrainzPort, text: str, track: str | None = None
+) -> Resolved | NotFoundResult:
+    """Resolve a MusicBrainz Release ID or URL, and on it the Track titled `track`."""
+    mbid = _parse_release_id(text)
+    if mbid is None:
+        return NotFoundResult("not a MusicBrainz Release ID or release URL")
+    release = await mb.lookup_release(mbid)
+    if release is None:
+        return NotFoundResult("MusicBrainz has no Release with this ID")
+    matched: Track | None = None
+    if track is not None:
+        matches = match_track(release, track)
+        if len(matches) > 1:
+            titles = ", ".join(t.title for t in matches)
+            return NotFoundResult(
+                f"Multiple Tracks on {release.artist} - {release.title} match "
+                f"{track!r}: {titles}. Retry with the exact Track title."
+            )
+        if not matches:
+            listed = ", ".join(t.title for t in release.tracks[:20])
+            extra = len(release.tracks) - 20
+            suffix = f" (and {extra} more)" if extra > 0 else ""
+            return NotFoundResult(
+                f"No Track matching {track!r} on {release.artist} - {release.title}. "
+                f"Tracks: {listed}{suffix}"
+            )
+        matched = matches[0]
+    return Resolved(
+        release=release,
+        release_group=ReleaseGroup(
+            release.release_group_id,
+            release.release_group_title or release.title,
+            release.artist,
+            (release,),
+        ),
+        summary=None,
+        track=matched,
+        wanted=None,
+    )
+
+
+def ambiguous_question(wanted: Wanted, *, close: bool) -> str:
+    """The "Did you mean" question about the Release groups that fit."""
+    if close:
+        return f"MusicBrainz has nothing named exactly {wanted.input}. Did you mean one of these?"
+    return f"Which of these did you mean by {wanted.input}?"
+
+
+def musicbrainz_error_message(e: ServiceUnavailable | AuthRejected, *, track: bool = False) -> str:
+    """`e`'s message, plus where to look by hand when MusicBrainz answered 503."""
+    message = str(e)
+    if isinstance(e, ServiceUnavailable) and e.service == "musicbrainz" and e.status_code == 503:
+        hint = MUSICBRAINZ_503_TRACK_HINT if track else MUSICBRAINZ_503_HINT
+        return f"{message}. {hint}"
+    return message
+
+
+def _parse_release_id(text: str) -> str | None:
+    text = text.strip()
+    if is_mbid(text):
+        return text.lower()
+    if match := _RELEASE_URL.match(text):
+        return match.group(1).lower()
+    return None
+
+
+def _listed(things: Sequence[str]) -> str:
+    """ "a", "a and b", "a, b and c"."""
+    return " and ".join(filter(None, [", ".join(things[:-1]), things[-1]]))
+
+
+def _searched_fields(terms: SearchTerms) -> str:
+    """Format the non-empty search fields for a "not found" reason."""
+    parts = [
+        f'{name}="{value}"'
+        for name, value in (
+            ("artist", terms.artist),
+            ("release", terms.release),
+            ("track", terms.track),
+            ("query", terms.query),
+        )
+        if value
+    ]
+    return ", ".join(parts) if parts else "this"
 
 
 def track_on(release: Release, recording_ids: Collection[str], title: str) -> Track | None:

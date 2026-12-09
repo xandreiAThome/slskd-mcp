@@ -23,16 +23,16 @@ from slskd_mcp.flow import (
     RequestItem,
     UnavailableItem,
 )
-from tests.fakes.pending import a_weak_match
-from tests.fakes.releases import JP, US, ok_computer
-from tests.fakes.subsonic import ok_computer_in_library
-from tests.integration.test_flow import (
+from tests.fakes.flow_world import (
     World,
-    queued,
     request_choice,
     share_flac,
     world,
 )
+from tests.fakes.pending import a_weak_match
+from tests.fakes.releases import JP, US, ok_computer
+from tests.fakes.subsonic import ok_computer_in_library
+from tests.integration.test_flow import queued
 
 pytestmark = pytest.mark.anyio
 

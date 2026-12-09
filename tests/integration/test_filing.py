@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import os
 import shutil
+import wave
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -21,9 +22,9 @@ from slskd_mcp.errors import ConfigError, FilingFailed
 from slskd_mcp.filing import (
     Filed,
     Filer,
+    StagedFolder,
     ToFile,
     WeakMatch,
-    embedded_release_id,
     scan_ready,
     target_folder,
 )
@@ -708,6 +709,16 @@ async def test_a_weak_match_with_a_subfolder_leaves_everything_in_staging(tmp_pa
     assert all(p.exists() for p in [*staged, extra])
 
 
+def _write_silence_wav(path: Path, seconds: float) -> None:
+    """A valid WAV of `seconds` of silence: an audio file of any length, without a fixture."""
+    sample_rate = 8000
+    with wave.open(str(path), "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(sample_rate)
+        wav.writeframes(b"\x00\x00" * int(sample_rate * seconds))
+
+
 def _tag_albumid(path: Path, mbid: str | None) -> None:
     tags = mutagen.flac.FLAC(path)
     if mbid is None:
@@ -717,7 +728,7 @@ def _tag_albumid(path: Path, mbid: str | None) -> None:
     tags.save()
 
 
-async def test_embedded_release_id_requires_unanimous_non_empty_tag(tmp_path: Path):
+async def test_inspect_staged_reads_the_unanimous_embedded_release_id(tmp_path: Path):
     f = Folders(tmp_path)
     release = ok_computer()
     files = stage_release(f.staged, release)
@@ -726,10 +737,39 @@ async def test_embedded_release_id_requires_unanimous_non_empty_tag(tmp_path: Pa
     for p in files:
         _tag_albumid(p, MBID.upper())
 
-    assert await embedded_release_id(f.staged) == MBID
+    staged = await f.filer().inspect_staged(f.staged)
+
+    assert staged.embedded_release_id == MBID
 
 
-async def test_embedded_release_id_returns_none_on_mixed_missing_or_corrupt_audio(tmp_path: Path):
+async def test_inspect_staged_reads_every_audio_duration_in_path_order(tmp_path: Path):
+    f = Folders(tmp_path)
+    f.staged.mkdir(parents=True)
+    # Distinct lengths, named so that path order is not duration order.
+    _write_silence_wav(f.staged / "01 - Long.wav", 3.0)
+    _write_silence_wav(f.staged / "02 - Short.wav", 1.0)
+    _write_silence_wav(f.staged / "10 - Medium.wav", 2.0)
+    (f.staged / "cover.jpg").write_bytes(b"img")
+
+    staged = await f.filer().inspect_staged(f.staged)
+
+    assert staged.durations == (3.0, 1.0, 2.0)
+    assert staged.has_audio is True
+
+
+async def test_inspect_staged_reports_audio_in_a_subfolder(tmp_path: Path):
+    f = Folders(tmp_path)
+    disc = f.staged / "CD1"
+    stage_release(disc, ok_computer())
+    (f.staged / "cover.jpg").write_bytes(b"img")
+
+    staged = await f.filer().inspect_staged(f.staged)
+
+    assert staged.has_audio is True
+    assert staged.durations == (1.0, 1.0, 1.0)
+
+
+async def test_inspect_staged_returns_none_on_mixed_missing_or_corrupt_audio(tmp_path: Path):
     f = Folders(tmp_path)
     release = ok_computer()
     files = stage_release(f.staged, release)
@@ -739,20 +779,41 @@ async def test_embedded_release_id_returns_none_on_mixed_missing_or_corrupt_audi
     _tag_albumid(files[0], MBID)
     _tag_albumid(files[1], other)
     _tag_albumid(files[2], MBID)
-    assert await embedded_release_id(f.staged) is None
+    assert (await f.filer().inspect_staged(f.staged)).embedded_release_id is None
 
     # Partial (one missing)
     _tag_albumid(files[1], None)
-    assert await embedded_release_id(f.staged) is None
+    assert (await f.filer().inspect_staged(f.staged)).embedded_release_id is None
 
     # Blank
     _tag_albumid(files[1], "   ")
-    assert await embedded_release_id(f.staged) is None
+    assert (await f.filer().inspect_staged(f.staged)).embedded_release_id is None
 
     # Unanimous, then a corrupt audio file is added
     _tag_albumid(files[1], MBID)
     (f.staged / "04 - broken.flac").write_bytes(b"not flac")
-    assert await embedded_release_id(f.staged) is None
+    staged = await f.filer().inspect_staged(f.staged)
+    assert staged.embedded_release_id is None
+    assert staged.durations == (1.0, 1.0, 1.0)
+    assert staged.has_audio is True
+
+
+async def test_inspect_staged_reports_an_empty_folder(tmp_path: Path):
+    f = Folders(tmp_path)
+    f.staged.mkdir(parents=True)
+    (f.staged / "cover.jpg").write_bytes(b"img")
+
+    staged = await f.filer().inspect_staged(f.staged)
+
+    assert staged == StagedFolder(None, (), False)
+
+
+async def test_inspect_staged_reports_a_missing_folder(tmp_path: Path):
+    f = Folders(tmp_path)
+
+    staged = await f.filer().inspect_staged(f.staged)
+
+    assert staged == StagedFolder(None, (), False)
 
 
 async def test_matching_lrc_sidecars_move_to_ready_and_leave_staging(tmp_path: Path):

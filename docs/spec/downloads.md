@@ -17,7 +17,7 @@ A **Download** is one Release (or single Track) queued from one Candidate, follo
 While the MCP server is running, an **in-process background poller** ([ADR 0005](../adr/0005-in-process-download-poller.md)) drives the same retry, fallback, and filing state machine automatically without waiting for `check_downloads`:
 
 - **Zero idle cost:** sleeps on an `asyncio.Event` (0% CPU, 0 HTTP requests) when `state.db` has no active Downloads; wakes on server startup (if active Downloads exist) or whenever a Download is queued; terminates cleanly when the MCP client closes.
-- **Cadence:** polls every 5s for the first 30s after queueing, then backs off to 30s while transfers are running or queued.
+- **Cadence:** polls every 5s for the first 30s after queueing, then backs off to 20s while transfers are running or queued.
 - **One-time reporting:** background outcomes (`replaces`, `filed`, `flagged`, `unavailable`, `duplicate`) are buffered in memory and reported once on the next `check_downloads` call before being cleared.
 - **Concurrency:** a per-Download `asyncio.Lock` serializes the background poller, `check_downloads`, and `manage_download`.
 
@@ -44,7 +44,7 @@ A succeeded Download is tagged and filed in the same call ([`filing.md`](filing.
 2. **Fallback to a new Candidate.** First reuses the remaining ranked Candidates kept in memory from the initial Soulseek search while fresh (leaving out every uploader that already failed for this Release); falls back to a fresh Soulseek search (ranked by the normal rules against the edition the failed Download was queued as) only when the cached shortlist is exhausted, stale, or after a server restart. Confirm-first by default (`awaiting_fallback` with a fallback shortlist, kept in memory like every choice; once it expires or the server restarts, the next status check searches again); with `auto_download` (whether from `config.auto_download` or persisted from per-call `request_release(auto_download=true)`), the top Candidate is queued. A Download failed by a Succeeded file slskd never moved into Staging gets no fallback (see **Failed** above), and neither does a failed missing-release override download: it has no MusicBrainz Release to rank another Candidate against. Both stay `failed` until cancelled.
 
    An uploader that has gone offline by the time its batch is queued is left out the same way, and the next Candidate is tried (under `auto_download`) or the others are offered again; it doesn't count as a failed Candidate.
-3. **Unavailable** when a fallback search finds nothing qualifying, or when `max_fallbacks` (default 3) Candidates have failed (then no search is made; with `max_fallbacks = 0` the first failure is Unavailable). Each Candidate tried increments the Unavailable's `attempts`: the third failed Candidate gives `attempts = 3`.
+3. **Unavailable** when the search for a Fallback finds nothing qualifying, or when `max_fallbacks` (default 3) Candidates have failed (then no search is made; with `max_fallbacks = 0` the first failure is Unavailable). Each Candidate tried increments the Unavailable's `attempts`: the third failed Candidate gives `attempts = 3`.
 
 **One Download per Candidate.** A fallback is a **new** Download with its own record. The failed Download's staging subfolder and record are deleted when the fallback is queued or the Release is marked Unavailable. Only the attempt count and the excluded uploaders link the attempts.
 

@@ -2,19 +2,52 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import anyio
 
 from slskd_mcp.errors import FilingFailed
-from slskd_mcp.filing import Filed, FiledFile, PathCollision, ToFile, WeakMatch
+from slskd_mcp.filing import (
+    Filed,
+    FiledFile,
+    PathCollision,
+    StagedFolder,
+    ToFile,
+    WeakMatch,
+)
+
+_AUDIO_EXTENSIONS = frozenset(
+    {
+        "flac",
+        "mp3",
+        "m4a",
+        "aac",
+        "ogg",
+        "opus",
+        "wav",
+        "ape",
+        "wv",
+        "alac",
+        "aiff",
+        "aif",
+        "wma",
+        "mpc",
+        "asf",
+        "dsf",
+    }
+)
+"""What counts as audio, as `filing` reads it; local so the fake doesn't reach inside."""
 
 
 class FakeFiler:
     def __init__(self, ready: Path) -> None:
         self.ready = ready
         self.calls: list[ToFile] = []
+        self.inspected: list[Path] = []
+        """Each folder passed to `inspect_staged`."""
+        self._staged: dict[str, tuple[str | None, tuple[float, ...], bool | None]] = {}
         self._weak: str | None = None
         self._failure: str | None = None
         self._leftovers: tuple[Path, ...] = ()
@@ -47,7 +80,28 @@ class FakeFiler:
         self._failure = message
         self._leftovers = leftovers
 
+    def staged(
+        self,
+        folder: Path,
+        *,
+        embedded_release_id: str | None = None,
+        durations: tuple[float, ...] = (),
+        has_audio: bool | None = None,
+    ) -> None:
+        """Script what `inspect_staged` reads from `folder`. `has_audio` follows the files on
+        disk unless scripted."""
+        self._staged[str(folder)] = (embedded_release_id, durations, has_audio)
+
     # --- Filer ----------------------------------------------------------------------
+
+    async def inspect_staged(self, folder: Path) -> StagedFolder:
+        self.inspected.append(folder)
+        embedded, durations, has_audio = self._staged.get(str(folder), (None, (), None))
+        return StagedFolder(
+            embedded,
+            durations,
+            _disk_has_audio(folder) if has_audio is None else has_audio,
+        )
 
     async def retag_genre(
         self,
@@ -95,3 +149,14 @@ class FakeFiler:
                     p.unlink(missing_ok=True)
         stuck = tuple(folder / name for name in names) if self.stuck_in_staging else ()
         return Filed(files, collisions, stuck, duration_matched=self.duration_matched)
+
+
+def _disk_has_audio(folder: Path) -> bool:
+    """Whether `folder` or a subfolder holds a file with an audio extension, as on disk now."""
+    if not folder.is_dir():
+        return False
+    return any(
+        name.rpartition(".")[2].lower() in _AUDIO_EXTENSIONS
+        for _, _, names in os.walk(folder)
+        for name in names
+    )

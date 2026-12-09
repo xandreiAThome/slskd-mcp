@@ -11,7 +11,7 @@ slskd-mcp runs an in-process async background poller inside the MCP server's lif
 ## Consequences
 
 - **Zero idle cost:** when no active Downloads exist in `state.db`, the poller blocks on an `asyncio.Event` and makes no HTTP requests.
-- **Adaptive cadence:** polls every 5 seconds for the first 30 seconds after queueing, then backs off to 30 seconds while transfers are running or queued.
+- **Adaptive cadence:** polls every 5 seconds for the first 30 seconds after queueing, then backs off to 20 seconds while transfers are running or queued. (Originally 30 seconds; shortened to 20 so progress and filing show up sooner.)
 - **Shared state machine:** reuses the exact same retry, fallback, and filing logic as `check_downloads`. `stalled` Downloads are still never acted on automatically.
 - **Persisted `auto_download`:** `auto_download` is stored on `Download` records in `state.db`, so per-call `request_release(auto_download=true)` gets the same automatic fallback behavior as `config.auto_download = true`.
 - **Shortlist reuse:** remaining ranked Candidates from the initial Soulseek search are kept in memory and tried in order on fallback while fresh, falling back to a fresh Soulseek search only when exhausted, stale, or after a server restart.
