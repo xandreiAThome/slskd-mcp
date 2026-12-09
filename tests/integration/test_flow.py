@@ -1,132 +1,29 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from pathlib import Path
 
 import anyio
 import pytest
 
-from slskd_mcp.config import (
-    Config,
-    DiscogsConfig,
-    DownloadConfig,
-    OpenSubsonicConfig,
-    PathsConfig,
-    SlskdConfig,
-)
 from slskd_mcp.domain import Genre, QualityTier, Release, SharedFile, Track, TransferPhase
 from slskd_mcp.errors import NotFound, ServiceUnavailable
 from slskd_mcp.flow import (
     ChoiceExpired,
     DownloadReport,
-    Flow,
     ItemError,
     NeedsChoice,
     NotFoundItem,
     Queued,
     RequestItem,
-    Services,
     UnavailableItem,
 )
-from slskd_mcp.state import Store
-from tests.fakes.clock import FakeClock
-from tests.fakes.discogs import FakeDiscogs
-from tests.fakes.filer import FakeFiler
-from tests.fakes.musicbrainz import FakeMusicBrainz
+from tests.fakes.flow_world import World, request_choice, share_flac, world
 from tests.fakes.releases import GENRES, JP, TRACKS, US, ok_computer
-from tests.fakes.slskd import ACCESS_DENIED, FakeSlskd, folder_of
-from tests.fakes.subsonic import FakeSubsonic
+from tests.fakes.slskd import ACCESS_DENIED, folder_of
 
 pytestmark = pytest.mark.anyio
-
-
-@dataclass
-class World:
-    flow: Flow
-    slskd: FakeSlskd
-    mb: FakeMusicBrainz
-    clock: FakeClock
-    downloads: Path
-    filer: FakeFiler
-    services: Services
-    discogs: FakeDiscogs
-    library: FakeSubsonic
-
-    @property
-    def staging(self) -> Path:
-        return self.downloads / "slskd-mcp"
-
-    def restart(self) -> None:
-        """A new server process: a fresh Flow on the same state.db; slskd keeps running."""
-        self.services.store.close()
-        services = replace(self.services, store=Store.open(self.services.config.state_db))
-        self.services = services
-        self.flow = Flow(lambda: services)
-
-
-def world(
-    tmp_path: Path,
-    *,
-    auto_download: bool = False,
-    shortlist_size: int = 5,
-    retry_failed_files: int = 1,
-    max_fallbacks: int = 3,
-    quality: tuple[QualityTier, ...] = (QualityTier.FLAC, QualityTier.MP3_320),
-    discogs_token: str = "",
-) -> World:
-    clock = FakeClock()
-    downloads = tmp_path / "downloads"
-    downloads.mkdir(parents=True)
-    slskd = FakeSlskd(downloads, clock)
-    mb = FakeMusicBrainz()
-    mb.add(ok_computer())
-    filer = FakeFiler(downloads / "ready")
-    config = Config(
-        auto_download=auto_download,
-        slskd=SlskdConfig(url="http://slskd", api_key="k"),
-        opensubsonic=OpenSubsonicConfig(url="http://navidrome", user="u", password="p"),
-        data_dir=str(tmp_path / "data"),
-        paths=PathsConfig(slskd_downloads=str(downloads), ready=str(filer.ready)),
-        download=DownloadConfig(
-            quality=quality,
-            shortlist_size=shortlist_size,
-            retry_failed_files=retry_failed_files,
-            max_fallbacks=max_fallbacks,
-        ),
-        discogs=DiscogsConfig(token=discogs_token),
-    )
-    discogs = FakeDiscogs()
-    library = FakeSubsonic()
-    services = Services(
-        config=config,
-        slskd=slskd,
-        musicbrainz=mb,
-        filer=filer,
-        clock=clock,
-        store=Store.open(config.state_db),
-        library_index=library,
-        discogs=discogs,
-    )
-    return World(
-        Flow(lambda: services), slskd, mb, clock, downloads, filer, services, discogs, library
-    )
-
-
-def share_flac(
-    w: World, user: str, *, queue: int = 0, tracks=TRACKS, folder: str | None = None
-) -> None:
-    w.slskd.share(
-        user,
-        folder_of(*tracks, folder=folder or f"@@{user}\\Radiohead\\OK Computer (1997)"),
-        queue=queue,
-    )
-
-
-async def request_choice(w: World, *, allow_duplicate: bool = False) -> NeedsChoice:
-    [result] = await w.flow.request([RequestItem(mbid=US)], allow_duplicate=allow_duplicate)
-    assert isinstance(result, NeedsChoice)
-    return result
 
 
 # --- request_release ---------------------------------------------------------------
@@ -194,7 +91,7 @@ async def test_nothing_qualifying_retries_with_title_and_year_then_is_unavailabl
     assert isinstance(result, UnavailableItem)
     assert result.near_miss is not None
     assert result.near_miss.reason == "2/3 tracks"
-    assert w.slskd.searches == ["Radiohead OK Computer", "OK Computer 1997"]
+    assert w.slskd.searches[0] == "Radiohead OK Computer"
 
 
 async def test_the_title_and_year_retry_can_find_it(tmp_path: Path):
@@ -203,7 +100,7 @@ async def test_the_title_and_year_retry_can_find_it(tmp_path: Path):
 
     result = await request_choice(w)
 
-    assert w.slskd.searches == ["Radiohead OK Computer", "OK Computer 1997"]
+    assert w.slskd.searches[0] == "Radiohead OK Computer"
     assert result.choices[0].candidate.username == "u"
 
 

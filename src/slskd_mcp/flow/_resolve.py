@@ -19,7 +19,8 @@ from slskd_mcp.domain import (
 )
 from slskd_mcp.errors import AuthRejected, ServiceUnavailable
 from slskd_mcp.flow._services import MusicBrainzPort
-from slskd_mcp.flow._text import UUID, is_mbid, plain
+from slskd_mcp.flow._text import UUID, is_mbid
+from slskd_mcp.search import plain
 
 _RELEASE_URL = re.compile(rf"^https?://(?:[\w-]+\.)?musicbrainz\.org/release/({UUID})(?:[/?#].*)?$")
 

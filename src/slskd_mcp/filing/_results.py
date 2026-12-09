@@ -67,6 +67,18 @@ class Filed:
 
 
 @dataclass(frozen=True)
+class StagedFolder:
+    """What a staged folder holds, read in one pass over its audio files."""
+
+    embedded_release_id: str | None
+    """The unanimous non-empty `mb_albumid` of the audio files, else None."""
+    durations: tuple[float, ...]
+    """Durations (in seconds) of every readable audio file, in sorted path order."""
+    has_audio: bool
+    """Whether the folder or a subfolder holds an audio file."""
+
+
+@dataclass(frozen=True)
 class WeakMatch:
     """beets skipped the import: the files stay in Staging."""
 

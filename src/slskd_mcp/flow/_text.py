@@ -1,14 +1,8 @@
-"""Plain text, for Soulseek search text and for comparing titles; and MusicBrainz IDs."""
+"""MusicBrainz IDs: the ID shape and its URL form."""
 
 from __future__ import annotations
 
 import re
-
-
-def plain(text: str) -> str:
-    """`text` with punctuation removed and spaces collapsed."""
-    return " ".join(re.sub(r"[^\w\s]", " ", text).split())
-
 
 UUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 _MBID = re.compile(rf"^{UUID}$")

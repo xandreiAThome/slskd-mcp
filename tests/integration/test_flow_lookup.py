@@ -13,8 +13,8 @@ from slskd_mcp.flow import (
     NotFoundItem,
     RequestItem,
 )
+from tests.fakes.flow_world import world
 from tests.fakes.releases import US, ok_computer
-from tests.integration.test_flow import world
 
 pytestmark = pytest.mark.anyio
 

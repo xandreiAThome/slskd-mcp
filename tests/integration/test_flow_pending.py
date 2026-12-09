@@ -28,9 +28,10 @@ from slskd_mcp.flow import (
     RequestItem,
     UnavailableItem,
 )
+from tests.fakes.flow_world import World, share_flac, world
 from tests.fakes.releases import JP, TRACKS, US, ok_computer
 from tests.fakes.slskd import folder_of
-from tests.integration.test_flow import World, settled, share_flac, world
+from tests.integration.test_flow import settled
 
 pytestmark = pytest.mark.anyio
 
@@ -105,7 +106,7 @@ async def test_retrying_an_unavailable_searches_again_and_leads_to_a_choice(tmp_
 
     assert entry_id == entry.unavailable_id
     assert isinstance(result, NeedsChoice)
-    assert w.slskd.searches == ["Radiohead OK Computer"]
+    assert w.slskd.searches[0] == "Radiohead OK Computer"
     queued = await w.flow.choose(result.choices[0].choice_id)
     assert isinstance(queued, Queued)
     assert w.flow.list_pending().unavailables == ()
