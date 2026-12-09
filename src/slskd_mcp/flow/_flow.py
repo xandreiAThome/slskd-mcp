@@ -68,11 +68,15 @@ from slskd_mcp.flow._genre import (
     settle_thin_genre,
 )
 from slskd_mcp.flow._resolve import (
+    Ambiguous,
+    NotFoundResult,
+    Resolved,
     Wanted,
-    find_release_groups,
-    find_track,
-    match_track,
+    ambiguous_question,
+    musicbrainz_error_message,
     release_preference_key,
+    resolve_free_text,
+    resolve_mbid,
     soulseek_target,
     track_on,
 )
@@ -122,7 +126,7 @@ from slskd_mcp.flow._results import (
     UnavailableItem,
 )
 from slskd_mcp.flow._services import Services
-from slskd_mcp.flow._text import UUID, is_mbid, plain
+from slskd_mcp.flow._text import plain
 from slskd_mcp.genres import Decided, recording_genres_map, track_genres
 from slskd_mcp.ids import new_id
 from slskd_mcp.ranking import rank, track_file, unaccepted_tier, unchecked
@@ -145,7 +149,6 @@ STAGING_RECHECKS = (0.5, 1.0, 2.0)
 FILING_ATTEMPTS = 3
 """Failed filings in a row before a Download is held in Staging under a filing-failed Flag."""
 
-_RELEASE_URL = re.compile(rf"^https?://(?:[\w-]+\.)?musicbrainz\.org/release/({UUID})(?:[/?#].*)?$")
 _UNSAFE_PATH_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 
@@ -167,18 +170,6 @@ ALREADY_FILED_HINT = (
 FILING_RETRY_HINT = (
     "The files stay in the Staging folder. Fix the cause (the Library is writable, the disk "
     "has room), then retry, or dismiss it (delete_files removes the folder)."
-)
-
-MUSICBRAINZ_503_HINT = (
-    "You can search musicbrainz.org directly for the Release URL or MBID and retry "
-    "request_release with mbid (or ask the user for the MusicBrainz URL if you have no web "
-    "access)."
-)
-
-MUSICBRAINZ_503_TRACK_HINT = (
-    "You can search musicbrainz.org directly for the Release URL or MBID and retry "
-    "request_release with mbid alongside track (or ask the user for the MusicBrainz URL if "
-    "you have no web access)."
 )
 
 
@@ -350,100 +341,29 @@ class Flow:
         try:
             return await self._lookup_one(s, item)
         except (ServiceUnavailable, AuthRejected) as e:
-            message = str(e)
-            if (
-                isinstance(e, ServiceUnavailable)
-                and e.service == "musicbrainz"
-                and e.status_code == 503
-                and not item.mbid
-            ):
-                hint = MUSICBRAINZ_503_TRACK_HINT if item.track else MUSICBRAINZ_503_HINT
-                message = f"{message}. {hint}"
+            message = str(e) if item.mbid else musicbrainz_error_message(e, track=bool(item.track))
             return ItemError(item.describe(), e.service, message)
 
     async def _lookup_one(self, s: Services, item: RequestItem) -> LookupOutcome:
         if item.mbid:
-            return await self._lookup_by_mbid(s, item.mbid, track=item.track)
+            result = await resolve_mbid(s.musicbrainz, item.mbid, item.track)
+            if isinstance(result, NotFoundResult):
+                return NotFoundItem(item.mbid, result.reason)
+            return _lookup_resolved(result.release, None, result.track)
         wanted = Wanted(item.describe(), item.terms)
         if not (item.release or item.track or item.query):
             return NotFoundItem(wanted.input, "name a release, a track or a free-text query")
-        find = find_track if item.track else find_release_groups
-        found = await find(s.musicbrainz, wanted)
-        groups, wanted = found.groups, found.wanted
-        if not groups:
-            reason = (
-                f"MusicBrainz has no official Release matching {_searched_fields(item.terms)}, "
-                f"after {_listed(found.tried)}"
-            )
-            return NotFoundItem(wanted.input, reason)
-        if len(groups) > 1 or found.close:
-            question = (
-                f"MusicBrainz has nothing named exactly {wanted.input}. Did you mean one of these?"
-                if found.close
-                else f"Which of these did you mean by {wanted.input}?"
-            )
-            return LookupAmbiguous(wanted.input, question, tuple(groups))
-        summary = groups[0]
-        target = await soulseek_target(
+        found = await resolve_free_text(
             s.musicbrainz,
-            summary,
             wanted,
             preferred_countries=s.config.musicbrainz.preferred_countries,
         )
-        if target is None:
-            what = "with this Track " if wanted.terms.track else ""
-            return NotFoundItem(
-                wanted.input,
-                f"MusicBrainz lists no Release {what}in {summary.artist} - {summary.title}",
-            )
-        release = target.release
-        return LookupResolved(
-            release=release,
-            release_group_mbid=release.release_group_id or summary.id,
-            primary_type=release.primary_type or summary.primary_type,
-            secondary_types=release.secondary_types or summary.secondary_types,
-            tracks=release.tracks,
-            track=target.track,
-        )
-
-    async def _lookup_by_mbid(
-        self, s: Services, text: str, track: str | None = None
-    ) -> LookupOutcome:
-        mbid = _parse_release_id(text)
-        if mbid is None:
-            return NotFoundItem(text, "not a MusicBrainz Release ID or release URL")
-        release = await s.musicbrainz.lookup_release(mbid)
-        if release is None:
-            return NotFoundItem(text, "MusicBrainz has no Release with this ID")
-        matched_track: Track | None = None
-        if track is not None:
-            matches = match_track(release, track)
-            if len(matches) == 1:
-                matched_track = matches[0]
-            elif len(matches) > 1:
-                titles = ", ".join(t.title for t in matches)
-                return NotFoundItem(
-                    text,
-                    f"Multiple Tracks on {release.artist} - {release.title} match "
-                    f"{track!r}: {titles}. Retry with the exact Track title.",
-                )
-            else:
-                listed = ", ".join(t.title for t in release.tracks[:20])
-                extra = len(release.tracks) - 20
-                suffix = f" (and {extra} more)" if extra > 0 else ""
-                return NotFoundItem(
-                    text,
-                    f"No Track matching {track!r} on {release.artist} - {release.title}. "
-                    f"Tracks: {listed}{suffix}",
-                )
-        return LookupResolved(
-            release=release,
-            release_group_mbid=release.release_group_id,
-            primary_type=release.primary_type,
-            secondary_types=release.secondary_types,
-            tracks=release.tracks,
-            track=matched_track,
-        )
+        if isinstance(found, NotFoundResult):
+            return NotFoundItem((found.wanted or wanted).input, found.reason)
+        if isinstance(found, Ambiguous):
+            question = ambiguous_question(found.wanted, close=found.close)
+            return LookupAmbiguous(found.wanted.input, question, tuple(found.groups))
+        return _lookup_resolved(found.release, found.summary, found.track)
 
     # --- request_release -----------------------------------------------------------
 
@@ -461,15 +381,9 @@ class Flow:
             try:
                 results.append(await self._request_one(s, item, auto, allow_duplicate))
             except (ServiceUnavailable, AuthRejected) as e:
-                message = str(e)
-                if (
-                    isinstance(e, ServiceUnavailable)
-                    and e.service == "musicbrainz"
-                    and e.status_code == 503
-                    and not item.mbid
-                ):
-                    hint = MUSICBRAINZ_503_TRACK_HINT if item.track else MUSICBRAINZ_503_HINT
-                    message = f"{message}. {hint}"
+                message = (
+                    str(e) if item.mbid else musicbrainz_error_message(e, track=bool(item.track))
+                )
                 results.append(ItemError(item.describe(), e.service, message))
         return results
 
@@ -478,124 +392,98 @@ class Flow:
     ) -> ItemResult:
         suggestion = _Suggestion(item.genres)
         if item.mbid:
-            return await self._request_by_mbid(
-                s, item.mbid, auto, suggestion, allow_duplicate, track=item.track
+            result = await resolve_mbid(s.musicbrainz, item.mbid, item.track)
+            if isinstance(result, NotFoundResult):
+                return NotFoundItem(item.mbid, result.reason)
+            # A Release MBID names an edition, so it must match exactly: no other edition is
+            # ranked, and the Release group's editions aren't browsed.
+            search = _Search(
+                result.release_group,
+                result.release,
+                result.track,
+                auto,
+                exact_edition=True,
+                allow_duplicate=allow_duplicate,
+                pinned_edition=True,
             )
+            return await self._with_release(s, search, suggestion)
         wanted = Wanted(item.describe(), item.terms)
         if not (item.release or item.track or item.query):
             return NotFoundItem(wanted.input, "name a release, a track or a free-text query")
 
-        # 1. Resolve
-        find = find_track if item.track else find_release_groups
-        found = await find(s.musicbrainz, wanted)
-        groups, wanted = found.groups, found.wanted
-        if not groups:
-            elsewhere = await check_elsewhere(s, item.terms)
-            if elsewhere.in_musicbrainz is not None:
-                # MusicBrainz links the Discogs release after all.
-                summary = elsewhere.in_musicbrainz
-                return await self._with_release_group(
-                    s,
-                    summary,
-                    wanted,
-                    auto,
-                    suggestion,
-                    allow_duplicate,
-                    discogs_url=elsewhere.hit.url if elsewhere.hit else None,
-                )
-            hit = elsewhere.hit
-            reason = (
-                f"MusicBrainz has no official Release matching {_searched_fields(item.terms)}, "
-                f"after {_listed(found.tried)}"
-            )
-            flag = s.store.raise_flag(
-                Flag(
-                    id=new_id("fl"),
-                    kind="missing-release",
-                    subject=item.describe(),
-                    reason=reason,
-                    raised_at=s.clock.now(),
-                    request=item.terms,
-                    # The model's suggestion, for an override download filed once it resolves.
-                    genres=suggestion.genres,
-                    # Only the ID and URL are kept (Discogs' API terms).
-                    discogs_id=hit.release_id if hit else None,
-                    discogs_url=hit.url if hit else None,
-                )
-            )
-            return Flagged(
-                wanted.input,
-                reason,
-                elsewhere.hint,
-                flag.id,
-                discogs=hit,
-            )
-        if len(groups) > 1 or found.close:
-            question = (
-                f"MusicBrainz has nothing named exactly {wanted.input}. Did you mean one of these?"
-                if found.close
-                else f"Which of these did you mean by {wanted.input}?"
-            )
-            offered = self._offer_groups(s, groups, wanted, auto, suggestion, allow_duplicate)
-            return NeedsReleaseGroupChoice(wanted.input, question, offered)
-        return await self._with_release_group(
-            s, groups[0], wanted, auto, suggestion, allow_duplicate
+        found = await resolve_free_text(
+            s.musicbrainz,
+            wanted,
+            preferred_countries=s.config.musicbrainz.preferred_countries,
         )
-
-    async def _request_by_mbid(
-        self,
-        s: Services,
-        text: str,
-        auto: bool,
-        suggestion: _Suggestion,
-        allow_duplicate: bool = False,
-        track: str | None = None,
-    ) -> ItemResult:
-        mbid = _parse_release_id(text)
-        if mbid is None:
-            return NotFoundItem(text, "not a MusicBrainz Release ID or release URL")
-        release = await s.musicbrainz.lookup_release(mbid)
-        if release is None:
-            return NotFoundItem(text, "MusicBrainz has no Release with this ID")
-        matched_track: Track | None = None
-        if track is not None:
-            matches = match_track(release, track)
-            if len(matches) == 1:
-                matched_track = matches[0]
-            elif len(matches) > 1:
-                titles = ", ".join(t.title for t in matches)
-                return NotFoundItem(
-                    text,
-                    f"Multiple Tracks on {release.artist} - {release.title} match "
-                    f"{track!r}: {titles}. Retry with the exact Track title.",
-                )
-            else:
-                listed = ", ".join(t.title for t in release.tracks[:20])
-                extra = len(release.tracks) - 20
-                suffix = f" (and {extra} more)" if extra > 0 else ""
-                return NotFoundItem(
-                    text,
-                    f"No Track matching {track!r} on {release.artist} - {release.title}. "
-                    f"Tracks: {listed}{suffix}",
-                )
-        # A Release MBID names an edition, so it must match exactly: no other edition is
-        # ranked, and the Release group's editions aren't browsed.
-        group = ReleaseGroup(
-            release.release_group_id,
-            release.release_group_title or release.title,
-            release.artist,
-            (release,),
-        )
+        if isinstance(found, NotFoundResult):
+            return await self._request_missing(
+                s, item, found.wanted or wanted, found.reason, auto, suggestion, allow_duplicate
+            )
+        if isinstance(found, Ambiguous):
+            question = ambiguous_question(found.wanted, close=found.close)
+            offered = self._offer_groups(
+                s, found.groups, found.wanted, auto, suggestion, allow_duplicate
+            )
+            return NeedsReleaseGroupChoice(found.wanted.input, question, offered)
         search = _Search(
-            group,
-            release,
-            matched_track,
+            found.release_group,
+            found.release,
+            found.track,
             auto,
-            exact_edition=True,
+            exact_edition=False,
             allow_duplicate=allow_duplicate,
-            pinned_edition=True,
         )
         return await self._with_release(s, search, suggestion)
+
+    async def _request_missing(
+        self,
+        s: Services,
+        item: RequestItem,
+        wanted: Wanted,
+        reason: str,
+        auto: bool,
+        suggestion: _Suggestion,
+        allow_duplicate: bool,
+    ) -> ItemResult:
+        """Nothing in MusicBrainz fits: offer what Discogs links, or raise the missing-release
+        Flag."""
+        elsewhere = await check_elsewhere(s, item.terms)
+        if elsewhere.in_musicbrainz is not None:
+            # MusicBrainz links the Discogs release after all.
+            summary = elsewhere.in_musicbrainz
+            return await self._with_release_group(
+                s,
+                summary,
+                wanted,
+                auto,
+                suggestion,
+                allow_duplicate,
+                discogs_url=elsewhere.hit.url if elsewhere.hit else None,
+            )
+        hit = elsewhere.hit
+        flag = s.store.raise_flag(
+            Flag(
+                id=new_id("fl"),
+                kind="missing-release",
+                subject=item.describe(),
+                reason=reason,
+                raised_at=s.clock.now(),
+                request=item.terms,
+                # The model's suggestion, for an override download filed once it resolves.
+                genres=suggestion.genres,
+                # Only the ID and URL are kept (Discogs' API terms).
+                discogs_id=hit.release_id if hit else None,
+                discogs_url=hit.url if hit else None,
+            )
+        )
+        return Flagged(
+            wanted.input,
+            reason,
+            elsewhere.hint,
+            flag.id,
+            discogs=hit,
+        )
 
     async def _with_release_group(
         self,
@@ -1824,7 +1712,14 @@ class Flow:
             try:
                 outcome = await self._retry_entry(s, target, mbid)
             except (ServiceUnavailable, AuthRejected) as e:
-                outcome = ItemError(target.name, e.service, str(e))
+                message = (
+                    musicbrainz_error_message(
+                        e, track=bool(target.request and target.request.track)
+                    )
+                    if isinstance(target, Flag) and mbid is None
+                    else str(e)
+                )
+                outcome = ItemError(target.name, e.service, message)
             outcomes.append((target.id, outcome))
         return outcomes
 
@@ -1934,7 +1829,11 @@ class Flow:
                     s, flag, release, track, pinned_edition=mbid is not None
                 )
             case "missing-release":
-                item = RequestItem(mbid=mbid) if mbid is not None else _request_item(flag)
+                item = (
+                    replace(_request_item(flag), mbid=mbid)
+                    if mbid is not None
+                    else _request_item(flag)
+                )
                 result = await self._request_one(s, item, s.config.auto_download)
                 if not isinstance(result, Flagged | NotFoundItem | ItemError):
                     # Resolved in MusicBrainz: the normal request flow takes over.
@@ -1949,48 +1848,39 @@ class Flow:
         """The Release (and single Track) a missing-release Flag's original request names, now
         that MusicBrainz may have it; else the Flag, still standing."""
         item = _request_item(flag)
-        terms = item.terms
-        find = find_track if terms.track else find_release_groups
-        found = await find(s.musicbrainz, Wanted(item.describe(), terms))
-        if not found.groups:
-            reason = (
-                "MusicBrainz still has no official Release matching this, after "
-                f"{_listed(found.tried)}"
-            )
-        elif len(found.groups) > 1 or found.close:
-            reason = "MusicBrainz has several Release groups that could be this"
-        elif target := await soulseek_target(
+        result = await resolve_free_text(
             s.musicbrainz,
-            found.groups[0],
-            found.wanted,
+            Wanted(item.describe(), item.terms),
+            still=True,
             preferred_countries=s.config.musicbrainz.preferred_countries,
-        ):
-            return target.release, target.track
+        )
+        if isinstance(result, Resolved):
+            return result.release, result.track
+        if isinstance(result, Ambiguous):
+            groups = ", ".join(f"{g.title} ({g.id})" for g in result.groups)
+            reason = (
+                "MusicBrainz has several Release groups that could be it: "
+                f"{groups}. Retry with the MBID of the one that is right."
+            )
         else:
-            reason = f"MusicBrainz lists no Release of {found.groups[0].title} to file it by"
+            reason = result.reason
         return Flagged(flag.subject, reason, STAGED_MISSING_HINT, flag.id)
 
     async def _pin_request(
         self, s: Services, flag: Flag, mbid: str
     ) -> tuple[Release, Track | None] | NotFoundItem:
         """The Release `mbid` names, and on it the single Track the Flag's request asked for."""
-        pinned = await self._pinned(s, mbid)
-        if isinstance(pinned, NotFoundItem):
-            return pinned
         title = flag.request.track if flag.request else None
-        if not title:
-            return pinned, None
-        track = track_on(pinned, (), title)
-        if track is None:
-            return NotFoundItem(mbid, f"this Release has no Track named {title!r}")
-        return pinned, track
+        result = await resolve_mbid(s.musicbrainz, mbid, title)
+        if isinstance(result, NotFoundResult):
+            return NotFoundItem(mbid, result.reason)
+        return result.release, result.track
 
     async def _pinned(self, s: Services, mbid: str) -> Release | NotFoundItem:
-        release_id = _parse_release_id(mbid)
-        if release_id is None:
-            return NotFoundItem(mbid, "not a MusicBrainz Release ID or release URL")
-        release = await s.musicbrainz.lookup_release(release_id)
-        return release or NotFoundItem(mbid, "MusicBrainz has no Release with this ID")
+        result = await resolve_mbid(s.musicbrainz, mbid)
+        if isinstance(result, NotFoundResult):
+            return NotFoundItem(mbid, result.reason)
+        return result.release
 
     async def _file_deciding_genre(
         self,
@@ -2286,6 +2176,20 @@ def _targets(
     if unknown:
         raise NotFound(f"no Flag or Unavailable with ID {', '.join(unknown)}")
     return [by_id[i] for i in dict.fromkeys(ids)]
+
+
+def _lookup_resolved(
+    release: Release, summary: ReleaseGroupSummary | None, track: Track | None
+) -> LookupResolved:
+    """The stateless lookup of a Release; `summary`, when a search had it, fills the gaps."""
+    return LookupResolved(
+        release=release,
+        release_group_mbid=release.release_group_id or (summary.id if summary else ""),
+        primary_type=release.primary_type or (summary.primary_type if summary else None),
+        secondary_types=release.secondary_types or (summary.secondary_types if summary else ()),
+        tracks=release.tracks,
+        track=track,
+    )
 
 
 def _request_item(flag: Flag) -> RequestItem:
@@ -2632,15 +2536,6 @@ def _filing_notes(
     return tuple(notes)
 
 
-def _parse_release_id(text: str) -> str | None:
-    text = text.strip()
-    if is_mbid(text):
-        return text.lower()
-    if match := _RELEASE_URL.match(text):
-        return match.group(1).lower()
-    return None
-
-
 def _is_latin_letter(ch: str) -> bool:
     return unicodedata.category(ch).startswith("L") and "LATIN" in unicodedata.name(ch, "")
 
@@ -2723,26 +2618,6 @@ def _search_texts(
     if short := _short_fallback(release.artist, group_title or release.title):
         texts.append(short)
     return list(dict.fromkeys(texts))
-
-
-def _listed(things: Sequence[str]) -> str:
-    """ "a", "a and b", "a, b and c"."""
-    return " and ".join(filter(None, [", ".join(things[:-1]), things[-1]]))
-
-
-def _searched_fields(terms: SearchTerms) -> str:
-    """Format the non-empty search fields for a missing-release Flag reason."""
-    parts = [
-        f'{name}="{value}"'
-        for name, value in (
-            ("artist", terms.artist),
-            ("release", terms.release),
-            ("track", terms.track),
-            ("query", terms.query),
-        )
-        if value
-    ]
-    return ", ".join(parts) if parts else "this"
 
 
 def _question(release: Release, track: Track | None = None, *, fallback: bool = False) -> str:
