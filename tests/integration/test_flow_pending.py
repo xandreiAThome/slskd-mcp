@@ -675,6 +675,28 @@ async def test_a_missing_track_retry_on_a_musicbrainz_503_shows_the_track_hint(t
     assert "alongside track" in result.message
 
 
+async def test_a_retry_looking_up_a_release_id_gets_no_free_text_503_hint(tmp_path: Path):
+    w = world(tmp_path)
+    w.mb.add_group(ok_computer(), ok_computer(JP))
+    share_flac(w, "u")
+    [choice] = await w.flow.request([OK_COMPUTER])
+    assert isinstance(choice, NeedsChoice)
+    await w.flow.choose(choice.choices[0].choice_id)
+    w.slskd.complete(list(w.slskd.queued)[-1])
+    w.filer.weak_match("weak match (0.30): 1 Track(s) of the Release missing")
+    [report] = await w.flow.check_downloads()
+    assert report.flag_id is not None
+    # Filing looks the staged folder's embedded Release ID up: no free-text search runs.
+    w.filer.staged(w.staging / "Radiohead - OK Computer (1997)", embedded_release_id=JP)
+    w.mb.lookup_error = ServiceUnavailable("musicbrainz", "rate limited", status_code=503)
+
+    [(_, result)] = await w.flow.manage_pending("retry", ids=[report.flag_id])
+
+    assert isinstance(result, ItemError)
+    assert "rate limited" in result.message
+    assert "musicbrainz.org" not in result.message, "that hint is for a free-text search"
+
+
 async def test_a_staged_missing_single_track_files_only_that_track(tmp_path: Path):
     w = world(tmp_path)
     flag = await staged_override(

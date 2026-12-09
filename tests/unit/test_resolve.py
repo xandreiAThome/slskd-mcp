@@ -6,7 +6,7 @@ from dataclasses import replace
 
 import pytest
 
-from slskd_mcp.domain import SearchTerms, Track
+from slskd_mcp.domain import SearchMode, SearchTerms, Track
 from slskd_mcp.errors import AuthRejected, ServiceUnavailable
 from slskd_mcp.flow._resolve import (
     Ambiguous,
@@ -131,6 +131,19 @@ async def test_a_group_whose_releases_all_do_not_fit_is_not_found():
     assert result.reason == "MusicBrainz lists no Release in Radiohead - OK Computer"
 
 
+async def test_not_found_says_whether_a_release_group_was_found():
+    mb = FakeMusicBrainz()
+    mb.add_group(replace(ok_computer(), status="Bootleg"))
+
+    group_found = await resolve_free_text(mb, wanted())
+    nothing_found = await resolve_free_text(
+        mb, wanted(SearchTerms(artist="Nobody", release="Nothing"))
+    )
+
+    assert isinstance(group_found, NotFoundResult) and group_found.has_group is True
+    assert isinstance(nothing_found, NotFoundResult) and nothing_found.has_group is False
+
+
 async def test_preferred_countries_pick_the_edition():
     mb = FakeMusicBrainz()
     mb.add_group(ok_computer(), replace(ok_computer(JP), country="JP"))
@@ -141,6 +154,165 @@ async def test_preferred_countries_pick_the_edition():
 
     assert isinstance(default, Resolved) and default.release.id == US
     assert isinstance(japanese, Resolved) and japanese.release.id == JP
+
+
+async def test_a_bootleg_is_excluded_and_an_official_release_preferred():
+    mb = FakeMusicBrainz()
+    mb.add_group(
+        replace(ok_computer(), id="rel-boot", status="Bootleg"),
+        replace(ok_computer(), id="rel-pseudo", status="Pseudo-Release"),
+    )
+
+    result = await resolve_free_text(mb, wanted())
+
+    assert isinstance(result, Resolved)
+    assert result.release.id == "rel-pseudo"
+
+
+async def test_an_empty_exact_search_falls_through_to_a_looser_mode():
+    mb = FakeMusicBrainz()
+    mb.add_group(ok_computer(), found_by=SearchMode.DISMAX)
+
+    result = await resolve_free_text(mb, wanted())
+
+    assert isinstance(result, Resolved)
+    assert [mode for _, mode in mb.searches] == [*SearchMode]
+
+
+async def test_a_loose_search_that_returns_something_else_finds_nothing():
+    mb = FakeMusicBrainz()
+    mb.add_group(
+        replace(ok_computer(), title="Kid A", release_group_id="rg-kid"),
+        found_by=SearchMode.UNQUOTED,
+        any_terms=True,
+    )
+
+    result = await resolve_free_text(mb, wanted())
+
+    assert isinstance(result, NotFoundResult)
+    assert [mode for _, mode in mb.searches] == [*SearchMode, *SearchMode]
+
+
+async def test_the_artist_is_browsed_after_every_search():
+    mb = FakeMusicBrainz()
+    mb.add_group(ok_computer(), found_by=None)
+
+    result = await resolve_free_text(mb, wanted())
+
+    assert isinstance(result, Resolved)
+    assert len(mb.searches) == 3
+    assert mb.browsed_artists == ["artist-Radiohead"]
+
+
+async def test_artists_tied_by_name_are_each_browsed():
+    mb = FakeMusicBrainz()
+    mb.add_group(ok_computer(), found_by=None, artist_id="radiohead-1")
+    mb.add_group(
+        replace(ok_computer(JP), release_group_id="rg-b"), found_by=None, artist_id="radiohead-2"
+    )
+
+    result = await resolve_free_text(mb, wanted())
+
+    assert isinstance(result, Ambiguous)
+    assert {g.id for g in result.groups} == {ok_computer().release_group_id, "rg-b"}
+    assert mb.browsed_artists == ["radiohead-1", "radiohead-2"]
+
+
+async def test_only_the_groups_tied_at_the_top_score_are_offered():
+    mb = FakeMusicBrainz()
+    mb.add_group(ok_computer())
+    mb.add_group(replace(ok_computer(JP), release_group_id="rg-other"), score=80)
+
+    result = await resolve_free_text(mb, wanted())
+
+    assert isinstance(result, Resolved)
+    assert result.summary is not None and result.summary.id == ok_computer().release_group_id
+
+
+PARANOID = SearchTerms(artist="Radiohead", track="Paranoid Android")
+
+
+def track_wanted() -> Wanted:
+    return Wanted("Radiohead, track: Paranoid Android", PARANOID)
+
+
+async def test_a_track_request_prefers_the_album_release_group():
+    mb = FakeMusicBrainz()
+    mb.add_group(
+        replace(ok_computer(), id="rel-single", release_group_id="rg-single", primary_type="Single")
+    )
+    mb.add_group(replace(ok_computer(), id="rel-ep", release_group_id="rg-ep", primary_type="EP"))
+    mb.add_group(
+        replace(ok_computer(), id="rel-album", release_group_id="rg-album", primary_type="Album")
+    )
+
+    result = await resolve_free_text(mb, track_wanted())
+
+    assert isinstance(result, Resolved)
+    assert result.summary is not None and result.summary.id == "rg-album"
+
+
+async def test_a_track_request_prefers_a_primary_type_tier_over_no_secondary_types():
+    mb = FakeMusicBrainz()
+    mb.add_group(
+        replace(
+            ok_computer(),
+            id="rel-single",
+            release_group_id="rg-single",
+            primary_type="Single",
+            secondary_types=(),
+        )
+    )
+    mb.add_group(
+        replace(
+            ok_computer(),
+            id="rel-comp",
+            release_group_id="rg-comp",
+            primary_type="Album",
+            secondary_types=("Compilation",),
+        )
+    )
+
+    result = await resolve_free_text(mb, track_wanted())
+
+    assert isinstance(result, Resolved)
+    assert result.summary is not None and result.summary.id == "rg-comp"
+
+
+async def test_a_track_request_prefers_no_secondary_types_within_a_primary_type():
+    mb = FakeMusicBrainz()
+    mb.add_group(
+        replace(
+            ok_computer(),
+            id="rel-ep-live",
+            release_group_id="rg-ep-live",
+            primary_type="EP",
+            secondary_types=("Live",),
+        )
+    )
+    mb.add_group(
+        replace(
+            ok_computer(),
+            id="rel-ep",
+            release_group_id="rg-ep",
+            primary_type="EP",
+            secondary_types=(),
+        )
+    )
+    mb.add_group(
+        replace(
+            ok_computer(),
+            id="rel-single",
+            release_group_id="rg-single",
+            primary_type="Single",
+            secondary_types=(),
+        )
+    )
+
+    result = await resolve_free_text(mb, track_wanted())
+
+    assert isinstance(result, Resolved)
+    assert result.summary is not None and result.summary.id == "rg-ep"
 
 
 # --- resolve_mbid --------------------------------------------------------------------------

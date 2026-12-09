@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import os
 import shutil
+import wave
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -708,6 +709,16 @@ async def test_a_weak_match_with_a_subfolder_leaves_everything_in_staging(tmp_pa
     assert all(p.exists() for p in [*staged, extra])
 
 
+def _write_silence_wav(path: Path, seconds: float) -> None:
+    """A valid WAV of `seconds` of silence: an audio file of any length, without a fixture."""
+    sample_rate = 8000
+    with wave.open(str(path), "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(sample_rate)
+        wav.writeframes(b"\x00\x00" * int(sample_rate * seconds))
+
+
 def _tag_albumid(path: Path, mbid: str | None) -> None:
     tags = mutagen.flac.FLAC(path)
     if mbid is None:
@@ -731,14 +742,19 @@ async def test_inspect_staged_reads_the_unanimous_embedded_release_id(tmp_path: 
     assert staged.embedded_release_id == MBID
 
 
-async def test_inspect_staged_reads_every_audio_duration(tmp_path: Path):
+async def test_inspect_staged_reads_every_audio_duration_in_path_order(tmp_path: Path):
     f = Folders(tmp_path)
-    stage_release(f.staged, ok_computer())
+    f.staged.mkdir(parents=True)
+    # Distinct lengths, named so that path order is not duration order.
+    _write_silence_wav(f.staged / "01 - Long.wav", 3.0)
+    _write_silence_wav(f.staged / "02 - Short.wav", 1.0)
+    _write_silence_wav(f.staged / "10 - Medium.wav", 2.0)
     (f.staged / "cover.jpg").write_bytes(b"img")
 
     staged = await f.filer().inspect_staged(f.staged)
 
-    assert staged.durations == (1.0, 1.0, 1.0)
+    assert staged.durations == (3.0, 1.0, 2.0)
+    assert staged.has_audio is True
 
 
 async def test_inspect_staged_reports_audio_in_a_subfolder(tmp_path: Path):

@@ -83,49 +83,6 @@ async def test_release_groups_tied_at_the_top_score_are_a_release_group_choice(t
     assert isinstance(await w.flow.choose(result.choices[1].choice_id), ChoiceExpired)
 
 
-async def test_a_lower_scored_release_group_is_not_offered(tmp_path: Path):
-    w = free_text_world(tmp_path)
-    w.mb.add_group(ok_computer())
-    w.mb.add_group(replace(ok_computer(JP), release_group_id=OTHER_GROUP), score=80)
-    share_flac(w, "u")
-
-    [result] = await w.flow.request([OK_COMPUTER])
-
-    assert isinstance(result, NeedsChoice)
-
-
-async def test_an_empty_search_retries_unquoted_then_dismax(tmp_path: Path):
-    w = free_text_world(tmp_path)
-    w.mb.add_group(ok_computer(), found_by=SearchMode.DISMAX)
-    share_flac(w, "u")
-
-    [result] = await w.flow.request([OK_COMPUTER])
-
-    assert isinstance(result, NeedsChoice)
-    assert w.mb.searches == [
-        ("release", SearchMode.EXACT),
-        ("release", SearchMode.UNQUOTED),
-        ("release", SearchMode.DISMAX),
-    ]
-
-
-async def test_a_loose_search_returning_something_else_counts_as_finding_nothing(
-    tmp_path: Path,
-):
-    w = free_text_world(tmp_path)
-    w.mb.add_group(
-        replace(ok_computer(), title="Kid A", release_group_id=OTHER_GROUP),
-        found_by=SearchMode.UNQUOTED,
-        any_terms=True,
-    )
-    share_flac(w, "u")
-
-    [result] = await w.flow.request([OK_COMPUTER])
-
-    assert isinstance(result, Flagged)
-    assert [mode for _, mode in w.mb.searches] == [*SearchMode, *SearchMode]
-
-
 async def test_a_close_match_from_a_loose_search_is_asked_about_not_picked(tmp_path: Path):
     w = free_text_world(tmp_path)
     w.mb.add_group(ok_computer(), found_by=SearchMode.DISMAX, any_terms=True)
@@ -154,18 +111,6 @@ async def test_an_ampersand_and_and_name_the_same_artist(tmp_path: Path):
     # Picked, not asked about as a close match; nobody shares it.
     assert isinstance(result, UnavailableItem)
     assert result.release.title == "Bookends"
-
-
-async def test_browsing_the_artists_release_groups_comes_after_every_search(tmp_path: Path):
-    w = free_text_world(tmp_path)
-    w.mb.add_group(ok_computer(), found_by=None)
-    share_flac(w, "u")
-
-    [result] = await w.flow.request([OK_COMPUTER])
-
-    assert isinstance(result, NeedsChoice)
-    assert len(w.mb.searches) == 3
-    assert w.mb.browsed_artists == ["artist-Radiohead"]
 
 
 async def test_a_release_missing_after_every_retry_is_flagged_and_nothing_downloads(
@@ -199,26 +144,6 @@ async def test_a_missing_free_text_query_names_only_the_searches_that_ran(tmp_pa
     assert "exact" in result.reason and "dismax" in result.reason
     assert "unquoted" not in result.reason
     assert "artist" not in result.reason
-
-
-async def test_artists_tied_by_name_are_each_browsed(tmp_path: Path):
-    w = free_text_world(tmp_path)
-    w.mb.add_group(ok_computer(), found_by=None, artist_id="radiohead-1")
-    w.mb.add_group(
-        replace(ok_computer(JP), release_group_id=OTHER_GROUP),
-        found_by=None,
-        artist_id="radiohead-2",
-    )
-    share_flac(w, "u")
-
-    [result] = await w.flow.request([OK_COMPUTER])
-
-    assert w.mb.browsed_artists == ["radiohead-1", "radiohead-2"]
-    assert isinstance(result, NeedsReleaseGroupChoice)
-    assert {c.release_group.id for c in result.choices} == {
-        ok_computer().release_group_id,
-        OTHER_GROUP,
-    }
 
 
 async def test_a_free_text_query_is_searched(tmp_path: Path):
@@ -534,101 +459,6 @@ async def test_same_titled_album_ep_and_single_are_offered_with_primary_type(tmp
         ("rg-ep", "EP"),
         ("rg-single", "Single"),
     ]
-
-
-async def test_single_track_prefers_album_over_ep_over_single(tmp_path: Path):
-    w = free_text_world(tmp_path)
-    single = replace(
-        ok_computer(), id="rel-single", release_group_id="rg-single", primary_type="Single"
-    )
-    ep = replace(ok_computer(), id="rel-ep", release_group_id="rg-ep", primary_type="EP")
-    album = replace(
-        ok_computer(), id="rel-album", release_group_id="rg-album", primary_type="Album"
-    )
-    w.mb.add_group(single)
-    w.mb.add_group(ep)
-    w.mb.add_group(album)
-    share_flac(w, "u")
-
-    [result] = await w.flow.request([RequestItem(artist="Radiohead", track="Paranoid Android")])
-
-    assert isinstance(result, NeedsChoice)
-    assert result.release.release_group_id == "rg-album"
-
-
-async def test_single_track_prefers_primary_type_tier_over_no_secondary_types(tmp_path: Path):
-    w = free_text_world(tmp_path)
-    single = replace(
-        ok_computer(),
-        id="rel-single",
-        release_group_id="rg-single",
-        primary_type="Single",
-        secondary_types=(),
-    )
-    comp = replace(
-        ok_computer(),
-        id="rel-comp",
-        release_group_id="rg-comp",
-        primary_type="Album",
-        secondary_types=("Compilation",),
-    )
-    w.mb.add_group(single)
-    w.mb.add_group(comp)
-    share_flac(w, "u")
-
-    [result] = await w.flow.request([RequestItem(artist="Radiohead", track="Paranoid Android")])
-
-    assert isinstance(result, NeedsChoice)
-    assert result.release.release_group_id == "rg-comp"
-
-
-async def test_single_track_prefers_no_secondary_types_within_same_primary_type_tier(
-    tmp_path: Path,
-):
-    w = free_text_world(tmp_path)
-    live_ep = replace(
-        ok_computer(),
-        id="rel-ep-live",
-        release_group_id="rg-ep-live",
-        primary_type="EP",
-        secondary_types=("Live",),
-    )
-    studio_ep = replace(
-        ok_computer(),
-        id="rel-ep",
-        release_group_id="rg-ep",
-        primary_type="EP",
-        secondary_types=(),
-    )
-    single = replace(
-        ok_computer(),
-        id="rel-single",
-        release_group_id="rg-single",
-        primary_type="Single",
-        secondary_types=(),
-    )
-    w.mb.add_group(live_ep)
-    w.mb.add_group(studio_ep)
-    w.mb.add_group(single)
-    share_flac(w, "u")
-
-    [result] = await w.flow.request([RequestItem(artist="Radiohead", track="Paranoid Android")])
-
-    assert isinstance(result, NeedsChoice)
-    assert result.release.release_group_id == "rg-ep"
-
-
-async def test_pseudo_release_fallback_excludes_bootleg_and_prefers_official(tmp_path: Path):
-    w = free_text_world(tmp_path)
-    bootleg = replace(ok_computer(), id="rel-boot", status="Bootleg")
-    pseudo = replace(ok_computer(), id="rel-pseudo", status="Pseudo-Release")
-    w.mb.add_group(bootleg, pseudo)
-    share_flac(w, "u")
-
-    [result] = await w.flow.request([OK_COMPUTER])
-
-    assert isinstance(result, NeedsChoice)
-    assert result.release.id == "rel-pseudo"
 
 
 # --- Soulseek search fallbacks (classical / long titles) ---------------------------

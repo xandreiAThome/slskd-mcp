@@ -413,6 +413,8 @@ class Flow:
             preferred_countries=s.config.musicbrainz.preferred_countries,
         )
         if isinstance(found, NotFoundResult):
+            if found.has_group:
+                return NotFoundItem((found.wanted or wanted).input, found.reason)
             return await self._request_missing(
                 s, item, found.wanted or wanted, found.reason, auto, suggestion, allow_duplicate
             )
@@ -1708,13 +1710,14 @@ class Flow:
             try:
                 outcome = await self._retry_entry(s, target, mbid)
             except (ServiceUnavailable, AuthRejected) as e:
-                message = (
-                    musicbrainz_error_message(
+                # The 503 hint is about a free-text search; a retry with an mbid, or of a Flag
+                # that looks a Release ID up, has nothing to search by hand.
+                if isinstance(target, Flag) and target.kind == "missing-release" and mbid is None:
+                    message = musicbrainz_error_message(
                         e, track=bool(target.request and target.request.track)
                     )
-                    if isinstance(target, Flag) and mbid is None
-                    else str(e)
-                )
+                else:
+                    message = str(e)
                 outcome = ItemError(target.name, e.service, message)
             outcomes.append((target.id, outcome))
         return outcomes
@@ -1790,10 +1793,10 @@ class Flow:
                 release, track = flag.release, flag.track
                 pinned_edition = flag.pinned_edition or mbid is not None
                 if mbid is not None:
-                    pinned = await self._pinned(s, mbid)
-                    if isinstance(pinned, NotFoundItem):
-                        return pinned
-                    release = pinned
+                    pinned = await resolve_mbid(s.musicbrainz, mbid)
+                    if isinstance(pinned, NotFoundResult):
+                        return NotFoundItem(mbid, pinned.reason)
+                    release = pinned.release
                     if track is not None:
                         track = track_on(release, {track.recording_id}, track.title)
                 if release is None or flag.staging_subfolder is None:
@@ -1812,11 +1815,17 @@ class Flow:
             case "missing-release" if flag.staging_subfolder is not None:
                 # An override download is staged: import it once MusicBrainz has the Release,
                 # found again from the original request, or pinned by the mbid.
-                resolved = await (
-                    self._resolve_request(s, flag)
-                    if mbid is None
-                    else self._pin_request(s, flag, mbid)
-                )
+                resolved: tuple[Release, Track | None] | NotFoundItem | Flagged
+                if mbid is None:
+                    resolved = await self._resolve_request(s, flag)
+                else:
+                    title = flag.request.track if flag.request else None
+                    pinned = await resolve_mbid(s.musicbrainz, mbid, title)
+                    resolved = (
+                        NotFoundItem(mbid, pinned.reason)
+                        if isinstance(pinned, NotFoundResult)
+                        else (pinned.release, pinned.track)
+                    )
                 if isinstance(resolved, NotFoundItem | Flagged):
                     return resolved
                 # Nothing was decided for an override download: decide the genre now.
@@ -1861,22 +1870,6 @@ class Flow:
         else:
             reason = result.reason
         return Flagged(flag.subject, reason, STAGED_MISSING_HINT, flag.id)
-
-    async def _pin_request(
-        self, s: Services, flag: Flag, mbid: str
-    ) -> tuple[Release, Track | None] | NotFoundItem:
-        """The Release `mbid` names, and on it the single Track the Flag's request asked for."""
-        title = flag.request.track if flag.request else None
-        result = await resolve_mbid(s.musicbrainz, mbid, title)
-        if isinstance(result, NotFoundResult):
-            return NotFoundItem(mbid, result.reason)
-        return result.release, result.track
-
-    async def _pinned(self, s: Services, mbid: str) -> Release | NotFoundItem:
-        result = await resolve_mbid(s.musicbrainz, mbid)
-        if isinstance(result, NotFoundResult):
-            return NotFoundItem(mbid, result.reason)
-        return result.release
 
     async def _file_deciding_genre(
         self,

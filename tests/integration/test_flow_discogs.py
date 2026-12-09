@@ -13,6 +13,7 @@ from slskd_mcp.flow import (
     ElsewhereUrlSet,
     Flagged,
     NeedsChoice,
+    NotFoundItem,
     RequestItem,
     UnavailableItem,
 )
@@ -90,6 +91,21 @@ async def test_a_discogs_release_already_linked_in_musicbrainz_raises_no_flag(tm
 
     assert isinstance(result, NeedsChoice)
     assert result.release.id == US
+    assert w.flow.list_pending().flags == ()
+
+
+async def test_a_group_whose_releases_all_do_not_fit_is_not_found_and_not_flagged(
+    tmp_path: Path,
+):
+    w = world(tmp_path, discogs_token="tok")
+    w.discogs.add("Radiohead", "OK Computer", OK_COMPUTER_ON_DISCOGS)
+    w.mb.add_group(replace(ok_computer(), status="Bootleg"))
+
+    [result] = await w.flow.request([RequestItem(artist="Radiohead", release="OK Computer")])
+
+    assert isinstance(result, NotFoundItem)
+    assert result.reason == "MusicBrainz lists no Release in Radiohead - OK Computer"
+    assert w.discogs.searches == [], "MusicBrainz has the Release group: nothing is missing"
     assert w.flow.list_pending().flags == ()
 
 

@@ -43,19 +43,19 @@ async def test_a_seeded_download_that_completes_is_filed_and_no_longer_followed(
 
 async def test_a_seeded_duplicate_download_is_reported_as_a_duplicate(tmp_path: Path):
     w = world(tmp_path)
-    copy = Duplicate(
+    existing = Duplicate(
         kind="same-release",
         artist="Radiohead",
         title="OK Computer",
         release_id=US,
         same_release=True,
     )
-    seeded_download(w, duplicate_of=(copy,))
+    seeded_download(w, duplicate_of=(existing,))
 
     [report] = await w.flow.check_downloads()
 
     assert report.state == "duplicate"
-    assert report.duplicates == (copy,)
+    assert report.duplicates == (existing,)
     assert report.actions == ("discard", "file_anyway")
 
 
