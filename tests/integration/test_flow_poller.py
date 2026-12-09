@@ -11,8 +11,8 @@ import pytest
 from slskd_mcp.domain import TransferPhase
 from slskd_mcp.errors import NotFound
 from slskd_mcp.flow import Queued, RequestItem
+from tests.fakes.flow_world import share_flac, world
 from tests.fakes.releases import US
-from tests.integration.test_flow import share_flac, world
 
 pytestmark = pytest.mark.anyio
 

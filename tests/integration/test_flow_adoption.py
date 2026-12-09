@@ -18,9 +18,9 @@ from slskd_mcp.flow import (
     RequestItem,
 )
 from tests.fakes.audio import stage_release
+from tests.fakes.flow_world import World, share_flac, world
 from tests.fakes.releases import JP, US, ok_computer
 from tests.fakes.subsonic import ok_computer_in_library
-from tests.integration.test_flow import World, share_flac, world
 
 pytestmark = pytest.mark.anyio
 

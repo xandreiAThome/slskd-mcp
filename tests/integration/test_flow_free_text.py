@@ -19,9 +19,9 @@ from slskd_mcp.flow import (
     RequestItem,
     UnavailableItem,
 )
+from tests.fakes.flow_world import World, share_flac, world
 from tests.fakes.releases import JP, TRACKS, US, ok_computer
 from tests.fakes.slskd import folder_of
-from tests.integration.test_flow import World, share_flac, world
 
 pytestmark = pytest.mark.anyio
 
