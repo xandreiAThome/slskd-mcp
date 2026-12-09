@@ -75,7 +75,7 @@ layers = [
     "slskd_mcp.__main__ : slskd_mcp.server : slskd_mcp.setup : slskd_mcp.health",
     "slskd_mcp.flow",
     "slskd_mcp.duplicates",
-    "slskd_mcp.ranking | slskd_mcp.genres | slskd_mcp.filing | slskd_mcp.state | slskd_mcp.clients | slskd_mcp.config",
+    "slskd_mcp.ranking | slskd_mcp.genres | slskd_mcp.search | slskd_mcp.filing | slskd_mcp.state | slskd_mcp.clients | slskd_mcp.config",
     "slskd_mcp.domain | slskd_mcp.errors | slskd_mcp.ids",
 ]
 
@@ -91,6 +91,7 @@ source_modules = [
     "slskd_mcp.duplicates",
     "slskd_mcp.ranking",
     "slskd_mcp.genres",
+    "slskd_mcp.search",
     "slskd_mcp.filing",
     "slskd_mcp.state",
     "slskd_mcp.config",
@@ -112,6 +113,7 @@ source_modules = [
     "slskd_mcp.duplicates",
     "slskd_mcp.ranking",
     "slskd_mcp.genres",
+    "slskd_mcp.search",
     "slskd_mcp.filing",
     "slskd_mcp.state",
     "slskd_mcp.clients",
@@ -135,6 +137,7 @@ source_modules = [
     "slskd_mcp.duplicates",
     "slskd_mcp.ranking",
     "slskd_mcp.genres",
+    "slskd_mcp.search",
     "slskd_mcp.state",
     "slskd_mcp.clients",
     "slskd_mcp.config",
@@ -157,6 +160,7 @@ source_modules = [
     "slskd_mcp.duplicates",
     "slskd_mcp.ranking",
     "slskd_mcp.genres",
+    "slskd_mcp.search",
     "slskd_mcp.filing",
     "slskd_mcp.clients",
     "slskd_mcp.config",
@@ -186,6 +190,21 @@ forbidden_modules = [
 name = "genres is pure: no config, state, clients or third-party packages"
 type = "forbidden"
 source_modules = ["slskd_mcp.genres"]
+forbidden_modules = [
+    "httpx",
+    "mcp",
+    "mcp_types",
+    "pydantic",
+    "anyio",
+    "platformdirs",
+    "sqlalchemy",
+    "alembic",
+]
+
+[[tool.importlinter.contracts]]
+name = "search is pure: no config, clients or third-party packages"
+type = "forbidden"
+source_modules = ["slskd_mcp.search"]
 forbidden_modules = [
     "httpx",
     "mcp",
