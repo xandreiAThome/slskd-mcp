@@ -32,7 +32,7 @@ src/slskd_mcp/
   setup/               the `slskd-mcp setup` CLI and client registration
 
 tests/
-  unit/                pure modules: ranking, genres, search, config, setup
+  unit/                pure modules: ranking, genres, search, config, setup; flow/_resolve over fakes (see Tests)
   clients/             each client against recorded fixtures
   integration/         filing with real beets, state with real SQLite, flow with fakes
   tools/               the MCP server driven in process
@@ -146,6 +146,7 @@ A seam exists only where something actually varies:
 ## Tests
 
 - **Test through the interface.** Each package is tested through what its `__init__.py` exports. A test that needs a private function is a sign the interface is the wrong shape.
+  - **Exception: a private module that a ticket names as a test seam.** When a ticket asks for table-driven tests of one private module inside a package, because driving every case through the package's interface would repeat the same setup per case, those tests may import that module directly. They test only that module's own functions, over the shared fakes, and live in `tests/unit/`. Today this is `flow/_resolve.py`, tested in `tests/unit/test_resolve.py` with `tests/fakes/musicbrainz.py`. Don't export the module from `__init__.py` to avoid this.
 - **Fixtures:** recorded from a real service once, trimmed to what the test needs, with secrets and usernames replaced. Name each file after the case (`release-ok-computer.json`, `batch-partial-failure.json`). A state that can't be recorded yet, such as a failure nobody has seen, may be hand-written from the researched shape; record it when it comes up. While both kinds exist for a service, recordings carry a `recorded-` prefix.
 - **Fakes** implement the same interface as the real adapter and are shared from `tests/fakes/`; each test builds its scenario through the fake's setup methods.
 - `flow` tests: fake clients, fake filer, fake clock, real `Store`.
