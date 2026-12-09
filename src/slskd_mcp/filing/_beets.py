@@ -73,6 +73,7 @@ from slskd_mcp.filing._results import (
     Filed,
     FiledFile,
     PathCollision,
+    StagedFolder,
     ToFile,
     WeakMatch,
 )
@@ -274,33 +275,6 @@ def retag_genre(
             raise FilingFailed(f"could not rewrite the genre tag of {path}: {e}") from e
 
 
-async def embedded_release_id(folder: Path) -> str | None:
-    """The embedded MusicBrainz Release ID (`mb_albumid`) when every audio file in `folder`
-    agrees on the same non-empty value; else None."""
-    return await anyio.to_thread.run_sync(_embedded_release_id_sync, folder)
-
-
-async def staged_audio_durations(folder: Path) -> tuple[float, ...]:
-    """Durations (in seconds) of every readable audio file under `folder`, in sorted path order."""
-    return await anyio.to_thread.run_sync(_staged_audio_durations_sync, folder)
-
-
-def _staged_audio_durations_sync(folder: Path) -> tuple[float, ...]:
-    if not folder.is_dir():
-        return ()
-    durations: list[float] = []
-    for root, _, filenames in os.walk(folder):
-        base = Path(root)
-        for name in sorted(filenames):
-            path = base / name
-            try:
-                tags: Any = MediaFile(os.fsencode(path))
-            except (OSError, UnreadableFileError, FileTypeError):
-                continue
-            durations.append(float(tags.length or 0.0))
-    return tuple(durations)
-
-
 _AUDIO_EXTENSIONS = frozenset(
     {
         "flac",
@@ -323,45 +297,44 @@ _AUDIO_EXTENSIONS = frozenset(
 )
 
 
-def has_audio_files(folder: Path) -> bool:
-    """Whether `folder` (or any subdirectory) contains at least one audio file."""
-    if not folder.is_dir():
-        return False
-    for _, _, filenames in os.walk(folder):
-        for name in filenames:
-            if name.rpartition(".")[2].lower() in _AUDIO_EXTENSIONS:
-                return True
-    return False
-
-
 _UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
 
-def _embedded_release_id_sync(folder: Path) -> str | None:
+def inspect_staged_sync(folder: Path) -> StagedFolder:
     if not folder.is_dir():
-        return None
-    found: str | None = None
+        return StagedFolder(None, (), False)
+    embedded: str | None = None
+    unanimous = True
+    durations: list[float] = []
+    has_audio = False
     for root, _, filenames in os.walk(folder):
         base = Path(root)
         for name in sorted(filenames):
+            if name.rpartition(".")[2].lower() in _AUDIO_EXTENSIONS:
+                has_audio = True
             path = base / name
             try:
                 tags: Any = MediaFile(os.fsencode(path))
             except FileTypeError:
                 if path.suffix.lstrip(".").lower() in _AUDIO_EXTENSIONS:
-                    return None
+                    unanimous = False
                 continue
             except (OSError, UnreadableFileError):
-                return None
+                unanimous = False
+                continue
+            durations.append(float(tags.length or 0.0))
+            if not unanimous:
+                continue
             raw = str(tags.mb_albumid).strip() if tags.mb_albumid else ""
             if not raw:
-                return None
+                unanimous = False
+                continue
             mbid = raw.lower() if _UUID.match(raw) else raw
-            if found is None:
-                found = mbid
-            elif found != mbid:
-                return None
-    return found
+            if embedded is None:
+                embedded = mbid
+            elif embedded != mbid:
+                unanimous = False
+    return StagedFolder(embedded if unanimous else None, tuple(durations), has_audio)
 
 
 async def scan_ready(ready: Path) -> IndexHits:

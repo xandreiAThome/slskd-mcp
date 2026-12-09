@@ -26,7 +26,7 @@ from slskd_mcp.domain import (
     UserResponse,
 )
 from slskd_mcp.duplicates import LibraryIndexPort
-from slskd_mcp.filing import Filed, ToFile, WeakMatch
+from slskd_mcp.filing import Filed, StagedFolder, ToFile, WeakMatch
 from slskd_mcp.state import Store
 
 
@@ -63,6 +63,7 @@ class DiscogsPort(Protocol):
 
 class FilerPort(Protocol):
     async def file(self, to_file: ToFile) -> Filed | WeakMatch: ...
+    async def inspect_staged(self, folder: Path) -> StagedFolder: ...
     async def retag_genre(
         self,
         paths: Sequence[Path],
