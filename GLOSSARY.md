@@ -24,6 +24,10 @@ _Avoid_: Artist string, artist list
 
 ### Workflow
 
+**Search text**:
+One query sent to Soulseek for a wanted **Release** or **Track**. A wanted **Release** has an ordered list of them, from most to least specific, and they are tried in turn until one finds a **Candidate**.
+_Avoid_: Fallback search, fallback query
+
 **Candidate**:
 One Soulseek user's folder that might hold a wanted **Release**; what gets ranked and offered for download.
 _Avoid_: Result, match, source
@@ -32,9 +36,29 @@ _Avoid_: Result, match, source
 One **Release** (or single **Track**) queued from one **Candidate**, followed from the moment it is queued until it reaches the **Ready folder** or fails.
 _Avoid_: Transfer (one file), job, batch. "Batch" is kept only for slskd's own object, the files queued for one **Download** (`QueuedBatch`, `batch_id`).
 
+**Settled**:
+A **Download** whose transfers are done, so no more waiting can change it: filed, flagged, a **Duplicate**, waiting for a **Fallback** choice, **Unavailable**, or failed.
+_Avoid_: Finished, done
+
+**Fallback**:
+A new **Download** of the same **Release** (or **Track**) from another **Candidate**, after the first **Download** failed. Uploaders that already failed are left out.
+_Avoid_: Retry (that is the same **Candidate** again)
+
 **Staging folder**:
 Where slskd puts completed downloads before they are tagged.
 _Avoid_: Temp folder, downloads folder
+
+**Filing**:
+Tagging a staged **Release** (or **Track**) with its MusicBrainz metadata and moving it into the **Ready folder**.
+_Avoid_: Importing (beets' word), moving
+
+**Edition fallback**:
+If a staged folder does not match the wanted **Release**, **Filing** it as another **Release** in the same **Release group**.
+_Avoid_: Release group fallback
+
+**Pinned Release**:
+A **Release** that the user names by its MusicBrainz ID. It is filed as exactly that **Release**, with no **Edition fallback**.
+_Avoid_: Pinned edition, exact edition
 
 **Ready folder**:
 Where tagged, verified **Releases** wait for the user to move into the **Library**.
@@ -49,8 +73,16 @@ A wanted **Release** (or **Track**) that is already in the **Library**, already 
 _Avoid_: Copy, already-have
 
 **Flag**:
-A report to the user that something needs manual curation on MusicBrainz, such as a missing release or a too-thin genre, or that a staged **Release** keeps failing to tag and needs the cause fixed. A **Flag** is either **blocking** (the **Release** is held in the **Staging folder** until it is resolved) or **advisory** (the **Release** is already in the **Ready folder** and only needs a contribution back to MusicBrainz). The user can dismiss any **Flag**, or override a thin-genre **Flag** to accept the current genres.
+A report to the user that something needs manual curation on MusicBrainz, such as a missing release or a too-thin genre, or that a staged **Release** keeps failing to tag and needs the cause fixed. A **Flag** is either **blocking** (the **Release** is held in the **Staging folder** until it is resolved) or **advisory** (the **Release** is already in the **Ready folder** and only needs a contribution back to MusicBrainz). The user can dismiss any **Flag**, or clear a thin-genre **Flag** with a **Genre override**.
 _Avoid_: Warning, error
+
+**Thin genre**:
+A **Release group** for which MusicBrainz has too few voted genres to trust, at most `thin_genre_max`. It is judged on MusicBrainz votes alone. Genres from other sources do not change it.
+_Avoid_: Missing genre, weak genre
+
+**Genre override**:
+The user's choice to accept a **Release group**'s current genres. While it stays, no thin-genre **Flag** is raised for that **Release group**. The user can remove it.
+_Avoid_: Genre accept, genre pin
 
 **Unavailable**:
 A wanted **Track** or **Release** that no Soulseek user is currently sharing; recorded so it can be retried later. Distinct from a **Flag**: nothing to curate, just nothing to download.
