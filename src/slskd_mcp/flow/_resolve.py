@@ -123,6 +123,9 @@ class NotFoundResult:
     """None for an MBID."""
     tried: tuple[str, ...] = ()
     """What ran, in order; empty for an MBID."""
+    has_group: bool = False
+    """A Release group was found, but it has no Release that fits: the request is not
+    missing from MusicBrainz, only unsearchable."""
 
 
 async def find_release_groups(mb: MusicBrainzPort, wanted: Wanted) -> Found:
@@ -271,6 +274,7 @@ async def resolve_free_text(
             f"MusicBrainz lists no Release {what}in {summary.artist} - {summary.title}",
             wanted,
             found.tried,
+            has_group=True,
         )
     return Resolved(
         release=target.release,

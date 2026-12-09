@@ -17,7 +17,28 @@ from slskd_mcp.filing import (
     ToFile,
     WeakMatch,
 )
-from slskd_mcp.filing._beets import _AUDIO_EXTENSIONS
+
+_AUDIO_EXTENSIONS = frozenset(
+    {
+        "flac",
+        "mp3",
+        "m4a",
+        "aac",
+        "ogg",
+        "opus",
+        "wav",
+        "ape",
+        "wv",
+        "alac",
+        "aiff",
+        "aif",
+        "wma",
+        "mpc",
+        "asf",
+        "dsf",
+    }
+)
+"""What counts as audio, as `filing` reads it; local so the fake doesn't reach inside."""
 
 
 class FakeFiler:

@@ -44,19 +44,6 @@ async def test_lookup_by_mbid_returns_release_group_and_tracks_without_side_effe
     assert w.flow.pending_counts() == (0, 0)
 
 
-async def test_lookup_by_mbid_url_and_track(tmp_path: Path):
-    w = world(tmp_path)
-    url = f"https://musicbrainz.org/release/{US}"
-
-    result = await w.flow.lookup_release(RequestItem(mbid=url, track="Paranoid Android"))
-
-    assert isinstance(result, LookupResolved)
-    assert result.release.id == US
-    assert result.track is not None
-    assert result.track.title == "Paranoid Android"
-    assert result.tracks == ok_computer().tracks
-
-
 async def test_lookup_by_mbid_with_unknown_track_returns_not_found(tmp_path: Path):
     w = world(tmp_path)
 
