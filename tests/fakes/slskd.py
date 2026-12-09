@@ -221,6 +221,30 @@ class FakeSlskd:
         ]
         return QueuedBatch(batch_id, tuple(failures))
 
+    def register_batch(
+        self,
+        batch_id: str,
+        username: str,
+        files: Sequence[SharedFile],
+        *,
+        destination: str,
+        external_id: str = "",
+    ) -> None:
+        """A batch already queued by an earlier process: what `queue_batch` leaves behind."""
+        self.queued[batch_id] = QueuedCall(username, list(files), destination, external_id)
+        self.transfers[batch_id] = [
+            TransferStatus(
+                f.filename,
+                f.size,
+                TransferPhase.QUEUED_REMOTELY,
+                0,
+                0.0,
+                None,
+                transfer_id=f"{batch_id}/{i}",
+            )
+            for i, f in enumerate(files)
+        ]
+
     async def cancel(self, username: str, transfer_id: str) -> None:
         self.cancelled.append((username, transfer_id))
         for batch_id, transfers in self.transfers.items():

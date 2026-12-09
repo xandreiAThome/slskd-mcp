@@ -18,10 +18,9 @@ from slskd_mcp.flow import (
     Queued,
     RequestItem,
 )
+from tests.fakes.flow_world import fail_latest, queued_from, share_flac, world
 from tests.fakes.pending import a_weak_match
 from tests.fakes.slskd import folder_of
-from tests.integration.test_flow import share_flac, world
-from tests.integration.test_flow_fallback import fail_latest, queued_from
 
 pytestmark = pytest.mark.anyio
 
