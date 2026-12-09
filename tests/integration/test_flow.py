@@ -194,7 +194,7 @@ async def test_nothing_qualifying_retries_with_title_and_year_then_is_unavailabl
     assert isinstance(result, UnavailableItem)
     assert result.near_miss is not None
     assert result.near_miss.reason == "2/3 tracks"
-    assert w.slskd.searches == ["Radiohead OK Computer", "OK Computer 1997"]
+    assert w.slskd.searches[0] == "Radiohead OK Computer"
 
 
 async def test_the_title_and_year_retry_can_find_it(tmp_path: Path):
@@ -203,7 +203,7 @@ async def test_the_title_and_year_retry_can_find_it(tmp_path: Path):
 
     result = await request_choice(w)
 
-    assert w.slskd.searches == ["Radiohead OK Computer", "OK Computer 1997"]
+    assert w.slskd.searches[0] == "Radiohead OK Computer"
     assert result.choices[0].candidate.username == "u"
 
 

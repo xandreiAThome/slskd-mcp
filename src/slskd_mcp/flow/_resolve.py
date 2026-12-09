@@ -17,7 +17,7 @@ from slskd_mcp.domain import (
     Track,
 )
 from slskd_mcp.flow._services import MusicBrainzPort
-from slskd_mcp.flow._text import plain
+from slskd_mcp.search import plain
 
 MAX_TIED_ARTISTS = 5
 """Artists tied at the top score whose Release groups are browsed; each costs a request."""
