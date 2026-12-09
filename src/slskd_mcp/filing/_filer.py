@@ -8,8 +8,13 @@ from typing import Any
 
 import anyio.to_thread
 
-from slskd_mcp.filing._beets import file_release, generated_config, retag_genre
-from slskd_mcp.filing._results import Filed, ToFile, WeakMatch
+from slskd_mcp.filing._beets import (
+    file_release,
+    generated_config,
+    inspect_staged_sync,
+    retag_genre,
+)
+from slskd_mcp.filing._results import Filed, StagedFolder, ToFile, WeakMatch
 
 
 class Filer:
@@ -36,6 +41,11 @@ class Filer:
         overwritten: a clash gets beets' unique suffix and is reported.
         """
         return await anyio.to_thread.run_sync(lambda: file_release(self._config, to_file))
+
+    async def inspect_staged(self, folder: Path) -> StagedFolder:
+        """Read a staged folder once: its unanimous embedded `mb_albumid`, every readable
+        audio file's duration, and whether audio remains."""
+        return await anyio.to_thread.run_sync(inspect_staged_sync, folder)
 
     async def retag_genre(
         self,

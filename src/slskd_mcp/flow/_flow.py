@@ -48,9 +48,6 @@ from slskd_mcp.filing import (
     Filed,
     ToFile,
     WeakMatch,
-    embedded_release_id,
-    has_audio_files,
-    staged_audio_durations,
     target_folder,
 )
 from slskd_mcp.flow._elsewhere import check_elsewhere, set_elsewhere_url
@@ -2134,7 +2131,7 @@ async def _adopt_release(
     """
     if pinned_edition or not release.id or not _staging_dir_exists(folder):
         return release, track, None
-    embedded = await embedded_release_id(folder)
+    embedded = (await s.filer.inspect_staged(folder)).embedded_release_id
     if embedded is None or embedded.casefold() == release.id.casefold():
         return release, track, None
     adopted = await s.musicbrainz.lookup_release(embedded)
@@ -2199,7 +2196,7 @@ async def _try_release_group_fallback(
     count, ordered by best tracklist/duration fit."""
     if pinned_edition or already_adopted or track is not None or not release.release_group_id:
         return None
-    staged_durations = await staged_audio_durations(folder)
+    staged_durations = (await s.filer.inspect_staged(folder)).durations
     if not staged_durations:
         return None
     try:
@@ -2558,7 +2555,7 @@ async def _filed_effects(
     if not s.store.staging_subfolder_in_use(staging_subfolder):
         folder = s.config.staging / staging_subfolder
         if _staging_dir_exists(folder):
-            if not has_audio_files(folder):
+            if not (await s.filer.inspect_staged(folder)).has_audio:
                 _, leftover = _remove_staging_dir(folder, staging_root=s.config.staging)
         else:
             _prune_empty_ancestors(folder, s.config.staging)

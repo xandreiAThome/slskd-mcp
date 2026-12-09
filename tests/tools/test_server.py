@@ -16,7 +16,6 @@ from slskd_mcp.errors import ConfigError, ServiceUnavailable
 from slskd_mcp.flow import Services
 from slskd_mcp.server import App, build_server, create_app
 from slskd_mcp.state import Store
-from tests.fakes.audio import stage_release
 from tests.fakes.clock import FakeClock
 from tests.fakes.config import save_config
 from tests.fakes.discogs import FakeDiscogs
@@ -213,9 +212,9 @@ async def test_check_downloads_reports_adopted_edition_and_note(tmp_path: Path):
             },
         )
         [batch] = fakes.slskd.queued
-        fakes.slskd.complete(batch, write_files=False)
+        fakes.slskd.complete(batch)
         dest = fakes.downloads / fakes.slskd.queued[batch].destination
-        stage_release(dest, jp, release_mbid=KID_A)
+        fakes.filer.staged(dest, embedded_release_id=KID_A, durations=(1.0, 1.0, 1.0))
 
         done = await call(client, "check_downloads")
 
