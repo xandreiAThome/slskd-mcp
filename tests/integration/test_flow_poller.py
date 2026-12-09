@@ -230,9 +230,9 @@ async def test_poller_sleeps_idle_and_wakes_on_queue_with_cadence(tmp_path: Path
         # Within first 30s after queueing -> 5s cadence.
         assert w.flow.poll_interval_for_active() == 5.0
 
-        # After 30s -> backs off to 30s cadence.
+        # After 30s -> backs off to 20s cadence.
         w.clock.advance(31.0)
-        assert w.flow.poll_interval_for_active() == 30.0
+        assert w.flow.poll_interval_for_active() == 20.0
     finally:
         poller.cancel()
         with pytest.raises(asyncio.CancelledError):

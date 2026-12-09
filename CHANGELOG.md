@@ -10,6 +10,11 @@ or move the beets pin include an Upgrade notes heading.
 
 ## [Unreleased]
 
+### Changed
+
+- The background download poller backs off to every 20 seconds (was 30) after
+  the first 30 seconds of a Download, so progress and filing show up sooner.
+
 ## [0.2.0] - 2026-12-06
 
 ### Added

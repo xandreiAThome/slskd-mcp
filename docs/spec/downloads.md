@@ -17,7 +17,7 @@ A **Download** is one Release (or single Track) queued from one Candidate, follo
 While the MCP server is running, an **in-process background poller** ([ADR 0005](../adr/0005-in-process-download-poller.md)) drives the same retry, fallback, and filing state machine automatically without waiting for `check_downloads`:
 
 - **Zero idle cost:** sleeps on an `asyncio.Event` (0% CPU, 0 HTTP requests) when `state.db` has no active Downloads; wakes on server startup (if active Downloads exist) or whenever a Download is queued; terminates cleanly when the MCP client closes.
-- **Cadence:** polls every 5s for the first 30s after queueing, then backs off to 30s while transfers are running or queued.
+- **Cadence:** polls every 5s for the first 30s after queueing, then backs off to 20s while transfers are running or queued.
 - **One-time reporting:** background outcomes (`replaces`, `filed`, `flagged`, `unavailable`, `duplicate`) are buffered in memory and reported once on the next `check_downloads` call before being cleared.
 - **Concurrency:** a per-Download `asyncio.Lock` serializes the background poller, `check_downloads`, and `manage_download`.
 

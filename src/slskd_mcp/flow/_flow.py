@@ -135,7 +135,7 @@ MAX_WAIT = 30.0
 POLL_INTERVAL = 2.0
 POLLER_FAST_INTERVAL = 5.0
 POLLER_FAST_WINDOW = 30.0
-POLLER_SLOW_INTERVAL = 30.0
+POLLER_SLOW_INTERVAL = 20.0
 _BACKGROUND_OUTCOME_STATES: frozenset[DownloadState] = frozenset(
     {"filed", "flagged", "unavailable", "duplicate"}
 )
@@ -1036,7 +1036,7 @@ class Flow:
 
     async def run_poller(self) -> None:
         """In-process background poller: sleeps on an Event when idle (zero CPU, zero HTTP),
-        and polls active Downloads at 5s for the first 30s after queueing then 30s."""
+        and polls active Downloads at 5s for the first 30s after queueing then 20s."""
         while True:
             self._wake.clear()
             try:
