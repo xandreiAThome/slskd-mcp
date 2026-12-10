@@ -1,5 +1,5 @@
-"""Filing one staged folder: edition adoption, the duplicate check, genres, beets, the Release
-group fallback, and the effects of a filed Release.
+"""Filing one staged folder: edition adoption, the duplicate check, genres, beets, the Edition
+fallback, and the effects of a filed Release.
 
 A Download's filing and a Flag retry both come through `file_staged`, so they follow one set of
 rules. `Flow` keeps the bookkeeping: its own records, `filing_attempts`, settled reports, and
@@ -120,7 +120,7 @@ async def file_staged(s: Services, staged: StagedFiling) -> FilingOutcome:
         # The duplicate check again: the Release may have been filed or tagged since it was
         # queued (or adopted from embedded tags).
         try:
-            found = await in_library(s.library_index, release, track=track)
+            same = await _same_release_duplicates(s, release, track)
         except (ServiceUnavailable, AuthRejected) as e:
             return _failed(
                 staged,
@@ -128,8 +128,6 @@ async def file_staged(s: Services, staged: StagedFiling) -> FilingOutcome:
                 release,
                 track,
             )
-        found += await in_ready(s.config.ready, release, track=track)
-        same = tuple(x for x in found if x.kind == "same-release")
         if same:
             return HeldDuplicate(release, track, staged.genres, same)
     adopted_from = adopted
@@ -153,15 +151,8 @@ async def file_staged(s: Services, staged: StagedFiling) -> FilingOutcome:
     except FilingFailed as e:
         return Failed(release, track, _effective_genres(track, genres), str(e), e.leftovers)
     if isinstance(filed, BeetWeakMatch):
-        fallback = await _try_release_group_fallback(
-            s,
-            folder,
-            release,
-            genres,
-            pinned_edition=staged.pinned_edition,
-            already_adopted=adopted is not None,
-            track=track,
-            allow_duplicate=staged.allow_duplicate,
+        fallback = await _try_edition_fallback(
+            s, staged, release, genres, already_adopted=adopted_from is not None
         )
         match fallback:
             case _FallbackDuplicate(release=edition, duplicates=duplicates):
@@ -206,6 +197,15 @@ def _failed(
 def _effective_genres(track: Track | None, genres: tuple[str, ...]) -> tuple[str, ...]:
     """What a single Track's files are tagged with: its own genres when it has any."""
     return track_genres(track, genres) if track is not None else genres
+
+
+async def _same_release_duplicates(
+    s: Services, release: Release, track: Track | None
+) -> tuple[Duplicate, ...]:
+    """Copies of `release` already filed: in the Library index or in the Ready folder."""
+    found = await in_library(s.library_index, release, track=track)
+    found += await in_ready(s.config.ready, release, track=track)
+    return tuple(d for d in found if d.kind == "same-release")
 
 
 async def _adopt_release(
@@ -268,22 +268,25 @@ class _FallbackDuplicate:
     duplicates: tuple[Duplicate, ...]
 
 
-async def _try_release_group_fallback(
+async def _try_edition_fallback(
     s: Services,
-    folder: Path,
+    staged: StagedFiling,
     release: Release,
     genres: tuple[str, ...],
     *,
-    pinned_edition: bool,
     already_adopted: bool,
-    track: Track | None,
-    allow_duplicate: bool,
 ) -> _FallbackFiled | _FallbackDuplicate | None:
     """When an unpinned full-Release filing fails as `weak-match` without embedded `mb_albumid`
     adoption, try up to 5 other official Releases in the same Release group with matching track
     count, ordered by best tracklist/duration fit."""
-    if pinned_edition or already_adopted or track is not None or not release.release_group_id:
+    if (
+        staged.pinned_edition
+        or already_adopted
+        or staged.track is not None
+        or not release.release_group_id
+    ):
         return None
+    folder = staged.folder
     staged_durations = (await s.filer.inspect_staged(folder)).durations
     if not staged_durations:
         return None
@@ -306,13 +309,11 @@ async def _try_release_group_fallback(
         )
     )
     for edition in editions[:EDITION_FALLBACK_LIMIT]:
-        if not allow_duplicate:
+        if not staged.allow_duplicate:
             try:
-                found = await in_library(s.library_index, edition)
+                same = await _same_release_duplicates(s, edition, None)
             except (ServiceUnavailable, AuthRejected):
                 continue
-            found += await in_ready(s.config.ready, edition)
-            same = tuple(x for x in found if x.kind == "same-release")
             if same:
                 return _FallbackDuplicate(edition, same)
         enriched, _ = await _enrich_release(s, edition, None)

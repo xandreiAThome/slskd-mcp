@@ -1519,13 +1519,11 @@ class Flow:
                         # Filing again would collide with the leftovers, so the Download is
                         # reported once, like a weak match; its files are still in Staging.
                         s.store.delete_download(d.id)
-                        stuck = ", ".join(str(p) for p in leftovers)
                         report = _settled(
                             failed,
                             folder,
                             "filing_failed",
-                            detail=f"{reason}. Not tried again: the undo left {stuck} in the "
-                            "Ready folder; remove them by hand, then re-request the Release",
+                            detail=_leftovers_detail(reason, leftovers),
                         )
             if s.store.download(d.id) is None:
                 assert report is not None
@@ -1761,7 +1759,7 @@ class Flow:
                         track = track_on(release, {track.recording_id}, track.title)
                 if release is None or flag.staging_subfolder is None:
                     return NotFoundItem(flag.subject, "this Flag has no staged Release to file")
-                return await self._file_staged(
+                return await self._retry_staged_flag(
                     s,
                     flag,
                     release,
@@ -1842,11 +1840,11 @@ class Flow:
         genre = await decide_genre(s, release, flag.genres)
         if genre.thin is not None:
             raise_thin_genre(s, release, genre.thin)
-        return await self._file_staged(
+        return await self._retry_staged_flag(
             s, flag, release, track, genre.decided.genres, pinned_edition=pinned_edition
         )
 
-    async def _file_staged(
+    async def _retry_staged_flag(
         self,
         s: Services,
         flag: Flag,
@@ -1927,12 +1925,8 @@ class Flow:
             case Failed(release=release, track=track, reason=reason, leftovers=leftovers):
                 if leftovers:
                     s.store.delete_flag(flag.id)
-                    stuck = ", ".join(str(p) for p in leftovers)
                     return FilingFailedItem(
-                        flag.subject,
-                        f"{reason}. Not tried again: the undo left {stuck} in the Ready folder; "
-                        "remove them by hand, then re-request the Release",
-                        leftovers,
+                        flag.subject, _leftovers_detail(reason, leftovers), leftovers
                     )
                 # Kept, and retried only when the user asks again.
                 s.store.save_flag(pinned(replace(flag, reason=reason), release, track))
@@ -1940,6 +1934,15 @@ class Flow:
                 return Flagged(flag.subject, reason, hint, flag.id, flag.kind)
             case _:
                 raise AssertionError(f"unexpected filing outcome: {outcome!r}")
+
+
+def _leftovers_detail(reason: str, leftovers: Sequence[Path]) -> str:
+    """Why a failed filing is not tried again: the undo left files that would collide."""
+    stuck = ", ".join(str(p) for p in leftovers)
+    return (
+        f"{reason}. Not tried again: the undo left {stuck} in the Ready folder; remove them "
+        "by hand, then re-request the Release"
+    )
 
 
 def _already_filed_reason(release: Release, duplicates: Sequence[Duplicate]) -> str:

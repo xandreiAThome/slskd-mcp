@@ -49,7 +49,7 @@ Only when the user asks (`manage_pending` `retry`); never automatic. Targets one
 - **`missing-release`:** re-resolve in MusicBrainz, optionally with an MBID the user pastes in. If there's a staged folder it's imported; otherwise the normal request flow follows.
 - **`weak-match`:** re-import the staged folder, optionally pinned to a user-given MBID.
 - **`filing-failed`:** re-import the staged folder, once, as a fresh attempt.
-- A re-import files by the same rules as a Download's filing: the duplicate check (Library and Ready), embedded-MBID adoption, the Release-group fallback, and fresh genres ([`filing.md`](filing.md)). A Release that is already filed keeps the Flag, with the new reason.
+- A re-import files by the same rules as a Download's filing: the duplicate check (Library and Ready), embedded-MBID adoption, the Edition fallback, and fresh genres ([`filing.md`](filing.md)). A Release that is already filed keeps the Flag, with the new reason.
 - **`thin-genre`:** fetch the votes again. If no longer thin, the Flag clears; if the files are still in the Ready folder, only the `genre` tag is rewritten in place (the Library is never touched). A Download of the Release group not yet tagged uses the new genres.
 
 ## Clearing

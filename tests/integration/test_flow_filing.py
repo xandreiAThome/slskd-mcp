@@ -165,7 +165,7 @@ async def test_filing_stops_when_the_release_is_already_in_the_ready_folder(
         assert "already filed" in outcome.reason
 
 
-# --- Release group fallback ------------------------------------------------------------
+# --- Edition fallback ------------------------------------------------------------
 
 
 @pytest.mark.parametrize("via", ["download", "flag"])
