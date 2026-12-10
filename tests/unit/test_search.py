@@ -7,7 +7,7 @@ from dataclasses import replace
 import pytest
 
 from slskd_mcp.domain import Release, Track
-from slskd_mcp.search import plain, search_texts
+from slskd_mcp.search import override_search_texts, plain, search_texts
 from tests.fakes.releases import ok_computer
 
 OK_COMPUTER = ok_computer()
@@ -120,6 +120,53 @@ PLAIN_ROWS = [
     pytest.param("  A  B\tC\nD  ", "A B C D", id="runs of whitespace collapse"),
     pytest.param("", "", id="an empty string stays empty"),
 ]
+
+
+OVERRIDE_ROWS = [
+    pytest.param(
+        "Nobody", "Nothing", ["Nobody Nothing"], id="a short request has only the full text"
+    ),
+    pytest.param(
+        "Claude Debussy; Jean-Yves Thibaudet",
+        "Complete Works for Solo Piano, Vol. 1",
+        [
+            "Claude Debussy Jean Yves Thibaudet Complete Works for Solo Piano Vol 1",
+            "Debussy Thibaudet Complete Works Solo",
+        ],
+        id="a long request adds the short text",
+    ),
+    pytest.param(
+        "",
+        "Complete Works for Solo Piano Vol 1 Extraordinary",
+        [
+            "Complete Works for Solo Piano Vol 1 Extraordinary",
+            "Complete Works Solo",
+        ],
+        id="no artist still gets a short text from a long query",
+    ),
+    pytest.param(
+        "Edward Wren, feat. Someone Else & Another Person",
+        "Northern Lights Symphony",
+        [
+            "Edward Wren feat Someone Else Another Person Northern Lights Symphony",
+            "Wren Else Person Northern Lights Symphony",
+        ],
+        id="surnames split on commas, feat. and &",
+    ),
+    pytest.param(
+        "Aaaa Bbbb",
+        "I II IV",
+        ["Aaaa Bbbb I II IV"],
+        id="no distinctive title words means no short text",
+    ),
+]
+
+
+@pytest.mark.parametrize(("artist", "title", "expected"), OVERRIDE_ROWS)
+def test_override_search_texts_is_the_full_text_then_the_short_one(
+    artist: str, title: str, expected: list[str]
+):
+    assert override_search_texts(artist, title) == expected
 
 
 @pytest.mark.parametrize(("text", "expected"), PLAIN_ROWS)
