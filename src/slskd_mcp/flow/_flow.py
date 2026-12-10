@@ -926,7 +926,7 @@ class Flow:
     async def check_downloads(
         self, wait_seconds: float = 0, download_ids: Sequence[str] | None = None
     ) -> list[DownloadReport]:
-        return await self._tracker.check_downloads(wait_seconds, download_ids)
+        return await self._tracker.check(ids=download_ids, wait=wait_seconds)
 
     def poll_interval_for_active(self) -> float | None:
         """Current poller sleep interval in seconds, or None when idle (no active Downloads)."""

@@ -83,18 +83,18 @@ _STAGING_RECHECKS = (0.5, 1.0, 2.0)
 FILING_ATTEMPTS = 3
 """Failed filings in a row before a Download is held in Staging under a filing-failed Flag."""
 _BACKGROUND_OUTCOME_STATES: frozenset[DownloadState] = frozenset(
-    {"filed", "flagged", "unavailable", "duplicate"}
+    {"duplicate", "awaiting_fallback"}
 )
+"""Held outcomes to buffer from the poller: their records stay, so `_settle` never buffers them
+(the settled `filed`/`flagged`/`unavailable` outcomes are buffered there already)."""
 
-_Source = Literal["check", "poll", "act"]
+_Source = Literal["caller", "poller"]
 """Where a report came from; only the poller's outcomes are buffered for `check_downloads`."""
 _NextStep = Literal[
     "lost_batch", "underway", "retry", "terminal_failure", "fallback", "hold_unchecked", "file"
 ]
 FindFallback = Callable[[Download, bool], Awaitable[ItemResult]]
 ForgetFallback = Callable[[str], None]
-SaveGenres = Callable[[Services, str, tuple[str, ...]], None]
-"""Rewrite one Download's `genres`: the tracker's, the one writer of that field."""
 
 
 @dataclass(frozen=True)
@@ -254,7 +254,7 @@ class DownloadTracker:
         self._forget_fallback(download.id)
         self._staging_rechecked.discard(download.batch_id)
         self._remember_final(s, download.id, report)
-        if source == "poll":
+        if source == "poller":
             self._background_outcomes[report.download.id] = report
         self._forget_lock(download.id)
 
@@ -288,19 +288,19 @@ class DownloadTracker:
         """A Download was queued: wake the background poller."""
         self._wake.set()
 
-    # --- check_downloads -----------------------------------------------------------
+    # --- check ---------------------------------------------------------------------
 
-    async def check_downloads(
-        self, wait_seconds: float = 0, download_ids: Sequence[str] | None = None
+    async def check(
+        self, ids: Sequence[str] | None = None, wait: float = 0
     ) -> list[DownloadReport]:
         s = self._services()
         retained: dict[str, DownloadReport] = {}
-        if download_ids is None:
+        if ids is None:
             downloads = s.store.downloads()
         else:
             downloads: list[Download] = []
             unknown: list[str] = []
-            for i in download_ids:
+            for i in ids:
                 if (d := s.store.download(i)) is not None:
                     downloads.append(d)
                 elif (cached := self._final_report(s, i)) is not None:
@@ -312,12 +312,12 @@ class DownloadTracker:
             if unknown:
                 raise NotFound(f"no Download with ID {', '.join(unknown)}")
 
-        deadline = s.clock.monotonic() + min(max(wait_seconds, 0), _MAX_WAIT)
+        deadline = s.clock.monotonic() + min(max(wait, 0), _MAX_WAIT)
         while True:
             # A retry replaces a Download with one following the new batch.
             downloads = [s.store.download(d.id) or d for d in downloads]
-            live_reports = {d.id: await self._report(s, d, "check") for d in downloads}
-            for outcome in self._take_background(download_ids):
+            live_reports = {d.id: await self._report(s, d, "caller") for d in downloads}
+            for outcome in self._take_background(ids):
                 did = outcome.download.id
                 if did in live_reports:
                     live = live_reports[did]
@@ -327,16 +327,14 @@ class DownloadTracker:
                             replaces=outcome.replaces,
                             failures=live.failures or outcome.failures,
                         )
-                elif download_ids is None:
+                elif ids is None:
                     live_reports[did] = outcome
                 elif did not in retained:
                     retained[did] = outcome
-            if download_ids is None:
+            if ids is None:
                 reports = list(live_reports.values())
             else:
-                reports = [
-                    live_reports[i] if i in live_reports else retained[i] for i in download_ids
-                ]
+                reports = [live_reports[i] if i in live_reports else retained[i] for i in ids]
             settled = any(r.state not in UNDERWAY for r in reports)
             remaining = deadline - s.clock.monotonic()
             if settled or remaining <= 0 or not downloads:
@@ -345,15 +343,15 @@ class DownloadTracker:
             downloads = [r.download for r in live_reports.values()]
             await s.clock.sleep(min(_POLL_INTERVAL, remaining))
 
-    def _take_background(self, download_ids: Sequence[str] | None) -> list[DownloadReport]:
+    def _take_background(self, ids: Sequence[str] | None) -> list[DownloadReport]:
         """The buffered poller outcomes to merge now: all of them untargeted, or only the
         requested Downloads' when targeted. Each is shown once."""
-        if download_ids is None:
+        if ids is None:
             buffered = list(self._background_outcomes.values())
             self._background_outcomes.clear()
             return buffered
         taken: list[DownloadReport] = []
-        for i in download_ids:
+        for i in ids:
             if (outcome := self._background_outcomes.pop(i, None)) is not None:
                 taken.append(outcome)
         return taken
@@ -383,11 +381,15 @@ class DownloadTracker:
                 current = s.store.download(d.id)
                 if current is None or current.duplicate_of or current.awaiting_fallback:
                     continue
-                report = await self._report_unlocked(s, current, "poll")
+                report = await self._report_unlocked(s, current, "poller")
             reports.append(report)
-            # A settled outcome was already buffered by `_settle`; this also buffers a held
-            # Duplicate, whose record (and lock) stay.
-            if report.replaces is not None or report.state in _BACKGROUND_OUTCOME_STATES:
+            # A settled outcome was already buffered by `_settle`, keyed by this Download, so
+            # never overwrite it here; buffer only the non-settled outcomes `_settle` does not
+            # reach: a queued fallback (`replaces`) and the held Duplicate / awaiting-fallback
+            # states, whose records (and locks) stay.
+            if report.download.id not in self._background_outcomes and (
+                report.replaces is not None or report.state in _BACKGROUND_OUTCOME_STATES
+            ):
                 self._background_outcomes[report.download.id] = report
         return reports
 
@@ -647,7 +649,7 @@ class DownloadTracker:
                 return Discarded(d.id, deleted, leftover=leftover)
             anyway = replace(d, allow_duplicate=True, duplicate_of=())
             s.store.save_download(anyway)
-            return await self._file(s, anyway, s.config.staging / d.staging_subfolder, "act")
+            return await self._file(s, anyway, s.config.staging / d.staging_subfolder, "caller")
         if action == "switch" and d.duplicate_of:
             raise InvalidArguments(
                 "a duplicate Download is complete: discard it, or file it anyway"
