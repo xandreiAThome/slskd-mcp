@@ -193,6 +193,16 @@ def test_a_flags_pinned_edition_is_read_back_after_reopening(tmp_path: Path):
     assert saved.pinned_edition is True
 
 
+def test_a_flags_allow_duplicate_is_read_back_after_reopening(tmp_path: Path):
+    db = tmp_path / "state.db"
+    flag = replace(a_weak_match(), allow_duplicate=True)
+    Store.open(db).raise_flag(flag)
+
+    saved = Store.open(db).flag(flag.id)
+    assert saved is not None
+    assert saved.allow_duplicate is True
+
+
 def test_raising_the_same_subject_and_kind_again_updates_the_flag(tmp_path: Path):
     store = Store.open(tmp_path / "state.db")
     first = store.raise_flag(a_weak_match("fl-first"))

@@ -108,6 +108,8 @@ class FlagRow(Base):
     """thin-genre: the filed files whose genre tag a retry rewrites."""
     pinned_edition: Mapped[bool] = mapped_column(Boolean, server_default="0")
     """The user explicitly pinned this Release by MBID."""
+    allow_duplicate: Mapped[bool] = mapped_column(Boolean, server_default="0")
+    """It holds a Download's staged folder queued with `allow_duplicate`."""
 
 
 class UnavailableRow(Base):

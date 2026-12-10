@@ -371,6 +371,7 @@ def _flag_row(f: Flag) -> FlagRow:
         attempts=f.attempts,
         library_paths=list(f.library_paths),
         pinned_edition=f.pinned_edition,
+        allow_duplicate=f.allow_duplicate,
     )
 
 
@@ -393,6 +394,7 @@ def _flag(row: FlagRow) -> Flag:
         attempts=row.attempts,
         library_paths=tuple(row.library_paths),
         pinned_edition=row.pinned_edition,
+        allow_duplicate=row.allow_duplicate,
     )
 
 

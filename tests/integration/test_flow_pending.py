@@ -675,7 +675,9 @@ async def test_a_missing_track_retry_on_a_musicbrainz_503_shows_the_track_hint(t
     assert "alongside track" in result.message
 
 
-async def test_a_retry_looking_up_a_release_id_gets_no_free_text_503_hint(tmp_path: Path):
+async def test_a_retry_whose_release_id_lookup_fails_keeps_the_flag_without_the_free_text_503_hint(
+    tmp_path: Path,
+):
     w = world(tmp_path)
     w.mb.add_group(ok_computer(), ok_computer(JP))
     share_flac(w, "u")
@@ -692,9 +694,11 @@ async def test_a_retry_looking_up_a_release_id_gets_no_free_text_503_hint(tmp_pa
 
     [(_, result)] = await w.flow.manage_pending("retry", ids=[report.flag_id])
 
-    assert isinstance(result, ItemError)
-    assert "rate limited" in result.message
-    assert "musicbrainz.org" not in result.message, "that hint is for a free-text search"
+    assert isinstance(result, Flagged)
+    assert (result.flag, result.flag_id) == ("weak-match", report.flag_id)
+    assert "rate limited" in result.reason
+    assert "musicbrainz.org" not in result.hint, "that hint is for a free-text search"
+    assert w.flow.list_pending(kind="weak-match").flags[0].reason == result.reason
 
 
 async def test_a_staged_missing_single_track_files_only_that_track(tmp_path: Path):

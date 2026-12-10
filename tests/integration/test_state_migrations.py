@@ -5,6 +5,7 @@ An older or newer build is stood in for by a copy of the migrations with an extr
 
 from __future__ import annotations
 
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -149,3 +150,20 @@ def test_each_revision_upgrades_from_the_previous_one(tmp_path: Path):
     command.upgrade(config, "head")
 
     check_matches_the_models(config)
+
+
+def test_a_flag_saved_before_allow_duplicate_reads_back_false(tmp_path: Path):
+    db = tmp_path / "state.db"
+    config = alembic_config(db)
+    command.upgrade(config, "head")
+    command.downgrade(config, "c9e5a13d7f20")  # before allow_duplicate on a Flag
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "INSERT INTO flag (id, kind, subject, reason, raised_at, genres, attempts) "
+            "VALUES ('fl-old', 'weak-match', 's', 'r', '2026-12-01 12:00:00', '[]', 0)"
+        )
+
+    command.upgrade(config, "head")
+
+    [flag] = Store.open(db).flags()
+    assert flag.allow_duplicate is False

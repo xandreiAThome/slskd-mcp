@@ -413,6 +413,34 @@ async def test_weak_match_on_adopted_release_flags_against_adopted_release(tmp_p
     assert flag.pinned_edition is False
 
 
+async def test_a_second_attempt_after_an_adoption_does_not_run_the_edition_fallback(
+    tmp_path: Path,
+):
+    w = world(tmp_path, auto_download=True)
+    us = official(ok_computer(US))
+    jp = official(ok_computer(JP))
+    w.mb.add_group(us, jp)
+    share_flac(w, "u")
+
+    await queue_unpinned(w)
+    complete_with_tags(w, release_mbid=JP)
+    # The first attempt adopts JP, then fails before filing: the Download keeps JP.
+    w.library.error = ServiceUnavailable("opensubsonic", "down")
+    [failed] = await w.flow.check_downloads()
+    assert failed.state == "filing_failed"
+    assert failed.download.release.id == JP
+
+    w.library.error = None
+    w.filer.weak_match("weak match (0.30): 1 Track(s) of the Release missing")
+    [report] = await w.flow.check_downloads()
+
+    assert (report.state, report.flag) == ("flagged", "weak-match")
+    assert report.download.release.id == JP
+    assert [c.release.id for c in w.filer.calls] == [JP], "an earlier adoption still counts"
+    [flag] = w.flow.list_pending(kind="weak-match").flags
+    assert flag.release is not None and flag.release.id == JP
+
+
 async def test_unpinned_weak_match_retry_without_mbid_adopts_embedded_mbid(tmp_path: Path):
     w = world(tmp_path, auto_download=True)
     us = official(ok_computer(US))
