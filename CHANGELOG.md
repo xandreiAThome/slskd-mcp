@@ -15,6 +15,14 @@ or move the beets pin include an Upgrade notes heading.
 - The background download poller backs off to every 20 seconds (was 30) after
   the first 30 seconds of a Download, so progress and filing show up sooner.
 
+### Fixed
+
+- A `weak-match`, `filing-failed` or staged `missing-release` Flag retry now
+  files by the same rules as a Download: it checks the Library as well as the
+  Ready folder for duplicates, tries another edition in the Release group when
+  beets can't match, and tags with fresh MusicBrainz genres. A Flag holding a
+  Download's staged folder keeps its `allow_duplicate` (#101).
+
 ## [0.2.0] - 2026-12-06
 
 ### Added

@@ -55,7 +55,7 @@ Kinds, strongest first:
    - `file_anyway`: tag and move into the Ready folder with `allow_duplicate`. It returns the Download as `check_downloads` would report it.
 
    A `duplicate` Download is never moved or deleted without the user's say-so (`cancel` deletes it too, being explicit). It can't be switched. A Download requested with `allow_duplicate` skips the repeat check. If the OpenSubsonic server can't be reached at tagging time, it counts as failed (`filing_failed`).
-3. **Retrying a staged Flag** (`weak-match`, `filing-failed`, a staged `missing-release`): when beets finds the Release already filed, the Flag stays, with the existing copy in its reason; the user dismisses it or retries it pinned to another Release.
+3. **Retrying a staged Flag** (`weak-match`, `filing-failed`, a staged `missing-release`): the same repeat check as a Download's, against the Library index and the Ready folder, unless the Flag carries `allow_duplicate` from its Download. A `same-release` hit keeps the Flag standing, with the existing copy in its reason; the user dismisses it or retries it pinned to another Release.
 
 ## Folder rule
 

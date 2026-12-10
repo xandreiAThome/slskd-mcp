@@ -34,6 +34,7 @@ Each kind is fixed as blocking or advisory.
 - Raising the same (subject, kind) again updates the existing record. A Release can carry several Flags.
 - `missing-release` keeps the original request (artist, title, single Track or not) so a retry can re-resolve it, plus the Discogs link or `elsewhere_url`. Only the Discogs ID and URL are stored.
 - `weak-match` and `filing-failed` record whether the edition was explicitly pinned by MBID (`pinned_edition`), so an unpinned `retry` knows whether embedded-MBID adoption applies.
+- A Flag that holds a Download's staged folder (`weak-match`, `filing-failed`, a staged `missing-release` override) copies the Download's `allow_duplicate`, so its retry files the Release even when it is already in the Library or the Ready folder.
 - Two editions of one Release group share one `thin-genre` Flag: its subject is the Release group MBID.
 
 ## Unavailables
@@ -48,6 +49,7 @@ Only when the user asks (`manage_pending` `retry`); never automatic. Targets one
 - **`missing-release`:** re-resolve in MusicBrainz, optionally with an MBID the user pastes in. If there's a staged folder it's imported; otherwise the normal request flow follows.
 - **`weak-match`:** re-import the staged folder, optionally pinned to a user-given MBID.
 - **`filing-failed`:** re-import the staged folder, once, as a fresh attempt.
+- A re-import files by the same rules as a Download's filing: the duplicate check (Library and Ready), embedded-MBID adoption, the Release-group fallback, and fresh genres ([`filing.md`](filing.md)). A Release that is already filed keeps the Flag, with the new reason.
 - **`thin-genre`:** fetch the votes again. If no longer thin, the Flag clears; if the files are still in the Ready folder, only the `genre` tag is rewritten in place (the Library is never touched). A Download of the Release group not yet tagged uses the new genres.
 
 ## Clearing

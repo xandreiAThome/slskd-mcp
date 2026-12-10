@@ -590,6 +590,9 @@ class Flag:
     pinned_edition: bool = False
     """The user explicitly pinned this Release by MBID, so unpinned retries must not adopt
     another edition from embedded tags."""
+    allow_duplicate: bool = False
+    """It holds a Download's staged folder that was queued with `allow_duplicate`: a retry
+    files it even when the Release is already in the Library or the Ready folder."""
 
     @property
     def blocking(self) -> bool:
