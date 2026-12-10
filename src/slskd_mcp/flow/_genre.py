@@ -3,7 +3,7 @@ thin-genre Flag with its retry and overrides. See docs/spec/genres.md."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -33,6 +33,9 @@ from slskd_mcp.flow._text import is_mbid
 from slskd_mcp.genres import Decided, GenreSources, decide, recording_genres_map, track_genres
 from slskd_mcp.ids import new_id
 
+SaveGenres = Callable[[Services, str, tuple[str, ...]], None]
+"""Rewrite one Download's `genres`: the DownloadTracker's, the one writer of that field."""
+
 
 @dataclass(frozen=True)
 class GenreFit:
@@ -50,7 +53,7 @@ async def decide_genre(s: Services, release: Release, suggested: tuple[str, ...]
     looked up only when the Release's own are thin, each only while no earlier source has
     any."""
     sources = GenreSources.of(release, suggested)
-    if not is_thin(s, release):
+    if not _is_thin(s, release):
         decided = decide(sources)
         return GenreFit(decided, None)
     sources = replace(sources, discogs=await _discogs_genres(s, release))
@@ -59,12 +62,12 @@ async def decide_genre(s: Services, release: Release, suggested: tuple[str, ...]
         sources = replace(sources, artist=artist)
     decided = decide(sources)
     fallback = decide(sources.without_musicbrainz).genres
-    return GenreFit(decided, thin_genre(s, release, fallback), fallback)
+    return GenreFit(decided, _thin_genre(s, release, fallback), fallback)
 
 
 def refresh_thin(s: Services, release: Release, genre: GenreFit) -> GenreFit:
     """Re-evaluate the thin-genre advisory against current overrides, keeping fallback genres."""
-    return replace(genre, thin=thin_genre(s, release, genre.fallback))
+    return replace(genre, thin=_thin_genre(s, release, genre.fallback))
 
 
 async def _discogs_genres(s: Services, release: Release) -> tuple[Genre, ...]:
@@ -81,15 +84,15 @@ async def _discogs_genres(s: Services, release: Release) -> tuple[Genre, ...]:
     return tuple(Genre(name) for name in (*hit.styles, *hit.genres)) if hit else ()
 
 
-def is_thin(s: Services, release: Release) -> bool:
+def _is_thin(s: Services, release: Release) -> bool:
     """MusicBrainz has at most `thin_genre_max` distinct positively voted genres for `release`."""
     return GenreSources.of(release).musicbrainz_thin(s.config.musicbrainz.thin_genre_max)
 
 
-def thin_genre(s: Services, release: Release, suggested: tuple[str, ...]) -> ThinGenre | None:
+def _thin_genre(s: Services, release: Release, suggested: tuple[str, ...]) -> ThinGenre | None:
     """The thin-genre advisory for `release`: computed from MusicBrainz alone, whatever source
     filled the gap, unless the user accepted its Release group's genres with an override."""
-    if not is_thin(s, release) or s.store.has_genre_override(release.release_group_id):
+    if not _is_thin(s, release) or s.store.has_genre_override(release.release_group_id):
         return None
     return ThinGenre(release.release_group_id, suggested)
 
@@ -112,26 +115,28 @@ def raise_thin_genre(s: Services, release: Release, thin: ThinGenre) -> ThinGenr
     return replace(thin, flag_id=flag.id)
 
 
-async def queued_under(s: Services, release: Release, genre: GenreFit) -> ThinGenre | None:
+async def queued_under(
+    s: Services, release: Release, genre: GenreFit, *, save_genres: SaveGenres
+) -> ThinGenre | None:
     """A Download of `release` is queued: its thin-genre Flag is raised, or, when MusicBrainz
     has enough votes now, any earlier one clears."""
     if genre.thin is not None:
         return raise_thin_genre(s, release, genre.thin)
-    if not is_thin(s, release):
+    if not _is_thin(s, release):
         # A file that can't be retagged leaves the Flag; retrying it rewrites the tags.
         with suppress(FilingFailed):
-            await _no_longer_thin(s, release, genre.decided.genres)
+            await _no_longer_thin(s, release, genre.decided.genres, save_genres=save_genres)
     return None
 
 
 def fresh_genres(s: Services, release: Release, fallback: tuple[str, ...]) -> tuple[str, ...]:
     """Fresh MusicBrainz genres from `release` when it is no longer thin; otherwise `fallback`."""
-    if is_thin(s, release):
+    if _is_thin(s, release):
         return fallback
     return decide(GenreSources.of(release)).genres
 
 
-def attach_to_thin_genre(s: Services, release: Release, paths: Sequence[Path]) -> ThinGenre | None:
+def _attach_to_thin_genre(s: Services, release: Release, paths: Sequence[Path]) -> ThinGenre | None:
     """A Release was filed: its Library paths join its Release group's thin-genre Flag, if
     any, so a retry can rewrite their `genre` tag."""
     flag = s.store.thin_genre_flag(release.release_group_id)
@@ -142,18 +147,18 @@ def attach_to_thin_genre(s: Services, release: Release, paths: Sequence[Path]) -
 
 
 async def settle_thin_genre(
-    s: Services, release: Release, paths: Sequence[Path]
+    s: Services, release: Release, paths: Sequence[Path], *, save_genres: SaveGenres
 ) -> tuple[ThinGenre | None, tuple[FilingNote, ...]]:
     """After a Release is filed: attach its paths to any open thin-genre Flag if still thin,
     or clear the Flag when MusicBrainz now has enough votes."""
-    if is_thin(s, release):
-        return attach_to_thin_genre(s, release, paths), ()
+    if _is_thin(s, release):
+        return _attach_to_thin_genre(s, release, paths), ()
     flag = s.store.thin_genre_flag(release.release_group_id)
     if flag is None:
         return None, ()
     genres = decide(GenreSources.of(release)).genres
     try:
-        retagged = await _no_longer_thin(s, release, genres)
+        retagged = await _no_longer_thin(s, release, genres, save_genres=save_genres)
     except FilingFailed as e:
         note = FilingNote(
             "retag-failed",
@@ -178,7 +183,9 @@ async def settle_thin_genre(
     return None, (note,)
 
 
-async def retry_thin_genre(s: Services, flag: Flag) -> Retagged | StillThin | NotFoundItem:
+async def retry_thin_genre(
+    s: Services, flag: Flag, *, save_genres: SaveGenres
+) -> Retagged | StillThin | NotFoundItem:
     """Fetch the votes again. No longer thin: the Flag clears and only the `genre` tag is
     rewritten, on the filed files and on any Download of the Release group still to be
     filed. The Top-level genre, and so the folder, stays."""
@@ -187,10 +194,10 @@ async def retry_thin_genre(s: Services, flag: Flag) -> Retagged | StillThin | No
     release = await s.musicbrainz.lookup_release(flag.release.id)
     if release is None:
         return NotFoundItem(flag.subject, "MusicBrainz no longer has this Release")
-    if is_thin(s, release):
+    if _is_thin(s, release):
         return StillThin(release, ThinGenre(flag.subject, flag.genres, flag.id))
     genres = decide(GenreSources.of(release)).genres
-    paths = await _no_longer_thin(s, release, genres)
+    paths = await _no_longer_thin(s, release, genres, save_genres=save_genres)
     return Retagged(release, genres, paths)
 
 
@@ -237,7 +244,7 @@ def _ready_paths(raw_paths: tuple[str, ...], ready: Path) -> tuple[Path, ...]:
 
 
 async def _no_longer_thin(
-    s: Services, release: Release, genres: tuple[str, ...]
+    s: Services, release: Release, genres: tuple[str, ...], *, save_genres: SaveGenres
 ) -> tuple[Path, ...]:
     """The Release group has enough votes now: its thin-genre Flag, if any, clears, and only
     the `genre` tag of files still sitting in the Ready folder is rewritten (a Download not
@@ -255,7 +262,7 @@ async def _no_longer_thin(
             effective = per_track.get(d.track.recording_id) or track_genres(d.track, genres)
         else:
             effective = genres
-        s.store.save_download(replace(d, genres=effective))
+        save_genres(s, d.id, effective)
     s.store.delete_flag(flag.id)
     return paths
 

@@ -2,8 +2,8 @@
 fallback, and the effects of a filed Release.
 
 A Download's filing and a Flag retry both come through `file_staged`, so they follow one set of
-rules. `Flow` keeps the bookkeeping: its own records, `filing_attempts`, settled reports, and
-raising or clearing Flags.
+rules. The DownloadTracker keeps a Download's bookkeeping (its record, `filing_attempts` and
+final reports); raising or clearing Flags stays here and in `Flow`.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from slskd_mcp.errors import AuthRejected, FilingFailed, ServiceUnavailable
 from slskd_mcp.filing import Filed as BeetFiled
 from slskd_mcp.filing import ToFile
 from slskd_mcp.filing import WeakMatch as BeetWeakMatch
-from slskd_mcp.flow._genre import fresh_genres, settle_thin_genre
+from slskd_mcp.flow._genre import SaveGenres, fresh_genres, settle_thin_genre
 from slskd_mcp.flow._resolve import release_preference_key, track_on
 from slskd_mcp.flow._results import FilingNote, ThinGenre
 from slskd_mcp.flow._services import Services
@@ -104,9 +104,12 @@ class Failed:
 FilingOutcome = Filed | HeldDuplicate | WeakMatch | Failed
 
 
-async def file_staged(s: Services, staged: StagedFiling) -> FilingOutcome:
+async def file_staged(
+    s: Services, staged: StagedFiling, *, save_genres: SaveGenres
+) -> FilingOutcome:
     """File `staged`'s folder once, by the rules in docs/spec/filing.md, Filing a succeeded
-    Download."""
+    Download. `save_genres` rewrites a still-queued Download's genres once its Release group
+    is no longer thin (the DownloadTracker's, the one writer of that field)."""
     folder = staged.folder
     try:
         release, track, adopted = await _adopt_release(
@@ -165,6 +168,7 @@ async def file_staged(s: Services, staged: StagedFiling) -> FilingOutcome:
                     adopted_from or release,
                     fallback_filed,
                     exclude_download_id=staged.exclude_download_id,
+                    save_genres=save_genres,
                 )
                 return Filed(edition, None, genres, fallback_filed.paths, notes, thin)
             case None:
@@ -176,6 +180,7 @@ async def file_staged(s: Services, staged: StagedFiling) -> FilingOutcome:
         adopted_from,
         filed,
         exclude_download_id=staged.exclude_download_id,
+        save_genres=save_genres,
     )
     return Filed(release, track, _effective_genres(track, genres), filed.paths, notes, thin)
 
@@ -365,6 +370,7 @@ async def _filed_effects(
     filed: BeetFiled,
     *,
     exclude_download_id: str | None,
+    save_genres: SaveGenres,
 ) -> tuple[tuple[FilingNote, ...], ThinGenre | None]:
     """Clear blocking Flags, clean up Staging if unreferenced and audio-free, build notes,
     and attach Library paths to any thin-genre Flag."""
@@ -384,7 +390,7 @@ async def _filed_effects(
         *_filing_notes(filed, s.config.download.quality, adopted=adopted),
         *staging_leftover_notes(leftover),
     )
-    thin, thin_notes = await settle_thin_genre(s, release, filed.paths)
+    thin, thin_notes = await settle_thin_genre(s, release, filed.paths, save_genres=save_genres)
     return (*notes, *thin_notes), thin
 
 
