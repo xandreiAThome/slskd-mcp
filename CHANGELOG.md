@@ -10,6 +10,14 @@ or move the beets pin include an Upgrade notes heading.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-10
+
+### Added
+
+- The missing-release override now tries a short Search text after the full
+  text for long requests, stopping at the first query that yields a
+  qualifying folder (#105).
+
 ### Changed
 
 - The background download poller backs off to every 20 seconds (was 30) after
@@ -22,6 +30,17 @@ or move the beets pin include an Upgrade notes heading.
   Ready folder for duplicates, tries another edition in the Release group when
   beets can't match, and tags with fresh MusicBrainz genres. A Flag holding a
   Download's staged folder keeps its `allow_duplicate` (#101).
+- Missing-release Flag retries by MBID: a staged retry now matches the Track
+  by a partial title, and a retry with no staged Download keeps the original
+  Track and suggested genres instead of requesting the whole Release. A
+  staged retry that finds several Release groups keeps the Flag and lists
+  each Release group with its MBID (#106).
+- `request_release` returns a not-found result when a Release group was
+  found but has no eligible Release, instead of raising a
+  `missing-release` Flag or suggesting Discogs; the MusicBrainz 503 hint now
+  only accompanies a free-text `missing-release` Flag retry (#106).
+- A Download that already adopted an edition from embedded tags no longer
+  runs the edition fallback on a later attempt.
 
 ## [0.2.0] - 2026-12-06
 
@@ -80,6 +99,7 @@ or move the beets pin include an Upgrade notes heading.
 - GitHub Actions release workflow that publishes to PyPI through trusted
   publishing on `v*` tags.
 
-[Unreleased]: https://github.com/xandreiAThome/slskd-mcp/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/xandreiAThome/slskd-mcp/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/xandreiAThome/slskd-mcp/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/xandreiAThome/slskd-mcp/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/xandreiAThome/slskd-mcp/releases/tag/v0.1.0
