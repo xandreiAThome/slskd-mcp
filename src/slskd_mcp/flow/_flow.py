@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import os
 import re
@@ -12,16 +11,12 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
-import anyio
-
 from slskd_mcp.domain import (
     Candidate,
     Download,
     Duplicate,
     Flag,
-    FlagKind,
     NearMiss,
-    QueuedBatch,
     RankingPrefs,
     Release,
     ReleaseGroup,
@@ -29,9 +24,7 @@ from slskd_mcp.domain import (
     SearchTerms,
     SharedFile,
     Track,
-    TransferStatus,
     Unavailable,
-    remote_basename,
 )
 from slskd_mcp.duplicates import check as check_duplicates
 from slskd_mcp.errors import (
@@ -49,7 +42,6 @@ from slskd_mcp.flow._filing import (
     HeldDuplicate,
     StagedFiling,
     WeakMatch,
-    file_staged,
 )
 from slskd_mcp.flow._genre import (
     GenreFit,
@@ -75,23 +67,16 @@ from slskd_mcp.flow._resolve import (
 )
 from slskd_mcp.flow._results import (
     PENDING_KINDS,
-    UNDERWAY,
-    Cancelled,
     CandidateChoice,
     ChoiceExpired,
     ChooseOutcome,
     ChoseTogether,
-    Discarded,
     Dismissed,
-    DownloadAction,
     DownloadReport,
-    DownloadState,
     DuplicateChoice,
     DuplicateStopped,
     FiledItem,
-    FileFailure,
     FilingFailedItem,
-    FilingNote,
     Flagged,
     ItemError,
     ItemResult,
@@ -114,38 +99,18 @@ from slskd_mcp.flow._results import (
     QueueFailed,
     ReleaseGroupChoice,
     RequestItem,
-    Stall,
-    ThinGenre,
     UnavailableItem,
 )
 from slskd_mcp.flow._services import Services
-from slskd_mcp.flow._staging import (
-    remove_staging_dir,
-    staging_dir_exists,
-    staging_leftover_notes,
-)
+from slskd_mcp.flow._staging import remove_staging_dir
+from slskd_mcp.flow._tracker import DownloadTracker, leftovers_detail, queue_files
 from slskd_mcp.genres import Decided, track_genres
 from slskd_mcp.ids import new_id
 from slskd_mcp.ranking import rank, track_file, unchecked
 from slskd_mcp.search import override_search_texts, search_texts
 
 CHOICE_TTL = 30 * 60.0
-SETTLED_REPORT_TTL = 24 * 60 * 60.0
-SETTLED_REPORT_MAX = 200
-ENRICH_TIMEOUT = 10.0
-MAX_WAIT = 30.0
-POLL_INTERVAL = 2.0
-POLLER_FAST_INTERVAL = 5.0
-POLLER_FAST_WINDOW = 30.0
-POLLER_SLOW_INTERVAL = 20.0
-_BACKGROUND_OUTCOME_STATES: frozenset[DownloadState] = frozenset(
-    {"filed", "flagged", "unavailable", "duplicate"}
-)
 _log = logging.getLogger(__name__)
-STAGING_RECHECKS = (0.5, 1.0, 2.0)
-"""slskd marks a transfer Succeeded slightly before it moves the file; look again briefly."""
-FILING_ATTEMPTS = 3
-"""Failed filings in a row before a Download is held in Staging under a filing-failed Flag."""
 
 _UNSAFE_PATH_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
@@ -169,18 +134,6 @@ FILING_RETRY_HINT = (
     "The files stay in the Staging folder. Fix the cause (the Library is writable, the disk "
     "has room), then retry, or dismiss it (delete_files removes the folder)."
 )
-
-
-@dataclass(frozen=True)
-class _Requeued:
-    """The failed files are queued again; `download` now follows the new batch."""
-
-    download: Download
-
-
-@dataclass(frozen=True)
-class _UploaderUnreachable:
-    """The failed files couldn't be queued again; the retry is used up."""
 
 
 @dataclass(frozen=True)
@@ -286,12 +239,6 @@ class _PendingChoice:
     expires_at: float
 
 
-@dataclass(frozen=True)
-class _SettledReport:
-    report: DownloadReport
-    expires_at: float
-
-
 class Flow:
     """Holds the in-memory choices, which survive a rebuild of Services. Downloads are saved
     in state.db, so they survive a restart too."""
@@ -299,37 +246,17 @@ class Flow:
     def __init__(self, services: Callable[[], Services]) -> None:
         self._services = services
         self._choices: dict[str, _PendingChoice] = {}
-        self._filing = anyio.Lock()
-        self._retrying = anyio.Lock()
-        self._settled_reports: dict[str, _SettledReport] = {}
-        """Recent final reports of Downloads no longer in state.db, retained for 24 hours
-        (capped at 200 entries) so overlapping checks and retries after a timeout still see
-        the settled outcome."""
-        self._staging_rechecked: set[str] = set()
-        """Batch IDs that have already gone through the sleeping STAGING_RECHECKS loop.
-        Later checks still inspect Staging once without sleeping, so a slow move recovers."""
-        self._falling_back = anyio.Lock()
         self._fallbacks: dict[str, NeedsChoice] = {}
         """By Download ID: the fallback shortlist offered for a failed Download. Held in memory
         like every choice; once its choices expire (or after a restart) it is searched again."""
         self._shortlists: dict[str, _CachedShortlist] = {}
         """By Download ID: remaining ranked Candidates from the search that produced this
         Download, reused on fallback before running a fresh Soulseek search."""
-        self._download_locks: dict[str, asyncio.Lock] = {}
-        """Per-Download locks serializing the background poller, check_downloads, and
-        manage_download."""
-        self._background_outcomes: dict[str, DownloadReport] = {}
-        """One-time buffer of outcomes produced by the background poller, drained on the next
-        check_downloads."""
-        self._wake = asyncio.Event()
-        """Wakes the background poller when a Download is queued."""
-
-    def _download_lock(self, download_id: str) -> asyncio.Lock:
-        lock = self._download_locks.get(download_id)
-        if lock is None:
-            lock = asyncio.Lock()
-            self._download_locks[download_id] = lock
-        return lock
+        self._tracker = DownloadTracker(
+            services,
+            find_fallback=self._find_fallback,
+            forget_fallback=self._forget_fallback,
+        )
 
     # --- lookup_release ------------------------------------------------------------
 
@@ -678,7 +605,7 @@ class Flow:
         release, track, tried = search.release, search.track, search.tried
         leftover: Path | None = None
         if tried.replaces is not None:
-            _, leftover = self._drop_download(s, tried.replaces)
+            _, leftover = self._tracker.drop_download(s, tried.replaces)
         now = s.clock.now()
         entry = s.store.save_unavailable(
             Unavailable(
@@ -871,7 +798,7 @@ class Flow:
             files: Sequence[SharedFile] = (track_file(candidate, track),)
         else:
             files = candidate.files
-        batch = await _queue_files(s, candidate, files, subfolder)
+        batch = await queue_files(s, candidate, files, subfolder)
         if isinstance(batch, QueueFailed):
             return batch
         release_genres = genre.decided.genres if genre else ()
@@ -897,14 +824,18 @@ class Flow:
         )
         leftover: Path | None = None
         if tried.replaces is not None:
-            _, leftover = self._drop_download(s, tried.replaces)
+            _, leftover = self._tracker.drop_download(s, tried.replaces)
         s.store.save_download(download)
-        self._wake.set()
+        self._tracker.wake()
         if missing_flag_id is None:
             s.store.clear_unavailables(release.release_group_id, track)
         if genre is None:
             return Queued(download, leftover=leftover)
-        return Queued(download, await queued_under(s, release, genre), leftover=leftover)
+        return Queued(
+            download,
+            await queued_under(s, release, genre, save_genres=self._tracker.update_genres),
+            leftover=leftover,
+        )
 
     def _staging_subfolder(self, s: Services, release: Release) -> str:
         base = _safe_folder_name(release.display_name)
@@ -920,342 +851,20 @@ class Flow:
             name = f"{base} ({n})"
         return name
 
-    # --- check_downloads -----------------------------------------------------------
+    # --- Downloads: the DownloadTracker ----------------------------------------------
 
-    def _drop_expired_settled(self, s: Services) -> None:
-        now = s.clock.monotonic()
-        for download_id in [k for k, v in self._settled_reports.items() if v.expires_at <= now]:
-            del self._settled_reports[download_id]
+    def _forget_fallback(self, download_id: str) -> None:
+        """Forget a Download's fallback offer and cached shortlist (a tracker call)."""
+        self._fallbacks.pop(download_id, None)
+        self._shortlists.pop(download_id, None)
 
-    def _settled_report(self, s: Services, download_id: str) -> DownloadReport | None:
-        self._drop_expired_settled(s)
-        entry = self._settled_reports.get(download_id)
-        return entry.report if entry is not None else None
-
-    def _remember_settled(self, s: Services, download_id: str, report: DownloadReport) -> None:
-        self._drop_expired_settled(s)
-        self._settled_reports.pop(download_id, None)
-        while len(self._settled_reports) >= SETTLED_REPORT_MAX:
-            del self._settled_reports[next(iter(self._settled_reports))]
-        self._settled_reports[download_id] = _SettledReport(
-            report, s.clock.monotonic() + SETTLED_REPORT_TTL
-        )
-
-    async def check_downloads(
-        self, wait_seconds: float = 0, download_ids: Sequence[str] | None = None
-    ) -> list[DownloadReport]:
+    async def _find_fallback(self, download: Download, auto: bool) -> ItemResult:
+        """The tracker's `find_fallback`: a live fallback offer if one stands, else a fresh
+        search leaving out every uploader that failed for this Download."""
         s = self._services()
-        retained: dict[str, DownloadReport] = {}
-        if download_ids is None:
-            downloads = s.store.downloads()
-        else:
-            downloads: list[Download] = []
-            unknown: list[str] = []
-            for i in download_ids:
-                if (d := s.store.download(i)) is not None:
-                    downloads.append(d)
-                elif (cached := self._settled_report(s, i)) is not None:
-                    retained[i] = cached
-                elif (buffered := self._background_outcomes.get(i)) is not None:
-                    retained[i] = buffered
-                else:
-                    unknown.append(i)
-            if unknown:
-                raise NotFound(f"no Download with ID {', '.join(unknown)}")
-
-        deadline = s.clock.monotonic() + min(max(wait_seconds, 0), MAX_WAIT)
-        while True:
-            # A retry replaces a Download with one following the new batch.
-            downloads = [s.store.download(d.id) or d for d in downloads]
-            live_reports = {d.id: await self._report(s, d) for d in downloads}
-            if download_ids is None:
-                buffered = list(self._background_outcomes.values())
-                self._background_outcomes.clear()
-                for outcome in buffered:
-                    did = outcome.download.id
-                    if did in live_reports:
-                        live = live_reports[did]
-                        if outcome.replaces is not None and live.replaces is None:
-                            live_reports[did] = replace(
-                                live,
-                                replaces=outcome.replaces,
-                                failures=live.failures or outcome.failures,
-                            )
-                    else:
-                        live_reports[did] = outcome
-                reports = list(live_reports.values())
-            else:
-                for i in download_ids:
-                    outcome = self._background_outcomes.pop(i, None)
-                    if outcome is None:
-                        continue
-                    if i in live_reports:
-                        live = live_reports[i]
-                        if outcome.replaces is not None and live.replaces is None:
-                            live_reports[i] = replace(
-                                live,
-                                replaces=outcome.replaces,
-                                failures=live.failures or outcome.failures,
-                            )
-                    elif i not in retained:
-                        retained[i] = outcome
-                reports = [
-                    live_reports[i] if i in live_reports else retained[i] for i in download_ids
-                ]
-            settled = any(r.state not in UNDERWAY for r in reports)
-            remaining = deadline - s.clock.monotonic()
-            if settled or remaining <= 0 or not downloads:
-                return reports
-            # A fallback queued under auto_download is followed in place of the failed one.
-            downloads = [r.download for r in live_reports.values()]
-            await s.clock.sleep(min(POLL_INTERVAL, remaining))
-
-    # --- Background poller -----------------------------------------------------------
-
-    def _pollable_downloads(self, s: Services) -> list[Download]:
-        """Downloads that the background poller should check (excludes user-held states)."""
-        return [d for d in s.store.downloads() if not d.duplicate_of and not d.awaiting_fallback]
-
-    def poll_interval_for_active(self) -> float | None:
-        """Current poller sleep interval in seconds, or None when idle (no active Downloads)."""
-        s = self._services()
-        active = self._pollable_downloads(s)
-        if not active:
-            return None
-        latest_queued = max(d.queued_at for d in active)
-        age = (s.clock.now() - latest_queued).total_seconds()
-        return POLLER_FAST_INTERVAL if age < POLLER_FAST_WINDOW else POLLER_SLOW_INTERVAL
-
-    async def poll_once(self) -> list[DownloadReport]:
-        """Run one background poll pass over all active Downloads, buffering any outcomes."""
-        s = self._services()
-        reports: list[DownloadReport] = []
-        for d in self._pollable_downloads(s):
-            async with self._download_lock(d.id):
-                current = s.store.download(d.id)
-                if current is None or current.duplicate_of or current.awaiting_fallback:
-                    continue
-                report = await self._report_unlocked(s, current)
-            reports.append(report)
-            if report.replaces is not None or report.state in _BACKGROUND_OUTCOME_STATES:
-                self._background_outcomes[report.download.id] = report
-        return reports
-
-    async def run_poller(self) -> None:
-        """In-process background poller: sleeps on an Event when idle (zero CPU, zero HTTP),
-        and polls active Downloads at 5s for the first 30s after queueing then 20s."""
-        while True:
-            self._wake.clear()
-            try:
-                interval = self.poll_interval_for_active()
-            except Exception as e:
-                _log.debug("Background poller waiting (services unavailable): %s", e)
-                await self._wake.wait()
-                continue
-            if interval is None:
-                await self._wake.wait()
-                continue
-            sleep_task = asyncio.create_task(self._services().clock.sleep(interval))
-            wake_task = asyncio.create_task(self._wake.wait())
-            done, pending = await asyncio.wait(
-                {sleep_task, wake_task}, return_when=asyncio.FIRST_COMPLETED
-            )
-            for task in pending:
-                task.cancel()
-                with suppress(asyncio.CancelledError):
-                    await task
-            for task in done:
-                task.result()
-            if self._wake.is_set():
-                # A new Download was queued; re-evaluate cadence immediately.
-                continue
-            try:
-                await self.poll_once()
-            except Exception as e:
-                _log.warning("Background poll failed: %s", e)
-
-    async def _report(self, s: Services, d: Download) -> DownloadReport:
-        async with self._download_lock(d.id):
-            if (settled := self._settled_report(s, d.id)) is not None:
-                return settled
-            current = s.store.download(d.id)
-            if current is None:
-                return _settled(d, s.config.staging / d.staging_subfolder, "failed")
-            return await self._report_unlocked(s, current)
-
-    async def _report_unlocked(self, s: Services, d: Download) -> DownloadReport:
-        folder = s.config.staging / d.staging_subfolder
-        if d.duplicate_of:
-            return _duplicate_report(d, folder)
-        if d.awaiting_fallback:
-            return await self._fall_back(s, d, folder, ())
-        latest = await s.slskd.batch_status(d.batch_id)
-        if latest is None:
-            failure = FileFailure("*", "slskd no longer knows this batch")
-            return DownloadReport(
-                d,
-                "failed",
-                percent=0.0,
-                speed=0.0,
-                path=folder,
-                failures=(failure,),
-                actions=("cancel",),
-            )
-
-        every_file = [*d.arrived, *latest]
-        total = sum(t.size for t in every_file) or 1
-        done = sum(t.bytes_transferred for t in every_file)
-        percent = round(100 * done / total, 1)
-        speed = sum(t.average_speed for t in every_file if t.is_in_progress)
-        if not all(t.is_completed for t in latest):
-            stall = self._stall(s, d, latest)
-            if stall is not None:
-                return DownloadReport(
-                    d,
-                    "stalled",
-                    percent=percent,
-                    speed=speed,
-                    path=folder,
-                    stall=stall,
-                    actions=("wait", *_actions(d)),
-                )
-            underway: DownloadState = "retrying" if d.retries else "in_progress"
-            return DownloadReport(
-                d, underway, percent=percent, speed=speed, path=folder, actions=_actions(d)
-            )
-
-        failed = [t for t in latest if not t.is_succeeded]
-        failures = [
-            FileFailure(remote_basename(f.filename), f"not queued: {f.message}")
-            for f in d.enqueue_failures
-        ]
-        failures += [_transfer_failure(t) for t in failed]
-        succeeded = [*d.arrived, *(t for t in latest if t.is_succeeded)]
-        recheck = d.batch_id not in self._staging_rechecked
-        unmoved = await self._missing_from_staging(s, folder, succeeded, recheck=recheck)
-        if unmoved:
-            self._staging_rechecked.add(d.batch_id)
-        else:
-            self._staging_rechecked.discard(d.batch_id)
-        failures += unmoved
-        if (
-            failed
-            and not d.enqueue_failures
-            and not unmoved
-            and all(t.is_retryable for t in failed)
-            and d.retries < s.config.download.retry_failed_files
-        ):
-            retry = await self._retry(s, d, latest)
-            if isinstance(retry, _Requeued):
-                return DownloadReport(
-                    retry.download,
-                    "retrying",
-                    percent=percent,
-                    speed=0.0,
-                    path=folder,
-                    failures=tuple(failures),
-                    actions=_actions(retry.download),
-                )
-        if failures and (unmoved or d.missing_flag_id is not None):
-            # A file slskd never moved into Staging fails again from any uploader, and an
-            # override download has no MusicBrainz Release to rank another Candidate by: no
-            # fallback. When nothing is unmoved (terminal failure), clean up Staging.
-            leftover = None
-            if not unmoved and not s.store.staging_subfolder_in_use(
-                d.staging_subfolder, exclude_download_id=d.id
-            ):
-                _, leftover = remove_staging_dir(folder, staging_root=s.config.staging)
-            return DownloadReport(
-                d,
-                "failed",
-                percent=percent,
-                speed=0.0,
-                path=folder,
-                notes=staging_leftover_notes(leftover),
-                failures=tuple(failures),
-                actions=("cancel",),
-            )
-        if failures:
-            return await self._fall_back(s, d, folder, tuple(failures))
-        if d.missing_flag_id is not None:
-            return self._hold_unchecked(s, d, d.missing_flag_id, folder)
-        return await self._file(s, d, folder)
-
-    def _hold_unchecked(
-        self, s: Services, d: Download, flag_id: str, folder: Path
-    ) -> DownloadReport:
-        """A missing-release override arrived: nothing to file it by, so the staged folder
-        becomes the Flag's subject and stays in Staging. Reported once."""
-        s.store.delete_download(d.id)
-        reason = "Held in the Staging folder unchecked: MusicBrainz has no such Release"
-        flag = s.store.flag(flag_id)
-        if flag is not None:
-            s.store.save_flag(
-                replace(
-                    flag,
-                    subject=d.staging_subfolder,
-                    staging_subfolder=d.staging_subfolder,
-                    allow_duplicate=d.allow_duplicate,
-                )
-            )
-        detail = (
-            f"{reason}. Once it is in MusicBrainz, retry the Flag to file it (with its mbid, if "
-            "the request alone doesn't find it)"
-        )
-        report = _flagged_report(d, folder, "missing-release", flag_id, detail)
-        self._remember_settled(s, d.id, report)
-        return report
-
-    # --- Stalled ---------------------------------------------------------------------
-
-    def _stall(self, s: Services, d: Download, latest: Sequence[TransferStatus]) -> Stall | None:
-        """No bytes have moved in the latest batch for `stall_after` (once any transfer has
-        started) or `queue_stall_after` (still queued). Measured from the latest of when it was
-        queued, when bytes were last seen moving, and when slskd started a transfer."""
-        now = s.clock.now()
-        moved = sum(t.bytes_transferred for t in latest)
-        if moved > d.progress_bytes:
-            # Saved on its own, so a retry made meanwhile isn't overwritten.
-            s.store.record_progress(d.id, moved, now)
-            return None
-        since = max(
-            [d.queued_at, *([d.progress_at] if d.progress_at else [])]
-            + [t.started_at for t in latest if t.started_at is not None]
-        )
-        started = any(t.has_started for t in latest)
-        cfg = s.config.download
-        threshold, limit = (
-            ("stall_after", cfg.stall_after_s)
-            if started
-            else ("queue_stall_after", cfg.queue_stall_after_s)
-        )
-        idle = (now - since).total_seconds()
-        return Stall(threshold, idle) if idle >= limit else None
-
-    # --- Failures, step 2: fallback to a new Candidate, then 3: Unavailable ---------
-
-    async def _fall_back(
-        self, s: Services, d: Download, folder: Path, failures: tuple[FileFailure, ...]
-    ) -> DownloadReport:
-        """Fall back from failed `d` to a new Candidate, once even when overlapping checks
-        both find it failed: offer the fallback shortlist, queue the top Candidate under
-        auto_download, or mark the Release Unavailable."""
-        async with self._falling_back:
-            if (done := self._settled_report(s, d.id)) is not None:
-                return done
-            current = s.store.download(d.id)
-            if current is None:  # cancelled meanwhile
-                return _settled(d, folder, "failed", failures=failures)
-            offer = self._live_fallback(s, current)
-            if offer is None:
-                auto = current.auto_download or s.config.auto_download
-                result = await self._fallback_search(s, current, auto)
-            else:
-                result = offer
-            report = _fallback_report(current, folder, failures, result)
-            if s.store.download(d.id) is None:  # replaced or Unavailable: reported once
-                self._remember_settled(s, d.id, report)
-            return report
+        if (offer := self._live_fallback(s, download)) is not None:
+            return offer
+        return await self._fallback_search(s, download, auto)
 
     def _live_fallback(self, s: Services, d: Download) -> NeedsChoice | None:
         """The fallback shortlist offered for `d`, unless its choices were withdrawn."""
@@ -1269,7 +878,8 @@ class Flow:
 
     async def _fallback_search(self, s: Services, d: Download, auto: bool) -> ItemResult:
         """A fresh search for `d`'s Release (the edition it was queued as), leaving out every
-        uploader that failed for it. A shortlist keeps `d` awaiting its choice."""
+        uploader that failed for it. A shortlist keeps `d` awaiting its choice (the tracker
+        writes that field from the result)."""
         tried = _Tried(
             excluded=(*d.excluded_uploaders, d.candidate.username)
             if d.candidate.username not in d.excluded_uploaders
@@ -1310,11 +920,26 @@ class Flow:
         if result is None:
             result = await self._find_on_soulseek(s, search, genre)
         if isinstance(result, NeedsChoice):
-            s.store.save_download(replace(d, awaiting_fallback=True))
             self._fallbacks[d.id] = result
         return result
 
-    # --- manage_download -----------------------------------------------------------
+    async def check_downloads(
+        self, wait_seconds: float = 0, download_ids: Sequence[str] | None = None
+    ) -> list[DownloadReport]:
+        return await self._tracker.check_downloads(wait_seconds, download_ids)
+
+    def poll_interval_for_active(self) -> float | None:
+        """Current poller sleep interval in seconds, or None when idle (no active Downloads)."""
+        return self._tracker.poll_interval_for_active()
+
+    async def poll_once(self) -> list[DownloadReport]:
+        """Run one background poll pass over all active Downloads, buffering any outcomes."""
+        return await self._tracker.poll_once()
+
+    async def run_poller(self) -> None:
+        """In-process background poller: sleeps on an Event when idle (zero CPU, zero HTTP),
+        and polls active Downloads at 5s for the first 30s after queueing then 20s."""
+        await self._tracker.run_poller()
 
     async def manage_download(
         self, download_id: str, action: ManageAction
@@ -1324,266 +949,7 @@ class Flow:
         shortlist; the folder and record go once one is queued. For a `duplicate` Download,
         `discard` deletes the staged folder and the record, and `file_anyway` files it
         beside the existing copy."""
-        s = self._services()
-        async with self._download_lock(download_id):
-            return await self._manage_download_unlocked(s, download_id, action)
-
-    async def _manage_download_unlocked(
-        self, s: Services, download_id: str, action: ManageAction
-    ) -> ManageDownloadOutcome:
-        d = s.store.download(download_id)
-        if d is None:
-            raise NotFound(f"no Download with ID {download_id}")
-        if action in ("discard", "file_anyway"):
-            if not d.duplicate_of:
-                raise InvalidArguments(
-                    f"only a duplicate Download can be discarded or filed anyway; {download_id} "
-                    "isn't one (cancel it instead)"
-                )
-            if action == "discard":
-                deleted, leftover = self._drop_download(s, d.id)
-                return Discarded(d.id, deleted, leftover=leftover)
-            anyway = replace(d, allow_duplicate=True, duplicate_of=())
-            s.store.save_download(anyway)
-            return await self._file(s, anyway, s.config.staging / d.staging_subfolder)
-        if action == "switch" and d.duplicate_of:
-            raise InvalidArguments(
-                "a duplicate Download is complete: discard it, or file it anyway"
-            )
-        if action == "switch" and d.missing_flag_id is not None:
-            raise InvalidArguments(
-                "a missing-release override download has no Release to rank another folder "
-                "by: it can only be cancelled"
-            )
-        await self._cancel_transfers(s, d)
-        if action == "cancel":
-            deleted, leftover = self._drop_download(s, d.id)
-            return Cancelled(d.id, deleted, leftover=leftover)
-        async with self._falling_back:
-            current = s.store.download(d.id)
-            if current is None:
-                raise NotFound(f"no Download with ID {download_id}")
-            if (offer := self._live_fallback(s, current)) is not None:
-                return offer
-            result = await self._fallback_search(s, current, auto=False)
-        assert isinstance(result, NeedsChoice | UnavailableItem)
-        return result
-
-    async def _cancel_transfers(self, s: Services, d: Download) -> None:
-        latest = await s.slskd.batch_status(d.batch_id) or []
-        for t in latest:
-            if not t.is_completed:
-                await s.slskd.cancel(d.candidate.username, t.transfer_id)
-
-    def _drop_download(self, s: Services, download_id: str) -> tuple[Path | None, Path | None]:
-        """Delete a Download's record and, if no other active Download or Flag shares its
-        Staging folder, best-effort remove that folder and prune empty ancestors. Returns
-        `(deleted, leftover)`."""
-        d = s.store.download(download_id)
-        if d is None:
-            self._fallbacks.pop(download_id, None)
-            self._shortlists.pop(download_id, None)
-            return None, None
-        self._fallbacks.pop(download_id, None)
-        self._shortlists.pop(download_id, None)
-        self._staging_rechecked.discard(d.batch_id)
-        s.store.delete_download(download_id)
-        if s.store.staging_subfolder_in_use(d.staging_subfolder):
-            return None, None
-        return remove_staging_dir(
-            s.config.staging / d.staging_subfolder, staging_root=s.config.staging
-        )
-
-    # --- Failures, step 1: retry from the same Candidate -------------------------
-
-    async def _retry(
-        self, s: Services, d: Download, latest: Sequence[TransferStatus]
-    ) -> _Requeued | _UploaderUnreachable:
-        """Re-queue the failed files of `d`'s latest batch, keeping the ones that arrived.
-
-        The retry is used up either way. Overlapping checks retry it once: the later one
-        shares the outcome of the first.
-        """
-        async with self._retrying:
-            followed = s.store.download(d.id)
-            # The same batch and retry count: no other check has retried or used it up yet.
-            # Compared field by field, since `followed` was read back from state.db.
-            if followed is not None and (followed.batch_id, followed.retries) == (
-                d.batch_id,
-                d.retries,
-            ):
-                return await self._requeue_failed(s, d, latest)
-            if followed is not None and followed.batch_id != d.batch_id:
-                return _Requeued(followed)
-            return _UploaderUnreachable()
-
-    async def _requeue_failed(
-        self, s: Services, d: Download, latest: Sequence[TransferStatus]
-    ) -> _Requeued | _UploaderUnreachable:
-        """slskd has no retry endpoint, so the same filenames and sizes are posted again as a
-        new batch into the same folder."""
-        failed = {t.filename for t in latest if not t.is_succeeded}
-        files = [f for f in d.candidate.files if f.filename in failed]
-        batch = await _queue_files(s, d.candidate, files, d.staging_subfolder)
-        if isinstance(batch, QueueFailed):
-            s.store.save_download(replace(d, retries=d.retries + 1))
-            return _UploaderUnreachable()
-        requeued = replace(
-            d,
-            batch_id=batch.batch_id,
-            enqueue_failures=batch.failures,
-            retries=d.retries + 1,
-            arrived=(*d.arrived, *(t for t in latest if t.is_succeeded)),
-            # A stall is measured afresh for the new batch.
-            progress_bytes=0,
-            progress_at=s.clock.now(),
-        )
-        s.store.save_download(requeued)
-        return _Requeued(requeued)
-
-    # --- Tag and file --------------------------------------------------------------
-
-    async def _file(self, s: Services, d: Download, folder: Path) -> DownloadReport:
-        """File `d` once, even when overlapping `check_downloads` calls both find it settled.
-
-        beets files one Release at a time anyway; holding the lock across the whole step means
-        a second caller sees the first one's outcome instead of an emptied Staging folder.
-        """
-        async with self._filing:
-            if (done := self._settled_report(s, d.id)) is not None:
-                return done
-            report = await self._file_unlocked(s, d, folder)
-            if s.store.download(d.id) is None:
-                self._remember_settled(s, d.id, report)
-            return report
-
-    async def _file_unlocked(self, s: Services, d: Download, folder: Path) -> DownloadReport:
-        current = s.store.download(d.id)
-        if current is not None and current.duplicate_of:  # held by an overlapping check
-            return _duplicate_report(current, folder)
-        report: DownloadReport | None = None
-        with anyio.CancelScope(shield=True):
-            outcome = await file_staged(
-                s,
-                StagedFiling(
-                    folder=folder,
-                    release=d.release,
-                    track=d.track,
-                    wanted=d.candidate.release,
-                    pinned_edition=d.pinned_edition,
-                    allow_duplicate=d.allow_duplicate,
-                    genres=d.genres,
-                    exclude_download_id=d.id,
-                ),
-            )
-            # Its record is deleted once filed, or once held as a weak match: the Flag follows
-            # the staged folder from then on, and the Download is reported once.
-            match outcome:
-                case Filed(
-                    release=release,
-                    track=track,
-                    genres=genres,
-                    paths=paths,
-                    notes=notes,
-                    thin_genre=thin,
-                ):
-                    s.store.delete_download(d.id)
-                    report = _settled(
-                        replace(d, release=release, track=track, genres=genres),
-                        folder,
-                        "filed",
-                        library_paths=paths,
-                        notes=notes,
-                        thin_genre=thin,
-                    )
-                case HeldDuplicate(release=release, track=track, duplicates=duplicates):
-                    report = _hold_duplicate(
-                        s, replace(d, release=release, track=track), folder, duplicates
-                    )
-                case WeakMatch(release=release, track=track, genres=genres, reason=reason):
-                    s.store.delete_download(d.id)
-                    report = _hold_staged(
-                        s,
-                        replace(d, release=release, track=track, genres=genres),
-                        folder,
-                        "weak-match",
-                        reason,
-                        reason,
-                    )
-                case Failed(
-                    release=release,
-                    track=track,
-                    genres=genres,
-                    reason=reason,
-                    leftovers=leftovers,
-                ):
-                    failed = replace(d, release=release, track=track, genres=genres)
-                    if not leftovers:
-                        report = self._filing_failed(s, failed, folder, reason)
-                    else:
-                        # Filing again would collide with the leftovers, so the Download is
-                        # reported once, like a weak match; its files are still in Staging.
-                        s.store.delete_download(d.id)
-                        report = _settled(
-                            failed,
-                            folder,
-                            "filing_failed",
-                            detail=_leftovers_detail(reason, leftovers),
-                        )
-            if s.store.download(d.id) is None:
-                assert report is not None
-                self._remember_settled(s, d.id, report)
-        assert report is not None
-        return report
-
-    def _filing_failed(self, s: Services, d: Download, folder: Path, reason: str) -> DownloadReport:
-        """Count a failed filing. It is tried again on the next check, until FILING_ATTEMPTS
-        in a row have failed: then the Download is no longer followed, and its folder is held
-        in Staging under a blocking filing-failed Flag. Reported once."""
-        attempts = d.filing_attempts + 1
-        if s.store.download(d.id) is None:  # cancelled meanwhile: nothing to count or hold
-            return _settled(d, folder, "filing_failed", detail=reason)
-        if attempts < FILING_ATTEMPTS:
-            s.store.save_download(replace(d, filing_attempts=attempts))
-            return _settled(d, folder, "filing_failed", detail=reason)
-        s.store.delete_download(d.id)
-        detail = (
-            f"{reason}. Failed {attempts} times in a row, so it is no longer tried automatically: "
-            "the files stay in the Staging folder. Fix the cause, then retry the Flag"
-        )
-        return _hold_staged(s, d, folder, "filing-failed", reason, detail)
-
-    async def _missing_from_staging(
-        self,
-        s: Services,
-        folder: Path,
-        transfers: Sequence[TransferStatus],
-        *,
-        recheck: bool,
-    ) -> list[FileFailure]:
-        """The Succeeded `transfers` whose file isn't in `folder`, with slskd's `exception`
-        (such as "Access to the path … is denied.") as part of the reason."""
-        names = [remote_basename(t.filename) for t in transfers]
-        missing = _missing(folder, names)
-        if recheck:
-            for delay in STAGING_RECHECKS:
-                if not missing:
-                    break
-                await s.clock.sleep(delay)
-                missing = _missing(folder, names)
-        reason = "slskd reports it done, but it's not in the Staging folder"
-        failures: list[FileFailure] = []
-        for name in missing:
-            # Matched per transfer: two discs can share a basename and fail differently.
-            exceptions = [
-                t.exception
-                for t in transfers
-                if t.exception and remote_basename(t.filename) == name
-            ]
-            failures += [FileFailure(name, f"{reason}: {e}") for e in exceptions] or [
-                FileFailure(name, reason)
-            ]
-        return failures
+        return await self._tracker.act(download_id, action)
 
     # --- list_pending and manage_pending --------------------------------------------
 
@@ -1806,7 +1172,7 @@ class Flow:
                     s.store.delete_flag(flag.id)
                 return result
             case "thin-genre":
-                return await retry_thin_genre(s, flag)
+                return await retry_thin_genre(s, flag, save_genres=self._tracker.update_genres)
 
     async def _resolve_request(
         self, s: Services, flag: Flag
@@ -1864,26 +1230,21 @@ class Flow:
         blocking Flags; a weak match leaves (or turns it into) a weak-match Flag on the
         folder, which keeps the genres."""
         assert flag.staging_subfolder is not None
-        result: FiledItem | FilingFailedItem | Flagged | None = None
-        async with self._filing:
-            with anyio.CancelScope(shield=True):
-                outcome = await file_staged(
-                    s,
-                    StagedFiling(
-                        folder=s.config.staging / flag.staging_subfolder,
-                        release=release,
-                        track=track,
-                        wanted=release,
-                        pinned_edition=pinned_edition,
-                        allow_duplicate=flag.allow_duplicate,
-                        genres=genres,
-                    ),
-                )
-                result = self._staged_outcome(
-                    s, flag, outcome, pinned_edition=pinned_edition, explicit_pin=explicit_pin
-                )
-        assert result is not None
-        return result
+        outcome = await self._tracker.file_once(
+            s,
+            StagedFiling(
+                folder=s.config.staging / flag.staging_subfolder,
+                release=release,
+                track=track,
+                wanted=release,
+                pinned_edition=pinned_edition,
+                allow_duplicate=flag.allow_duplicate,
+                genres=genres,
+            ),
+        )
+        return self._staged_outcome(
+            s, flag, outcome, pinned_edition=pinned_edition, explicit_pin=explicit_pin
+        )
 
     def _staged_outcome(
         self,
@@ -1931,7 +1292,7 @@ class Flow:
                 if leftovers:
                     s.store.delete_flag(flag.id)
                     return FilingFailedItem(
-                        flag.subject, _leftovers_detail(reason, leftovers), leftovers
+                        flag.subject, leftovers_detail(reason, leftovers), leftovers
                     )
                 # Kept, and retried only when the user asks again.
                 s.store.save_flag(pinned(replace(flag, reason=reason), release, track))
@@ -1939,15 +1300,6 @@ class Flow:
                 return Flagged(flag.subject, reason, hint, flag.id, flag.kind)
             case _:
                 raise AssertionError(f"unexpected filing outcome: {outcome!r}")
-
-
-def _leftovers_detail(reason: str, leftovers: Sequence[Path]) -> str:
-    """Why a failed filing is not tried again: the undo left files that would collide."""
-    stuck = ", ".join(str(p) for p in leftovers)
-    return (
-        f"{reason}. Not tried again: the undo left {stuck} in the Ready folder; remove them "
-        "by hand, then re-request the Release"
-    )
 
 
 def _already_filed_reason(release: Release, duplicates: Sequence[Duplicate]) -> str:
@@ -2008,167 +1360,6 @@ def _flag_about(f: Flag) -> str:
     return " ".join(about)
 
 
-async def _queue_files(
-    s: Services, candidate: Candidate, files: Sequence[SharedFile], subfolder: str
-) -> QueuedBatch | QueueFailed:
-    """Queue `files` from `candidate`'s uploader into the Staging subfolder `subfolder`."""
-    try:
-        return await s.slskd.queue_batch(
-            candidate.username,
-            files,
-            destination=f"{s.config.paths.staging_subdir}/{subfolder}",
-            external_id=candidate.release.id,
-        )
-    except NotFound as e:
-        return QueueFailed(str(e), uploader_offline=True)
-
-
-def _hold_staged(
-    s: Services, d: Download, folder: Path, kind: FlagKind, reason: str, detail: str
-) -> DownloadReport:
-    """Hold `d`'s staged folder under a blocking Flag of `kind`, and report it `flagged`."""
-    flag = s.store.raise_flag(
-        Flag(
-            id=new_id("fl"),
-            kind=kind,
-            subject=d.staging_subfolder,
-            reason=reason,
-            raised_at=s.clock.now(),
-            release=d.release,
-            track=d.track,
-            staging_subfolder=d.staging_subfolder,
-            genres=d.genres,
-            pinned_edition=d.pinned_edition,
-            allow_duplicate=d.allow_duplicate,
-        )
-    )
-    return _flagged_report(d, folder, kind, flag.id, detail)
-
-
-def _hold_duplicate(
-    s: Services, d: Download, folder: Path, existing: tuple[Duplicate, ...]
-) -> DownloadReport:
-    """Hold `d` in Staging as a duplicate of `existing`, until the user discards it or files
-    it anyway."""
-    held = replace(d, duplicate_of=existing)
-    if s.store.download(d.id) is not None:  # not cancelled meanwhile
-        s.store.save_download(held)
-    return _duplicate_report(held, folder)
-
-
-def _duplicate_report(d: Download, folder: Path) -> DownloadReport:
-    return _settled(
-        d, folder, "duplicate", duplicates=d.duplicate_of, actions=("discard", "file_anyway")
-    )
-
-
-def _flagged_report(
-    d: Download, folder: Path, kind: FlagKind, flag_id: str, detail: str
-) -> DownloadReport:
-    return _settled(d, folder, "flagged", flag=kind, flag_id=flag_id, detail=detail)
-
-
-def _actions(d: Download) -> tuple[DownloadAction, ...]:
-    """What can be done about a Download still underway."""
-    return ("cancel",) if d.missing_flag_id is not None else ("cancel", "switch")
-
-
-def _fallback_report(
-    d: Download, folder: Path, failures: tuple[FileFailure, ...], result: ItemResult
-) -> DownloadReport:
-    """Report failed `d` by what its fallback came to."""
-    match result:
-        case NeedsChoice():
-            return _settled(
-                d,
-                folder,
-                "awaiting_fallback",
-                failures=failures,
-                fallback=result,
-                actions=("cancel",),
-            )
-        case Queued(download=queued, leftover=leftover):
-            return DownloadReport(
-                queued,
-                "in_progress",
-                percent=0.0,
-                speed=0.0,
-                path=folder.parent / queued.staging_subfolder,
-                notes=staging_leftover_notes(leftover),
-                failures=failures,
-                replaces=d.id,
-                actions=_actions(queued),
-            )
-        case UnavailableItem():
-            return _settled(
-                d,
-                folder,
-                "unavailable",
-                failures=failures,
-                unavailable=result,
-                notes=staging_leftover_notes(result.leftover),
-            )
-        case _:
-            # A fallback for a single Track whose new folder lacks it; nothing else is
-            # reachable from a fallback search.
-            return _settled(d, folder, "failed", failures=failures, actions=("cancel",))
-
-
-def _settled(
-    d: Download,
-    folder: Path,
-    state: DownloadState,
-    *,
-    failures: tuple[FileFailure, ...] = (),
-    fallback: NeedsChoice | None = None,
-    unavailable: UnavailableItem | None = None,
-    actions: tuple[DownloadAction, ...] = (),
-    library_paths: tuple[Path, ...] = (),
-    notes: tuple[FilingNote, ...] = (),
-    flag: FlagKind | None = None,
-    flag_id: str | None = None,
-    detail: str | None = None,
-    thin_genre: ThinGenre | None = None,
-    duplicates: tuple[Duplicate, ...] = (),
-) -> DownloadReport:
-    """A report for a Download whose transfers are all done."""
-    return DownloadReport(
-        d,
-        state,
-        percent=100.0,
-        speed=0.0,
-        path=folder,
-        library_paths=library_paths,
-        notes=notes,
-        flag=flag,
-        flag_id=flag_id,
-        detail=detail,
-        thin_genre=thin_genre,
-        failures=failures,
-        fallback=fallback,
-        unavailable=unavailable,
-        duplicates=duplicates,
-        actions=actions,
-    )
-
-
-def _missing(folder: Path, names: Sequence[str]) -> list[str]:
-    """Expected basenames not in `folder`. When two discs share a basename, slskd renames the
-    later one (appending a number), so a name expected twice needs that many lookalikes."""
-    present = (
-        [p.name for p in folder.iterdir() if p.is_file()] if staging_dir_exists(folder) else []
-    )
-    missing: list[str] = []
-    for name in dict.fromkeys(names):
-        stem, dot, ext = name.rpartition(".")
-        lookalikes = [
-            p for p in present if p == name or (p.startswith(stem) and p.endswith(dot + ext))
-        ]
-        if name not in present or len(lookalikes) < names.count(name):
-            missing.append(name)
-    return missing
-
-
 def _question(release: Release, track: Track | None = None, *, fallback: bool = False) -> str:
     if fallback:
         what = track.title if track is not None else release.display_name
@@ -2186,8 +1377,3 @@ def _question(release: Release, track: Track | None = None, *, fallback: bool = 
 
 def _safe_folder_name(name: str) -> str:
     return _UNSAFE_PATH_CHARS.sub("_", name).strip(" .") or "Release"
-
-
-def _transfer_failure(t: TransferStatus) -> FileFailure:
-    reason = t.phase.value.replace("_", " ") + (f": {t.exception}" if t.exception else "")
-    return FileFailure(remote_basename(t.filename), reason)
