@@ -39,6 +39,7 @@ The steps for one `request_release` item, in order. Any step can stop with a res
 
 - Search text: `"<artist> <release title>"` with punctuation removed, stopping at the first query that yields a qualifying Candidate. If nothing qualifies, the next Search text is tried, in this order: `"<release title> <year>"`, `"<artist> <release group title>"`, `"<release group title> <year>"`, Latin-only parts of mixed-script titles, and — for long queries (5+ words) — a short Search text of artist surnames plus up to 3 distinctive title words.
 - Single Track: `"<artist> <track title>"` first, then the album query.
+- Missing-release override: `"<artist> <title>"` first, then — for long queries — the short Search text, stopping at the first query that yields a qualifying folder. No year, Release group or Latin-only texts: there is no Release to take them from.
 - slskd search is start → poll until complete → fetch responses ([`external-apis.md`](external-apis.md)).
 
 ## 5. Rank
