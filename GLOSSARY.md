@@ -84,6 +84,10 @@ _Avoid_: Missing genre, weak genre
 The user's choice to accept a **Release group**'s current genres. While it stays, no thin-genre **Flag** is raised for that **Release group**. The user can remove it.
 _Avoid_: Genre accept, genre pin
 
+**Missing-release override**:
+An unchecked **Download** of a requested **Release** missing from MusicBrainz, queued after user approval and held in the **Staging folder** under its `missing-release` **Flag**.
+_Avoid_: Override download (when referring to the flow as a whole)
+
 **Unavailable**:
 A wanted **Track** or **Release** that no Soulseek user is currently sharing; recorded so it can be retried later. Distinct from a **Flag**: nothing to curate, just nothing to download.
 _Avoid_: Not found, missing
