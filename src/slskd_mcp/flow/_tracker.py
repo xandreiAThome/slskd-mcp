@@ -82,9 +82,7 @@ _STAGING_RECHECKS = (0.5, 1.0, 2.0)
 """slskd marks a transfer Succeeded slightly before it moves the file; look again briefly."""
 FILING_ATTEMPTS = 3
 """Failed filings in a row before a Download is held in Staging under a filing-failed Flag."""
-_BACKGROUND_OUTCOME_STATES: frozenset[DownloadState] = frozenset(
-    {"duplicate", "awaiting_fallback"}
-)
+_BACKGROUND_OUTCOME_STATES: frozenset[DownloadState] = frozenset({"duplicate", "awaiting_fallback"})
 """Held outcomes to buffer from the poller: their records stay, so `_settle` never buffers them
 (the settled `filed`/`flagged`/`unavailable` outcomes are buffered there already)."""
 
