@@ -1,6 +1,6 @@
 [project]
 name = "slskd-mcp"
-version = "0.2.0"
+version = "0.3.0"
 description = "MCP server that finds Releases and Tracks on Soulseek through slskd, tags them from MusicBrainz, and moves them into a Ready folder"
 readme = "README.md"
 license = "MIT"
