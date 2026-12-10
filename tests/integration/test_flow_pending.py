@@ -523,6 +523,64 @@ async def test_an_override_nobody_shares_is_unavailable_and_keeps_the_flag(tmp_p
     assert pending.unavailables == (), "no MusicBrainz Release to save an Unavailable by"
 
 
+LONG = RequestItem(
+    artist="Edward Christopher Wren",
+    release="Conversations with the Northern Lights Symphony Orchestra",
+)
+LONG_FULL = "Edward Christopher Wren Conversations with the Northern Lights Symphony Orchestra"
+LONG_SHORT = "Wren Conversations Northern Lights"
+
+
+async def long_missing(w: World) -> Flagged:
+    w.mb.releases.clear()
+    [result] = await w.flow.request([LONG])
+    assert isinstance(result, Flagged)
+    w.slskd.searches.clear()
+    return result
+
+
+async def test_the_override_tries_the_short_text_when_the_full_one_finds_nothing(tmp_path: Path):
+    w = world(tmp_path)
+    flagged = await long_missing(w)
+    w.slskd.share(
+        "u",
+        folder_of(("Wren Conversations Northern Lights", 200), folder="@@u\\Wren\\Blue"),
+    )
+
+    [(_, offered)] = await w.flow.manage_pending("download_override", ids=[flagged.flag_id])
+
+    assert isinstance(offered, NeedsOverrideChoice)
+    assert [c.candidate.folder for c in offered.choices] == ["@@u\\Wren\\Blue"]
+    assert w.slskd.searches == [LONG_FULL, LONG_SHORT]
+
+
+async def test_the_override_stops_at_the_first_text_that_finds_folders(tmp_path: Path):
+    w = world(tmp_path)
+    flagged = await long_missing(w)
+    w.slskd.share(
+        "u",
+        folder_of((LONG_FULL, 200), folder="@@u\\Edward Christopher Wren\\Complete"),
+    )
+
+    [(_, offered)] = await w.flow.manage_pending("download_override", ids=[flagged.flag_id])
+
+    assert isinstance(offered, NeedsOverrideChoice)
+    assert w.slskd.searches == [LONG_FULL]
+
+
+async def test_an_override_unavailable_for_a_long_request_records_every_text_tried(
+    tmp_path: Path,
+):
+    w = world(tmp_path)
+    flagged = await long_missing(w)
+
+    [(_, offered)] = await w.flow.manage_pending("download_override", ids=[flagged.flag_id])
+
+    assert isinstance(offered, OverrideUnavailableItem)
+    assert offered.searched == (LONG_FULL, LONG_SHORT)
+    assert w.slskd.searches == [LONG_FULL, LONG_SHORT]
+
+
 async def test_download_override_rejects_bad_arguments(tmp_path: Path):
     w = world(tmp_path)
     weak_id = await weak_match(w)
