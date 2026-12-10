@@ -2,6 +2,6 @@
 
 from __future__ import annotations
 
-from slskd_mcp.search._texts import plain, search_texts
+from slskd_mcp.search._texts import override_search_texts, plain, search_texts
 
-__all__ = ["plain", "search_texts"]
+__all__ = ["override_search_texts", "plain", "search_texts"]

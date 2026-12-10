@@ -77,6 +77,16 @@ def short_text(artist: str, title: str) -> str | None:
     return " ".join(parts)
 
 
+def override_search_texts(artist: str, title: str) -> list[str]:
+    """Search texts for the missing-release override: the full text, then the short one
+    for long queries. There is no Release to take a Release group or year from, and no
+    Latin-only text: the override's shortlist is inspected by the user, so breadth is safe."""
+    texts = [plain(f"{artist} {title}")]
+    if short := short_text(artist, title):
+        texts.append(short)
+    return list(dict.fromkeys(texts))
+
+
 def search_texts(
     release: Release, track: Track | None = None, *, group_title: str | None = None
 ) -> list[str]:

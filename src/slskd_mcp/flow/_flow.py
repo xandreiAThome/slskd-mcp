@@ -127,7 +127,7 @@ from slskd_mcp.flow._staging import (
 from slskd_mcp.genres import Decided, track_genres
 from slskd_mcp.ids import new_id
 from slskd_mcp.ranking import rank, track_file, unchecked
-from slskd_mcp.search import plain, search_texts
+from slskd_mcp.search import override_search_texts, search_texts
 
 CHOICE_TTL = 30 * 60.0
 SETTLED_REPORT_TTL = 24 * 60 * 60.0
@@ -809,11 +809,16 @@ class Flow:
             medium_count=1,
             tracks=(),
         )
-        text = plain(" ".join(filter(None, (terms.artist, title))))
         prefs = RankingPrefs(quality=s.config.download.quality)
-        candidates = unchecked(wanted, await s.slskd.search(text), prefs)
+        searched: list[str] = []
+        candidates = ()
+        for text in override_search_texts(terms.artist or "", title):
+            searched.append(text)
+            candidates = unchecked(wanted, await s.slskd.search(text), prefs)
+            if candidates:
+                break
         if not candidates:
-            return OverrideUnavailableItem(flag.subject, flag.id, (text,))
+            return OverrideUnavailableItem(flag.subject, flag.id, tuple(searched))
         shortlist = candidates[: s.config.download.shortlist_size]
         held = self._hold(s, [_QueueOverride(c, flag.id) for c in shortlist])
         choices = tuple(
