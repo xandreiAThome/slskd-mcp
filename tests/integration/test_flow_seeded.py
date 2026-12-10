@@ -282,6 +282,24 @@ async def test_a_settled_download_can_be_read_again_by_id_for_24_hours(tmp_path:
         await w.flow.check_downloads(download_ids=[dl.id])
 
 
+async def test_a_download_settled_by_poll_once_is_reported_once_on_the_next_check(tmp_path: Path):
+    w = world(tmp_path)
+    dl = seeded_download(w)
+    w.slskd.complete(dl.batch_id)
+
+    await w.flow.poll_once()
+
+    [reported] = await w.flow.check_downloads()
+    assert reported.download.id == dl.id
+    assert reported.state == "filed"
+
+    assert await w.flow.check_downloads() == []
+
+    [again] = await w.flow.check_downloads(download_ids=[dl.id])
+    assert again.download.id == dl.id
+    assert again.state == "filed"
+
+
 async def test_a_settled_download_leaves_no_lock_entry(tmp_path: Path):
     # White-box by necessity: lock cleanup is the one lifecycle outcome no report shows.
     w = world(tmp_path)
